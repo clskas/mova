@@ -2080,6 +2080,8 @@ export class DeliveriesService {
 
   async upsertRestaurant(id: string | null, data: Record<string, unknown>) {
     const payload = { ...data };
+    // `city` is added by admin-service for city admins; the Restaurant table has no such column.
+    delete payload.city;
     if ('commerceType' in payload) {
       if (payload.commerceType == null || payload.commerceType === '') {
         delete payload.commerceType;

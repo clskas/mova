@@ -57,6 +57,7 @@ describe('DeliveriesService', () => {
       findFirst: jest.fn(),
       delete: jest.fn(),
       update: jest.fn(),
+      create: jest.fn(),
     },
     restaurantDriver: { findUnique: jest.fn() },
   };
@@ -745,6 +746,15 @@ describe('DeliveriesService', () => {
       code: MovaErrorCode.VALIDATION_ERROR,
     });
     expect(prisma.restaurant.delete).not.toHaveBeenCalled();
+  });
+
+  describe('upsertRestaurant', () => {
+    it('ignore le champ city (absent de la table restaurants)', async () => {
+      (prisma.restaurant.create as jest.Mock).mockResolvedValue({ id: 'r1' });
+      await service.upsertRestaurant(null, { name: 'Boutique', city: 'Butembo', lat: 0.14, lng: 29.29 });
+      const arg = (prisma.restaurant.create as jest.Mock).mock.calls[0][0];
+      expect(arg.data).toEqual({ name: 'Boutique', lat: 0.14, lng: 29.29 });
+    });
   });
 
   describe('listForAdmin (filtres admin Livraisons)', () => {

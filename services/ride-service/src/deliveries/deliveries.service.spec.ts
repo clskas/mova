@@ -120,6 +120,21 @@ describe('DeliveriesService', () => {
     }));
   });
 
+  it('ignore les champs inconnus (ex. city) à la création d’un restaurant', async () => {
+    prisma.restaurant.create.mockResolvedValue({ id: 'r-1' });
+    await service.upsertRestaurant(null, {
+      name: 'Resto',
+      cuisine: 'Congolaise',
+      address: 'Butembo',
+      lat: 0.14,
+      lng: 29.29,
+      city: 'Butembo',
+    });
+    const data = prisma.restaurant.create.mock.calls[0][0].data;
+    expect(data).not.toHaveProperty('city');
+    expect(data).toMatchObject({ name: 'Resto', lat: 0.14, lng: 29.29 });
+  });
+
   it('rejette les coordonnées hors Kinshasa', async () => {
     await expect(
       service.estimateParcel({

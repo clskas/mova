@@ -2079,9 +2079,13 @@ export class DeliveriesService {
   }
 
   async upsertRestaurant(id: string | null, data: Record<string, unknown>) {
-    const payload = { ...data };
-    // `city` is added by admin-service for city admins; the Restaurant table has no such column.
-    delete payload.city;
+    // Keep only real Restaurant columns: the admin proxy may add fields such as
+    // `city` (CITY_ADMIN scope) that Prisma would reject with a validation error.
+    const allowed = new Set<string>(Object.values(Prisma.RestaurantScalarFieldEnum));
+    const payload: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(data ?? {})) {
+      if (allowed.has(key)) payload[key] = value;
+    }
     if ('commerceType' in payload) {
       if (payload.commerceType == null || payload.commerceType === '') {
         delete payload.commerceType;

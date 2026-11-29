@@ -1802,9 +1802,8 @@ export class AdminService {
     const lat = typeof body.lat === 'number' ? body.lat : Number(body.lat);
     const lng = typeof body.lng === 'number' ? body.lng : Number(body.lng);
     assertCoordsInManagedCity(managedCity ?? null, lat, lng, 'Restaurant hors de votre ville gérée.');
-    const payload = managedCity
-      ? forceCityOnBody(managedCity, { ...body, lat, lng })
-      : body;
+    // Restaurants have no `city` column: the city scope is enforced by the coordinates above.
+    const payload = managedCity ? { ...body, lat, lng } : body;
     return this.proxy('ride', '/internal/restaurants', { method: 'POST', body: JSON.stringify(payload) });
   }
   async updateRestaurant(id: string, body: Record<string, unknown>, managedCity?: string | null) {

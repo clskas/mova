@@ -387,11 +387,11 @@ describe('WalletService', () => {
     });
   });
 
-  it('refuse un retrait sous le plancher Mobile Money (2000 de 2300)', async () => {
+  it('refuse un retrait sous le plancher Mobile Money (900 de 1000)', async () => {
     await expect(
-      service.withdrawToMobileMoney('u1', 2000, 'MPESA', '+243810000002', { skipOtp: true }),
+      service.withdrawToMobileMoney('u1', 900, 'MPESA', '+243810000002', { skipOtp: true }),
     ).rejects.toMatchObject({
-      response: { message: expect.stringMatching(/2300|2[\s\u00A0\u202F]?300/) },
+      response: { message: expect.stringMatching(/1000|1[\s\u00A0\u202F]?000/) },
     });
     expect(tx.wallet.update).not.toHaveBeenCalled();
   });

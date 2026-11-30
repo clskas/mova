@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/auth/session.dart';
-import '../../core/config/app_version.dart';
 import '../../core/error/result.dart';
 import '../../core/i18n/i18n.dart';
 import '../../core/theme/mova_colors.dart';
@@ -69,11 +68,7 @@ class _DeleteAccountSectionState extends ConsumerState<DeleteAccountSection> {
           ),
         );
         if (!mounted) return;
-        if (AppFlavor.isDriver) {
-          await logoutDriver(context, ref);
-        } else {
-          await logoutPassenger(context, ref);
-        }
+        await logoutCurrentApp?.call(context, ref);
       case Failure(:final error):
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
     }

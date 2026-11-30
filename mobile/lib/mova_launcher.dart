@@ -9,6 +9,7 @@ import 'core/api/ride_chat_socket.dart';
 import 'core/api/ride_socket.dart';
 import 'core/config/app_version.dart';
 import 'core/monitoring/error_reporter.dart';
+import 'core/auth/session.dart';
 import 'core/navigation/mova_navigator.dart';
 import 'core/offline/mova_app_lifecycle.dart';
 import 'core/offline/sync_queue.dart';
@@ -41,6 +42,7 @@ Future<void> runMovaPassengerApp() async {
   WidgetsFlutterBinding.ensureInitialized();
   AppFlavor.current = MovaAppFlavor.passenger;
   movaAppHomeBuilder = () => const AuthSessionGate(role: AuthSessionRole.passenger);
+  logoutCurrentApp = logoutPassenger;
   ErrorReporter.install();
   await loadAppLanguage();
   await SyncQueue.init();
@@ -60,6 +62,7 @@ Future<void> runMovaDriverApp() async {
   WidgetsFlutterBinding.ensureInitialized();
   AppFlavor.current = MovaAppFlavor.driver;
   movaAppHomeBuilder = () => const AuthSessionGate(role: AuthSessionRole.driver);
+  logoutCurrentApp = logoutDriver;
   ErrorReporter.install();
   await loadAppLanguage();
   await SyncQueue.init();

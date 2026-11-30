@@ -33,6 +33,9 @@ class _MovaSplashScreenState extends ConsumerState<MovaSplashScreen>
     with TickerProviderStateMixin {
   static const _secondsPerService = 4;
 
+  /// Longest the splash waits for the start-up work before opening the app.
+  static const bootstrapTimeout = Duration(seconds: 8);
+
   late final Duration _splashDuration;
   late final AnimationController _main;
   late final AnimationController _road;
@@ -96,11 +99,24 @@ class _MovaSplashScreenState extends ConsumerState<MovaSplashScreen>
     // Conteneur lu tout de suite : l'écran de démarrage peut être fermé pendant
     // l'initialisation réseau (Sentry SENGA-MOBILE-7).
     final container = ProviderScope.containerOf(context, listen: false);
-    await bootstrapMovaApp(ref);
-    await ServiceAreaGps.syncWith(container);
+    // Never keep the splash forever (App Review 2.1(a), iPad, 2026-11-30): the
+    // bootstrap gets a time limit and an error still lets the app open.
+    try {
+      await bootstrapMovaApp(ref).timeout(bootstrapTimeout);
+    } catch (_) {}
+    // The GPS city runs in the background: an iPad without a GPS fix must not block start-up.
+    unawaited(_syncGpsCity(container));
     if (!mounted) return;
     setState(() => _bootstrapDone = true);
     _maybeNavigate();
+  }
+
+  static Future<void> _syncGpsCity(ProviderContainer container) async {
+    try {
+      await ServiceAreaGps.syncWith(container);
+    } catch (_) {
+      // Keep the city chosen before; the home screen still works without GPS.
+    }
   }
 
   void _skip() {

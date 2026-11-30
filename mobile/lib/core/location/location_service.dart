@@ -19,26 +19,52 @@ class LocationResult {
 /// Pas de plugin natif `geocoding` : incompatible Android 7 (GeocodeListener API 33+)
 /// et les anciennes versions ne compilent plus avec Flutter récent (embedding v1).
 class LocationService {
+  /// Longest wait for a GPS fix. A Wi-Fi iPad without GPS may never get one:
+  /// without a limit the caller waited forever (App Review 2.1(a), 2026-11-30).
+  static const fixTimeout = Duration(seconds: 15);
+
   static Future<LocationResult?> getCurrentLocation() async {
-    if (!await Geolocator.isLocationServiceEnabled()) {
+    final Position? pos;
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        return null;
+      }
+
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await LocationPermissionGate.request();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        return null;
+      }
+
+      pos = await _currentPositionOrLastKnown();
+    } catch (_) {
       return null;
     }
-
-    var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await LocationPermissionGate.request();
-    }
-    if (permission == LocationPermission.denied ||
-        permission == LocationPermission.deniedForever) {
-      return null;
-    }
-
-    final pos = await Geolocator.getCurrentPosition(
-      locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
-    );
+    if (pos == null) return null;
     final latLng = LatLng(pos.latitude, pos.longitude);
     final label = await _reverseGeocode(latLng);
     return LocationResult(position: latLng, label: label);
+  }
+
+  /// Fresh fix within [fixTimeout]; otherwise the last known position (may be null).
+  static Future<Position?> _currentPositionOrLastKnown() async {
+    try {
+      return await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: fixTimeout,
+        ),
+      ).timeout(fixTimeout + const Duration(seconds: 2));
+    } catch (_) {
+      try {
+        return await Geolocator.getLastKnownPosition();
+      } catch (_) {
+        return null;
+      }
+    }
   }
 
   static Future<String> labelForCoords(LatLng pos) => _reverseGeocode(pos);

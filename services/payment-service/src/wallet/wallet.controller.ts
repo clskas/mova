@@ -1,3 +1,4 @@
+import { SERDIPAY_MIN_AMOUNT_CDF } from '@mova/shared';
 import { Body, Controller, Get, Post, Query, Request, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
@@ -9,7 +10,7 @@ import { WalletService } from './wallet.service';
 const OTP_REQUIRED_FR = 'Code OTP requis (6 chiffres envoyé au numéro Mobile Money).';
 const PHONE_REQUIRED_FR = 'Numéro Mobile Money requis. Format : +243XXXXXXXXX.';
 const AMOUNT_INT_FR = 'Montant invalide. Entrez un nombre entier en FC.';
-const AMOUNT_MIN_FR = 'Minimum SerdiPay : 2 300 FC.';
+const AMOUNT_MIN_FR = 'Minimum SerdiPay : 1 000 FC.';
 
 /** Whole CDF only — do not round 2300.6 → 2301 (that 400 looked like « Données invalides »). */
 export function coerceCdfInteger(value: unknown): unknown {
@@ -29,7 +30,7 @@ class WithdrawRequestDto {
   @Transform(({ value }) => coerceCdfInteger(value))
   @Type(() => Number)
   @IsInt({ message: AMOUNT_INT_FR })
-  @Min(2300, { message: AMOUNT_MIN_FR })
+  @Min(SERDIPAY_MIN_AMOUNT_CDF, { message: AMOUNT_MIN_FR })
   amountCdf: number;
 
   @ApiProperty()
@@ -56,7 +57,7 @@ class TopUpDto {
   @Transform(({ value }) => coerceCdfInteger(value))
   @Type(() => Number)
   @IsInt({ message: AMOUNT_INT_FR })
-  @Min(2300, { message: AMOUNT_MIN_FR })
+  @Min(SERDIPAY_MIN_AMOUNT_CDF, { message: AMOUNT_MIN_FR })
   amountCdf: number;
   @ApiPropertyOptional({ enum: ['ORANGE_MONEY', 'MPESA', 'AIRTEL_MONEY', 'AFRIMONEY', 'MOCK'] })
   @IsOptional()

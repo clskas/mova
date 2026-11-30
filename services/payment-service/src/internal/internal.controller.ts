@@ -1,3 +1,4 @@
+import { SERDIPAY_MIN_AMOUNT_CDF } from '@mova/shared';
 import { CorporateService } from '../corporate/corporate.service';
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { TestVoidService } from '../wallet/test-void.service';
@@ -45,8 +46,8 @@ class AdminAdjustDto {
 }
 
 class InternalWithdrawDto {
-  /** SerdiPay Public API floor — see SERDIPAY_MIN_AMOUNT_CDF (2300). */
-  @Type(() => Number) @IsInt() @Min(2300) amountCdf: number;
+  /** SerdiPay Public API floor — see SERDIPAY_MIN_AMOUNT_CDF (1000). */
+  @Type(() => Number) @IsInt() @Min(SERDIPAY_MIN_AMOUNT_CDF) amountCdf: number;
   @IsString() provider: string;
   @IsString() phone: string;
   /**
@@ -67,7 +68,7 @@ class RentalDepositDto {
 }
 
 class InternalTopUpDto {
-  @Type(() => Number) @IsInt() @Min(2300) amountCdf: number;
+  @Type(() => Number) @IsInt() @Min(SERDIPAY_MIN_AMOUNT_CDF) amountCdf: number;
   @IsString() provider: string;
   @IsOptional() @IsString() phone?: string;
 }

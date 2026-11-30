@@ -10,6 +10,7 @@ import {
   findServiceAreaByCoords,
   serviceUrl,
   MARKET_RDC,
+  SERDIPAY_MIN_AMOUNT_CDF,
   KYC_DOCUMENT_LABELS,
   REQUIRED_DRIVER_KYC_TYPES,
   APP_REVIEW_DEMO_DRIVER_PHONE,
@@ -1409,7 +1410,7 @@ export class DriversService {
       payoutPhone: profile?.payoutPhone ?? null,
       payoutPhoneMasked: profile?.payoutPhone ? maskPhoneRdc(profile.payoutPhone) : null,
       payoutConfigured: !!profile?.payoutPhone,
-      minWithdrawCdf: 2300,
+      minWithdrawCdf: SERDIPAY_MIN_AMOUNT_CDF,
     };
   }
 

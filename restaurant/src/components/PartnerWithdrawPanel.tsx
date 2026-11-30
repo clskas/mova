@@ -5,6 +5,8 @@ import { phoneFromToken } from "@/lib/auth";
 import { formatCdf, requestWithdrawOtp, topUpPartnerWallet, withdrawPartnerWallet } from "@/lib/api";
 import { toUserErrorMessage } from "@/lib/user-messages";
 import { PUBLIC_API_BASE } from "@/lib/public-api-base";
+/** SerdiPay minimum (lowered to 1000 FC on 2026-11-30). */
+const MIN_AMOUNT_CDF = 1000;
 
 const PAYOUT_PHONE_KEY = "mova_restaurant_payout_phone";
 
@@ -107,8 +109,8 @@ export function PartnerWithdrawPanel({ balanceCdf, walletAvailable = true, onWit
   async function submitWithdraw() {
     if (inFlight.current) return;
     const amountCdf = Number(amount);
-    if (!Number.isFinite(amountCdf) || amountCdf < 2300) {
-      setError("Montant minimum : 2 300 FC.");
+    if (!Number.isFinite(amountCdf) || amountCdf < MIN_AMOUNT_CDF) {
+      setError("Montant minimum : 1 000 FC.");
       return;
     }
     if (amountCdf > balanceCdf) {
@@ -186,8 +188,8 @@ export function PartnerWithdrawPanel({ balanceCdf, walletAvailable = true, onWit
   async function submitTopUp() {
     if (inFlight.current) return;
     const amountCdf = Number(topUpAmount);
-    if (!Number.isFinite(amountCdf) || amountCdf < 2300) {
-      setError("Montant minimum : 2 300 FC.");
+    if (!Number.isFinite(amountCdf) || amountCdf < MIN_AMOUNT_CDF) {
+      setError("Montant minimum : 1 000 FC.");
       return;
     }
     if (!phone.trim()) {
@@ -270,7 +272,7 @@ export function PartnerWithdrawPanel({ balanceCdf, walletAvailable = true, onWit
         <p className="text-sm font-medium text-[#1A1A2E]">Montant à retirer</p>
         <input
           type="number"
-          min={2300}
+          min={MIN_AMOUNT_CDF}
           className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
           placeholder="5000"
           value={amount}
@@ -301,7 +303,7 @@ export function PartnerWithdrawPanel({ balanceCdf, walletAvailable = true, onWit
         )}
         <button
           type="button"
-          disabled={loading !== null || balanceCdf < 2300}
+          disabled={loading !== null || balanceCdf < MIN_AMOUNT_CDF}
           onClick={submitWithdraw}
           className="px-4 py-2.5 min-h-11 rounded-xl bg-orange-600 text-white text-sm font-semibold disabled:opacity-50 w-full"
         >
@@ -311,7 +313,7 @@ export function PartnerWithdrawPanel({ balanceCdf, walletAvailable = true, onWit
               ? "Confirmer le retrait"
               : "Retirer"}
         </button>
-        {balanceCdf < 2300 && (
+        {balanceCdf < MIN_AMOUNT_CDF && (
           <p className="text-xs text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
             Solde insuffisant pour un retrait (minimum 2&nbsp;300&nbsp;FC). Solde actuel :{" "}
             {formatCdf(balanceCdf)}.
@@ -329,9 +331,9 @@ export function PartnerWithdrawPanel({ balanceCdf, walletAvailable = true, onWit
           </p>
           <input
             type="number"
-            min={2300}
+            min={MIN_AMOUNT_CDF}
             className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm bg-white"
-            placeholder="2300"
+            placeholder="1000"
             value={topUpAmount}
             onFocus={(e) => requestAnimationFrame(() => e.currentTarget.select())}
             onChange={(e) => setTopUpAmount(e.target.value)}
@@ -342,7 +344,7 @@ export function PartnerWithdrawPanel({ balanceCdf, walletAvailable = true, onWit
             onClick={submitTopUp}
             className="px-4 py-2.5 min-h-11 rounded-xl bg-emerald-600 text-white text-sm font-medium disabled:opacity-50 w-full sm:w-auto"
           >
-            {loading === "topup" ? "Recharge…" : "Recharger (min. 2 300 FC)"}
+            {loading === "topup" ? "Recharge…" : "Recharger (min. 1 000 FC)"}
           </button>
         </div>
       </details>

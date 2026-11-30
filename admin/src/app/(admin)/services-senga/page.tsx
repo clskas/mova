@@ -9,6 +9,7 @@ import {
 } from "@/lib/api";
 import { useAdmin } from "@/components/AdminProvider";
 import { DEFAULT_SEAT_LIMITS, SeatLimitsEditor } from "@/components/SeatLimitsEditor";
+import { DualCurrencySettings } from "@/components/DualCurrencySettings";
 import { BtnPrimary, ErrorBanner, LoadingState, PageHeader } from "@/components/ui";
 
 const SERVICES: { id: PassengerServiceId; label: string }[] = [
@@ -204,6 +205,11 @@ export default function ServicesSengaPage() {
       />
       {error && <ErrorBanner message={error} />}
       {ok && <p className="text-sm text-emerald-700">{ok}</p>}
+
+      <section className="space-y-2">
+        <h2 className="text-sm font-semibold text-slate-800">Monnaie</h2>
+        <DualCurrencySettings config={config} readOnly={!canEditServices} onSaved={setConfig} />
+      </section>
 
       <section className="space-y-2">
         <h2 className="text-sm font-semibold text-slate-800">Intelligence artificielle</h2>

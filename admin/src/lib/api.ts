@@ -3111,6 +3111,14 @@ export type ClientAppsConfig = {
   seatLimits?: SeatLimits;
   /** Retraits portefeuille vers un autre numéro que celui du compte (SuperAdmin). */
   walletWithdraw?: { otherNumberDailyMaxCdf: number };
+  /** Double monnaie FC + $ par application, et taux du dollar (SuperAdmin). Coupée par défaut. */
+  currency?: CurrencyConfig;
+};
+
+export type CurrencyConfig = {
+  /** FC pour 1 $ (0 = pas encore fixé). */
+  usdToCdfRate: number;
+  dualCurrency: Record<ClientAppId, boolean>;
 };
 
 export type SeatLimits = {

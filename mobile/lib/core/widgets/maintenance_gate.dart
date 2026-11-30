@@ -1,3 +1,4 @@
+import '../config/dual_currency.dart';
 import '../config/client_apps_config.dart';
 import 'package:flutter/material.dart';
 
@@ -42,6 +43,8 @@ class _MaintenanceGateState extends ConsumerState<MaintenanceGate> {
         if (seats is Map) applySeatLimits(Map<String, dynamic>.from(seats));
         // SENGA Driver: voice answers on offers (super admin).
         applyDriverVoiceConfig(root['driverVoice']);
+        // Dual currency FC + dollar (super admin): off unless switched on for this app.
+        DualCurrency.apply(root['currency']);
         final maintenance = root['maintenance'];
         if (maintenance is Map) {
           final apps = maintenance['apps'];

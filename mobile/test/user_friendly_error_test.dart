@@ -43,7 +43,7 @@ void main() {
     );
     expect(
       sanitizeUserMessage('amountCdf must be an integer number'),
-      'Montant invalide. Entrez un nombre entier d’au moins 2 300 FC.',
+      'Montant invalide. Entrez un nombre entier d’au moins 1 000 FC.',
     );
     expect(
       sanitizeUserMessage('Unique constraint failed P2002 on escrowReady'),

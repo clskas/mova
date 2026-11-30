@@ -2,8 +2,10 @@ import {
   ClientAppsConfig,
   DEFAULT_CLIENT_APPS_CONFIG,
   enabledMmOperators,
+  isDualCurrencyEnabled,
   isMmOperatorEnabled,
   mergeClientAppsConfig,
+  usdToCdf,
 } from './client-apps-config';
 
 describe('client-apps-config merge', () => {
@@ -99,5 +101,34 @@ describe('SOS SMS switches', () => {
   it('keeps known switches and cleans the SMS number', () => {
     const out = normalizeSosSmsConfig({ toStaffForSos: false, escalationSms: 'yes', sosSmsNumber: '+243 81 234-5678', extra: 1 });
     expect(out).toEqual({ ...DEFAULT_SOS_SMS_CONFIG, toStaffForSos: false, sosSmsNumber: '+243812345678' });
+  });
+});
+
+describe('dual currency (FC + USD)', () => {
+  it('is off everywhere by default, with no rate', () => {
+    const cfg = mergeClientAppsConfig(undefined);
+    expect(cfg.currency.usdToCdfRate).toBe(0);
+    expect(Object.values(cfg.currency.dualCurrency).every((v) => v === false)).toBe(true);
+    expect(isDualCurrencyEnabled(cfg, 'senga')).toBe(false);
+  });
+
+  it('needs both the app switch and a rate', () => {
+    const noRate = mergeClientAppsConfig({ currency: { dualCurrency: { senga: true } } });
+    expect(isDualCurrencyEnabled(noRate, 'senga')).toBe(false);
+    const on = mergeClientAppsConfig({ currency: { usdToCdfRate: 2800, dualCurrency: { senga: true, bad: true } } });
+    expect(isDualCurrencyEnabled(on, 'senga')).toBe(true);
+    expect(isDualCurrencyEnabled(on, 'resto')).toBe(false);
+    expect(on.currency.dualCurrency).not.toHaveProperty('bad');
+  });
+
+  it('ignores an invalid rate', () => {
+    const cfg = mergeClientAppsConfig({ currency: { usdToCdfRate: -5 } });
+    expect(cfg.currency.usdToCdfRate).toBe(0);
+  });
+
+  it('converts dollars to francs, rounded up', () => {
+    expect(usdToCdf(5, 2800)).toBe(14000);
+    expect(usdToCdf(2.5, 2843.5)).toBe(7109);
+    expect(usdToCdf(5, 0)).toBe(0);
   });
 });

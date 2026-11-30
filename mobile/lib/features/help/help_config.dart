@@ -34,12 +34,12 @@ const kFaqItems = <FaqItem>[
   FaqItem(
     question: 'Comment recharger mon portefeuille SENGA ?',
     answer:
-        'Portefeuille SENGA → Recharger avec → M-Pesa ou Airtel Money (ces push fonctionnent). Orange Money : numéro 80 / 84 / 85 / 89, au moins 2 300 FC. Si aucune confirmation n’apparaît, utilisez M-Pesa ou Airtel.',
+        'Portefeuille SENGA → Recharger avec → M-Pesa ou Airtel Money (ces push fonctionnent). Orange Money : numéro 80 / 84 / 85 / 89, au moins 1 000 FC. Si aucune confirmation n’apparaît, utilisez M-Pesa ou Airtel.',
   ),
   FaqItem(
     question: 'Puis-je retirer l’argent d’une course payée en espèces ?',
     answer:
-        'Non. Les espèces restent en main (gains non retirables). Seul le solde wallet (recharges / paiements prepaid) est retirable vers Mobile Money, après OTP, minimum 2 300 FC.',
+        'Non. Les espèces restent en main (gains non retirables). Seul le solde wallet (recharges / paiements prepaid) est retirable vers Mobile Money, après OTP, minimum 1 000 FC.',
   ),
   FaqItem(
     question: 'Quelle différence entre Pool et Covoiturage ?',
@@ -210,8 +210,8 @@ const kManualChapters = <ManualChapter>[
     icon: '💳',
     steps: [
       'Ouvrez Wallet SENGA — le solde affiché est le montant retirable.',
-      'Rechargez via M-Pesa ou Airtel (min. 2 300 FC) ; confirmez le push opérateur.',
-      'Pour retirer : saisissez le montant (min. 2 300 FC), le numéro Mobile Money, puis le code OTP SMS.',
+      'Rechargez via M-Pesa ou Airtel (min. 1 000 FC) ; confirmez le push opérateur.',
+      'Pour retirer : saisissez le montant (min. 1 000 FC), le numéro Mobile Money, puis le code OTP SMS.',
       'Les paiements espèces sur une course ne s\'ajoutent pas au solde retirable.',
     ],
   ),
@@ -383,7 +383,7 @@ const kDriverManualChapters = <ManualChapter>[
     icon: '💰',
     steps: [
       'Ouvrez Revenus : solde retirable vs gains espèces (non retirables).',
-      'Retrait Mobile Money : minimum 2 300 FC, uniquement sur le solde retirable.',
+      'Retrait Mobile Money : minimum 1 000 FC, uniquement sur le solde retirable.',
       'Les courses payées cash restent en main — elles ne grossissent pas le wallet retirable.',
       'Réglez les dettes espèces (commissions) via wallet ou guichet pour rester éligible aux offres.',
     ],

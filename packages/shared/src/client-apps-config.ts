@@ -161,7 +161,57 @@ export type ClientAppsConfig = {
   driverVoice: DriverVoiceConfig;
   /** Wallet withdrawals to a number other than the account's (super admin). */
   walletWithdraw: WalletWithdrawConfig;
+  /** Dual currency FC + US dollar (super admin). Off everywhere by default. */
+  currency: CurrencyConfig;
 };
+
+export type CurrencyConfig = {
+  /** Francs congolais for 1 US dollar. 0 = not set (dual currency cannot be switched on). */
+  usdToCdfRate: number;
+  /** Per app: show dollar prices beside FC (and, for shops, let them price items in $). */
+  dualCurrency: Record<ClientAppId, boolean>;
+};
+
+export const USD_TO_CDF_RATE_MAX = 100_000;
+
+export const DEFAULT_CURRENCY_CONFIG: CurrencyConfig = {
+  usdToCdfRate: 0,
+  dualCurrency: { senga: false, senga_driver: false, resto: false, location: false },
+};
+
+export function normalizeCurrencyConfig(
+  raw: unknown,
+  fallback: CurrencyConfig = DEFAULT_CURRENCY_CONFIG,
+): CurrencyConfig {
+  const out: CurrencyConfig = { usdToCdfRate: fallback.usdToCdfRate, dualCurrency: { ...fallback.dualCurrency } };
+  if (!raw || typeof raw !== 'object') return out;
+  const o = raw as Record<string, unknown>;
+  const rate = Number(o.usdToCdfRate);
+  if (Number.isFinite(rate) && rate >= 0 && rate <= USD_TO_CDF_RATE_MAX) {
+    out.usdToCdfRate = Math.round(rate * 100) / 100;
+  }
+  const flags = o.dualCurrency;
+  if (flags && typeof flags === 'object') {
+    for (const app of CLIENT_APP_IDS) {
+      const v = (flags as Record<string, unknown>)[app];
+      if (typeof v === 'boolean') out.dualCurrency[app] = v;
+    }
+  }
+  return out;
+}
+
+/** Dual currency shown in this app (switch on AND a rate set). */
+export function isDualCurrencyEnabled(config: Pick<ClientAppsConfig, 'currency'>, app: ClientAppId): boolean {
+  return config.currency.usdToCdfRate > 0 && config.currency.dualCurrency[app] === true;
+}
+
+/** A dollar price in francs (rounded up to the franc). 0 when no rate. */
+export function usdToCdf(usd: number, rate: number): number {
+  const u = Number(usd);
+  const r = Number(rate);
+  if (!Number.isFinite(u) || !Number.isFinite(r) || u <= 0 || r <= 0) return 0;
+  return Math.ceil(Math.round(u * r * 100) / 100);
+}
 
 export type WalletWithdrawConfig = {
   /**
@@ -266,6 +316,7 @@ export const DEFAULT_CLIENT_APPS_CONFIG: ClientAppsConfig = {
   ai: { enabled: true },
   driverVoice: { ...DEFAULT_DRIVER_VOICE_CONFIG },
   walletWithdraw: { ...DEFAULT_WALLET_WITHDRAW_CONFIG },
+  currency: structuredClone(DEFAULT_CURRENCY_CONFIG),
 };
 
 export const CLIENT_APP_LABELS_FR: Record<ClientAppId, string> = {
@@ -412,6 +463,7 @@ export function mergeClientAppsConfig(raw: unknown): ClientAppsConfig {
     (src as { walletWithdraw?: unknown }).walletWithdraw,
     base.walletWithdraw,
   );
+  base.currency = normalizeCurrencyConfig((src as { currency?: unknown }).currency, base.currency);
 
   return base;
 }

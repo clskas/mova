@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import '../../core/api/api_client.dart';
+import '../../core/config/dual_currency.dart';
 import '../../core/config/market_config.dart';
 import '../../core/error/result.dart';
 import '../../core/geo/geo_utils.dart';
@@ -729,7 +730,7 @@ class _FoodDeliveryScreenState extends ConsumerState<FoodDeliveryScreen> {
                             ),
                             const SizedBox(height: 12),
                             Text(
-                              MarketConfig.formatCdf(price),
+                              DualCurrency.label(price, priceUsd: item['priceUsd']),
                               style: const TextStyle(
                                 color: MovaColors.violet,
                                 fontSize: 20,
@@ -1614,7 +1615,7 @@ class _FoodDeliveryScreenState extends ConsumerState<FoodDeliveryScreen> {
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 Text(
-                                  MarketConfig.formatCdf(_itemPrice(item)),
+                                  DualCurrency.label(_itemPrice(item), priceUsd: item['priceUsd']),
                                   style: const TextStyle(color: MovaColors.violet),
                                 ),
                                 if (stockQty != null)
@@ -1732,7 +1733,7 @@ class _FoodDeliveryScreenState extends ConsumerState<FoodDeliveryScreen> {
                       ),
                       Flexible(
                         child: Text(
-                          MarketConfig.formatCdf(_estimatedTotal!),
+                          DualCurrency.label(_estimatedTotal!),
                           style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             color: MovaColors.green,

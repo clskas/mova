@@ -241,7 +241,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
   }
 
   Future<void> _showWithdrawSheet({bool resumeOtp = false}) async {
-    if (_balance < 2300) {
+    if (_balance < MarketConfig.minWalletAmountCdf) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(tr('Solde insuffisant — montant minimum : 2 300 FC'))),
       );
@@ -862,9 +862,9 @@ class _WalletWithdrawSheetState extends ConsumerState<_WalletWithdrawSheet> {
       setState(() => _formError = tr('Montant invalide. Entrez un nombre entier en FC.'));
       return null;
     }
-    if (amount < 2300) {
+    if (amount < MarketConfig.minWalletAmountCdf) {
       setState(() => _formError =
-          tr('Montant minimum : 2 300 FC. Vous pouvez retirer une partie du solde si ce montant reste ≥ 2 300 FC.'));
+          tr('Montant minimum : 1 000 FC. Vous pouvez retirer une partie du solde si ce montant reste ≥ 1 000 FC.'));
       return null;
     }
     if (amount > widget.maxAmount) {
@@ -964,7 +964,7 @@ class _WalletWithdrawSheetState extends ConsumerState<_WalletWithdrawSheet> {
             ),
             const SizedBox(height: 8),
             Text(
-              tr('Vous pouvez retirer une partie du solde (minimum : 2 300 FC). Le reste reste sur le portefeuille.'),
+              tr('Vous pouvez retirer une partie du solde (minimum : 1 000 FC). Le reste reste sur le portefeuille.'),
               style: TextStyle(color: MovaColors.textSecondary, fontSize: 13),
             ),
             const SizedBox(height: 8),
@@ -997,9 +997,9 @@ class _WalletWithdrawSheetState extends ConsumerState<_WalletWithdrawSheet> {
               keyboardType: TextInputType.number,
               decoration: InputDecoration(
                 labelText: tr('Montant (FC)'),
-                helperText: tr('Minimum : 2 300 FC — pas besoin de vider tout le solde'),
+                helperText: tr('Minimum : 1 000 FC — pas besoin de vider tout le solde'),
                 prefixIcon: const Icon(Icons.payments_outlined),
-                suffixIcon: !_otpSent && widget.maxAmount >= 2300
+                suffixIcon: !_otpSent && widget.maxAmount >= MarketConfig.minWalletAmountCdf
                     ? TextButton(
                         onPressed: () => setState(() {
                           _amountController.text = '${widget.maxAmount}';
@@ -1116,7 +1116,7 @@ class _WalletTopUpSheetState extends State<_WalletTopUpSheet> {
 
   void _confirm() {
     final amount = int.tryParse(_amountController.text.trim()) ?? 0;
-    if (amount < 2300) {
+    if (amount < MarketConfig.minWalletAmountCdf) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(tr('Montant minimum : 2 300 FC'))),
       );

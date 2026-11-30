@@ -33,7 +33,7 @@ class MarketConfig {
   static const defaultLng = mapCenterLng;
 
   /// Minimum SerdiPay pour recharge et retrait portefeuille (passager + chauffeur).
-  static const minWalletAmountCdf = 2300;
+  static const minWalletAmountCdf = 1000;
   static String get minWalletAmountLabel =>
       trf('Minimum {v1} pour recharge et retrait', {'v1': formatCdf(minWalletAmountCdf)});
 

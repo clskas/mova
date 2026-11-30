@@ -15,6 +15,14 @@ import { toUserErrorMessage } from "@/lib/user-messages";
 import { ImageSourcePicker } from "@/components/ImageSourcePicker";
 import { NumberField } from "@/components/NumberField";
 import { COMMERCE_TYPE_LABELS_FR, parseCommerceType, type CommerceType } from "@/lib/commerce-type";
+import { DUAL_CURRENCY_OFF, fetchDualCurrency, formatUsd, usdToCdf, type DualCurrency } from "@/lib/currency";
+
+/** « 5 $ · 14 000 FC » for a dollar item, else the FC price. */
+function priceLabel(item: MenuItem): string {
+  return item.priceUsd != null && item.priceUsd > 0
+    ? `${formatUsd(item.priceUsd)} · ${formatCdf(item.unitPriceCdf)}`
+    : formatCdf(item.unitPriceCdf);
+}
 
 export type CatalogMode = "catalogue" | "stock" | "restrictions";
 
@@ -71,6 +79,17 @@ export function CatalogWorkspace({ mode }: { mode: CatalogMode }) {
   const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [items, setItems] = useState<MenuItem[]>([]);
   const [draft, setDraft] = useState<MenuItem>(emptyItem);
+  const [fx, setFx] = useState<DualCurrency>(DUAL_CURRENCY_OFF);
+  useEffect(() => {
+    let cancelled = false;
+    void fetchDualCurrency().then((v) => {
+      if (!cancelled) setFx(v);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const draftInUsd = fx.enabled && draft.priceUsd != null;
   const [newCatName, setNewCatName] = useState("");
   const [editIndex, setEditIndex] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -147,14 +166,18 @@ export function CatalogWorkspace({ mode }: { mode: CatalogMode }) {
       setError("Nom du produit requis");
       return;
     }
-    if (!draft.unitPriceCdf || draft.unitPriceCdf <= 0) {
+    const usd = draftInUsd ? Math.round(Number(draft.priceUsd) * 100) / 100 : 0;
+    if (draftInUsd ? !(usd > 0) : !draft.unitPriceCdf || draft.unitPriceCdf <= 0) {
       setError("Prix invalide");
       return;
     }
+    const { priceUsd: _dropUsd, ...rest } = draft;
+    void _dropUsd;
     const next: MenuItem = {
-      ...draft,
+      ...rest,
+      ...(draftInUsd ? { priceUsd: usd } : {}),
       name,
-      unitPriceCdf: Math.round(draft.unitPriceCdf),
+      unitPriceCdf: draftInUsd ? usdToCdf(usd, fx.usdToCdfRate) : Math.round(draft.unitPriceCdf),
       stockQty:
         draft.stockQty === null || draft.stockQty === undefined || String(draft.stockQty) === ""
           ? null
@@ -329,16 +352,54 @@ export function CatalogWorkspace({ mode }: { mode: CatalogMode }) {
                 onChange={(e) => setDraft({ ...draft, name: e.target.value })}
               />
             </label>
-            <label className="block text-sm">
-              <span className="text-gray-600">Prix (FC)</span>
-              <NumberField
-                min={100}
-                emptyAsNull={false}
-                className="mt-1 w-full rounded-xl border p-3"
-                value={draft.unitPriceCdf}
-                onChange={(n) => setDraft({ ...draft, unitPriceCdf: n == null ? 0 : Math.round(n) })}
-              />
-            </label>
+            {fx.enabled && (
+              <label className="block text-sm">
+                <span className="text-gray-600">Monnaie du prix</span>
+                <select
+                  data-testid="item-price-currency"
+                  className="mt-1 w-full rounded-xl border p-3"
+                  value={draftInUsd ? "USD" : "CDF"}
+                  onChange={(e) =>
+                    setDraft(
+                      e.target.value === "USD"
+                        ? { ...draft, priceUsd: draft.priceUsd ?? 1 }
+                        : (({ priceUsd: _u, ...r }) => { void _u; return r; })(draft),
+                    )
+                  }
+                >
+                  <option value="CDF">Francs congolais (FC)</option>
+                  <option value="USD">Dollars américains ($)</option>
+                </select>
+              </label>
+            )}
+            {draftInUsd ? (
+              <label className="block text-sm">
+                <span className="text-gray-600">Prix ($)</span>
+                <NumberField
+                  min={0.01}
+                  step="0.01"
+                  emptyAsNull={false}
+                  className="mt-1 w-full rounded-xl border p-3"
+                  value={draft.priceUsd ?? 0}
+                  onChange={(n) => setDraft({ ...draft, priceUsd: n == null ? 0 : n })}
+                />
+                <span className="text-xs text-gray-500">
+                  Le client paie en FC : {formatCdf(usdToCdf(Number(draft.priceUsd ?? 0), fx.usdToCdfRate))} au taux
+                  SENGA du jour (1 $ = {formatCdf(fx.usdToCdfRate)}).
+                </span>
+              </label>
+            ) : (
+              <label className="block text-sm">
+                <span className="text-gray-600">Prix (FC)</span>
+                <NumberField
+                  min={100}
+                  emptyAsNull={false}
+                  className="mt-1 w-full rounded-xl border p-3"
+                  value={draft.unitPriceCdf}
+                  onChange={(n) => setDraft({ ...draft, unitPriceCdf: n == null ? 0 : Math.round(n) })}
+                />
+              </label>
+            )}
             <label className="block text-sm">
               <span className="text-gray-600">Catégorie</span>
               <select
@@ -456,7 +517,7 @@ export function CatalogWorkspace({ mode }: { mode: CatalogMode }) {
                 <tr key={`${item.name}-${index}`} className="border-t">
                   <td className="p-3">
                     <p className="font-medium">{item.name}</p>
-                    <p className="text-xs text-gray-500">{formatCdf(item.unitPriceCdf)}</p>
+                    <p className="text-xs text-gray-500">{priceLabel(item)}</p>
                   </td>
                   <td className="p-3 text-gray-600">{categoryName(item.categoryId) ?? "—"}</td>
                   <td className="p-3">
@@ -505,7 +566,7 @@ export function CatalogWorkspace({ mode }: { mode: CatalogMode }) {
                 <tr key={`${item.name}-${index}`} className="border-t">
                   <td className="p-3">
                     <p className="font-medium">{item.name}</p>
-                    <p className="text-xs text-gray-500">{formatCdf(item.unitPriceCdf)}</p>
+                    <p className="text-xs text-gray-500">{priceLabel(item)}</p>
                   </td>
                   {showAgeRestriction && (
                     <td className="p-3">
@@ -561,7 +622,7 @@ export function CatalogWorkspace({ mode }: { mode: CatalogMode }) {
               </div>
               <div className="flex-1 min-w-0">
                 <p className="font-semibold truncate">{item.name}</p>
-                <p className="text-[#6C63FF] text-sm">{formatCdf(item.unitPriceCdf)}</p>
+                <p className="text-[#6C63FF] text-sm">{priceLabel(item)}</p>
                 <p className="text-xs text-gray-500 mt-1">
                   {categoryName(item.categoryId) ?? "Sans catégorie"}
                   {typeof item.stockQty === "number" ? ` · Stock ${item.stockQty}` : " · Illimité"}

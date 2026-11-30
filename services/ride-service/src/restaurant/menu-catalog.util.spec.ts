@@ -4,6 +4,8 @@ import {
   flattenMenuItems,
   normalizeMenuCatalogInput,
   parseMenuCatalog,
+  prepareUsdPricesForSave,
+  publicCatalogItems,
 } from './menu-catalog.util';
 
 describe('menu-catalog.util', () => {
@@ -68,5 +70,50 @@ describe('menu-catalog.util', () => {
       [{ name: 'Riz', quantity: 3 }],
     ) as { stockQty: number }[];
     expect(next[0].stockQty).toBe(7);
+  });
+});
+
+describe('menu-catalog.util — prices in US dollars', () => {
+  const menu = [
+    { name: 'Riz', unitPriceCdf: 5000 },
+    { name: 'Parfum', priceUsd: 5, unitPriceCdf: 13000 },
+    { name: 'Montre', priceUsd: 20 },
+  ];
+
+  it('keeps FC-only catalogs unchanged', () => {
+    expect(flattenMenuItems([{ name: 'Riz', unitPriceCdf: 5000 }], 2800)).toEqual([
+      expect.objectContaining({ name: 'Riz', unitPriceCdf: 5000 }),
+    ]);
+  });
+
+  it('sells dollar items at the current rate', () => {
+    const items = publicCatalogItems(menu, 2800);
+    expect(items.map((i) => [i.name, i.unitPriceCdf])).toEqual([
+      ['Riz', 5000],
+      ['Parfum', 14000],
+      ['Montre', 56000],
+    ]);
+  });
+
+  it('without a rate keeps the stored FC price and hides items with none', () => {
+    const items = publicCatalogItems(menu, 0);
+    expect(items.map((i) => [i.name, i.unitPriceCdf])).toEqual([
+      ['Riz', 5000],
+      ['Parfum', 13000],
+    ]);
+  });
+
+  it('on save, converts dollar prices when the shop may use them', () => {
+    const items = parseMenuCatalog(menu).items;
+    const out = prepareUsdPricesForSave(items, { usdAllowed: true, usdToCdfRate: 2800 });
+    expect(out.find((i) => i.name === 'Montre')).toMatchObject({ priceUsd: 20, unitPriceCdf: 56000 });
+  });
+
+  it('on save, drops dollar prices when dual currency is off', () => {
+    const items = parseMenuCatalog(menu).items;
+    const out = prepareUsdPricesForSave(items.slice(0, 2), { usdAllowed: false, usdToCdfRate: 0 });
+    expect(out[1]).toEqual(expect.objectContaining({ name: 'Parfum', unitPriceCdf: 13000 }));
+    expect(out[1]).not.toHaveProperty('priceUsd');
+    expect(() => prepareUsdPricesForSave(items, { usdAllowed: false, usdToCdfRate: 0 })).toThrow(/prix en FC/);
   });
 });

@@ -104,14 +104,14 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    await tester.enterText(find.byType(TextField).first, '2000');
+    await tester.enterText(find.byType(TextField).first, '900');
     await tester.pump();
     await tester.tap(find.text('Envoyer le code'));
     await tester.pump();
 
     expect(
       find.text(
-        'Montant minimum : 2 300 FC. Vous pouvez retirer une partie du solde si ce montant reste ≥ 2 300 FC.',
+        'Montant minimum : 1 000 FC. Vous pouvez retirer une partie du solde si ce montant reste ≥ 1 000 FC.',
       ),
       findsOneWidget,
     );

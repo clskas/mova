@@ -80,7 +80,14 @@ export class ClientAppsConfigService implements OnModuleInit, OnModuleDestroy {
       seatLimits: this.config.seatLimits,
       // SENGA Driver: micro opened by itself on offers, and for how long (super admin).
       driverVoice: this.config.driverVoice,
+      // Dual currency FC + $ per app (super admin); off by default.
+      currency: this.config.currency,
     };
+  }
+
+  /** Francs for 1 dollar (0 = not set). Shop prices in $ are converted with it. */
+  usdToCdfRate(): number {
+    return this.config.currency.usdToCdfRate;
   }
 
   /** Full config for admin (includes SOS recipient IDs / audiences / contacts). */
@@ -134,6 +141,12 @@ export class ClientAppsConfigService implements OnModuleInit, OnModuleDestroy {
       walletWithdraw: patch.walletWithdraw
         ? { ...this.config.walletWithdraw, ...patch.walletWithdraw }
         : this.config.walletWithdraw,
+      currency: patch.currency
+        ? {
+            usdToCdfRate: patch.currency.usdToCdfRate ?? this.config.currency.usdToCdfRate,
+            dualCurrency: { ...this.config.currency.dualCurrency, ...patch.currency.dualCurrency },
+          }
+        : this.config.currency,
     });
 
     this.validate(next);
@@ -161,6 +174,13 @@ export class ClientAppsConfigService implements OnModuleInit, OnModuleDestroy {
         MovaErrorCode.VALIDATION_ERROR,
         HttpStatus.BAD_REQUEST,
         'Message de maintenance trop long (max 2000).',
+      );
+    }
+    if (cfg.currency.usdToCdfRate <= 0 && Object.values(cfg.currency.dualCurrency).some(Boolean)) {
+      throw new MovaHttpException(
+        MovaErrorCode.VALIDATION_ERROR,
+        HttpStatus.BAD_REQUEST,
+        'Saisissez le taux du dollar (FC pour 1 $) avant d’activer la double monnaie.',
       );
     }
     for (const app of Object.keys(cfg.mobileMoney) as ClientAppId[]) {

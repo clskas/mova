@@ -37,7 +37,9 @@ import { refundEscrow } from '../common/escrow.util';
 import { PartnerBillingService } from '../billing/partner-billing.service';
 import { computeRestaurantPartnerDisplay } from '../billing/partner-display.util';
 import { parseOrderPlacedMetadata } from '../deliveries/food-delivery-settlement.util';
-import { normalizeMenuCatalogInput, parseMenuCatalog } from './menu-catalog.util';
+import { normalizeMenuCatalogInput, parseMenuCatalog, prepareUsdPricesForSave } from './menu-catalog.util';
+import { ClientAppsConfigService } from '../platform/client-apps-config.service';
+import { isDualCurrencyEnabled } from '@mova/shared';
 import { resolvePartnerPeriod } from '../common/partner-period.util';
 import { getPartnerEntityId } from '../common/partner-entity.context';
 import { isRestaurantOpenNow, type OpeningHoursJson } from '../common/restaurant-hours.util';
@@ -52,6 +54,7 @@ export class RestaurantPortalService {
     private partnerBilling: PartnerBillingService,
     private deliveries: DeliveriesService,
     private partnerKyc: PartnerKycService,
+    private clientApps?: ClientAppsConfigService,
   ) {}
 
   async getEarningsReport(
@@ -763,8 +766,16 @@ export class RestaurantPortalService {
           menuItems: dto.menuItems,
           categories: dto.categories,
         });
-        menuItems = normalized.stored as unknown as Prisma.InputJsonValue;
-        catalog = { categories: normalized.categories, items: normalized.items };
+        const cfg = this.clientApps?.get();
+        const items = prepareUsdPricesForSave(normalized.items, {
+          usdAllowed: cfg ? isDualCurrencyEnabled(cfg, 'resto') : false,
+          usdToCdfRate: cfg?.currency.usdToCdfRate ?? 0,
+        });
+        const stored = Array.isArray(normalized.stored)
+          ? items
+          : { ...normalized.stored, items };
+        menuItems = stored as unknown as Prisma.InputJsonValue;
+        catalog = { categories: normalized.categories, items };
       } catch (err) {
         throw new MovaHttpException(
           MovaErrorCode.VALIDATION_ERROR,

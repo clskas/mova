@@ -1,3 +1,5 @@
+import { usdToCdf } from '@mova/shared';
+
 /**
  * Unified commerce catalog stored in Restaurant.menuItems JSON.
  *
@@ -39,6 +41,11 @@ export type MenuCatalogItem = {
   id?: string;
   name: string;
   unitPriceCdf: number;
+  /**
+   * Shop price in US dollars (dual currency). When set, the FC price is recomputed
+   * from the admin's dollar rate wherever the item is sold.
+   */
+  priceUsd?: number;
   categoryId?: string;
   imageUrl?: string;
   description?: string;
@@ -121,18 +128,28 @@ function parseOptionGroup(raw: unknown): MenuOptionGroupDto | null {
   return out;
 }
 
+/** A dollar price (> 0, cents) or undefined. */
+function readPriceUsd(row: Record<string, unknown>): number | undefined {
+  const usd = Number(row.priceUsd);
+  if (!Number.isFinite(usd) || usd <= 0 || usd > 1_000_000) return undefined;
+  return Math.round(usd * 100) / 100;
+}
+
 function parseItem(raw: unknown): MenuCatalogItem | null {
   const row = asRecord(raw);
   if (!row) return null;
   const name = String(row.name ?? '').trim();
   const price = Number(row.unitPriceCdf ?? row.priceCdf ?? 0);
-  if (!name || !Number.isFinite(price) || price <= 0) return null;
+  const priceUsd = readPriceUsd(row);
+  const hasCdf = Number.isFinite(price) && price > 0;
+  if (!name || (!hasCdf && priceUsd == null)) return null;
 
   const item: MenuCatalogItem = {
     name,
-    unitPriceCdf: Math.round(price),
+    unitPriceCdf: hasCdf ? Math.round(price) : 0,
     isAvailable: row.isAvailable !== false,
   };
+  if (priceUsd != null) item.priceUsd = priceUsd;
 
   if (row.id) item.id = String(row.id);
   if (row.categoryId) item.categoryId = String(row.categoryId);
@@ -215,8 +232,23 @@ export function parseMenuCatalog(raw: unknown): MenuCatalog {
 }
 
 /** Flat item list for pricing / passenger consumers. */
-export function flattenMenuItems(raw: unknown): MenuCatalogItem[] {
-  return parseMenuCatalog(raw).items;
+export function flattenMenuItems(raw: unknown, usdToCdfRate?: number): MenuCatalogItem[] {
+  const items = parseMenuCatalog(raw).items;
+  return usdToCdfRate === undefined ? items : applyUsdRateToItems(items, usdToCdfRate);
+}
+
+/**
+ * Dollar-priced items get their FC price from the current rate. Without a rate the stored
+ * FC price stays; an item with no FC price at all is left out (it cannot be sold).
+ */
+export function applyUsdRateToItems(items: MenuCatalogItem[], usdToCdfRate: number): MenuCatalogItem[] {
+  return items
+    .map((item) => {
+      if (item.priceUsd == null) return item;
+      const cdf = usdToCdf(item.priceUsd, usdToCdfRate);
+      return cdf > 0 ? { ...item, unitPriceCdf: cdf } : item;
+    })
+    .filter((item) => item.unitPriceCdf > 0);
 }
 
 function normalizeSizeInput(raw: unknown): MenuSizeDto | null {
@@ -236,13 +268,16 @@ function normalizeItemInput(raw: unknown, ensureId: boolean): MenuCatalogItem | 
   if (!row) return null;
   const name = String(row.name ?? '').trim();
   const price = Number(row.unitPriceCdf ?? row.priceCdf ?? 0);
-  if (!name || !Number.isFinite(price) || price <= 0) return null;
+  const priceUsd = readPriceUsd(row);
+  const hasCdf = Number.isFinite(price) && price > 0;
+  if (!name || (!hasCdf && priceUsd == null)) return null;
 
   const item: MenuCatalogItem = {
     name,
-    unitPriceCdf: Math.round(price),
+    unitPriceCdf: hasCdf ? Math.round(price) : 0,
     isAvailable: row.isAvailable !== false,
   };
+  if (priceUsd != null) item.priceUsd = priceUsd;
 
   const id = String(row.id ?? '').trim();
   if (id) item.id = id;
@@ -370,9 +405,34 @@ export function normalizeMenuCatalogInput(input: NormalizeMenuInput): {
   return { stored: items, categories: [], items };
 }
 
+/**
+ * Before saving a shop catalog: dollar prices are kept only when the shop portal may use
+ * them, and every item gets a current FC price (the stored fallback). Throws when an item
+ * has no price the shop can sell in.
+ */
+export function prepareUsdPricesForSave(
+  items: MenuCatalogItem[],
+  opts: { usdAllowed: boolean; usdToCdfRate: number },
+): MenuCatalogItem[] {
+  return items.map((item) => {
+    if (item.priceUsd == null) return item;
+    const cdf = usdToCdf(item.priceUsd, opts.usdToCdfRate);
+    const next: MenuCatalogItem = { ...item, unitPriceCdf: cdf > 0 ? cdf : item.unitPriceCdf };
+    if (!opts.usdAllowed) delete next.priceUsd;
+    if (!(next.unitPriceCdf > 0)) {
+      throw new Error(
+        opts.usdAllowed
+          ? `Prix en dollars impossible pour « ${item.name} » : le taux du dollar n’est pas encore fixé par SENGA.`
+          : `Indiquez un prix en FC pour « ${item.name} ».`,
+      );
+    }
+    return next;
+  });
+}
+
 /** Available items for public listing (passenger). */
-export function publicCatalogItems(raw: unknown): MenuCatalogItem[] {
-  return flattenMenuItems(raw).filter((item) => item.isAvailable !== false);
+export function publicCatalogItems(raw: unknown, usdToCdfRate = 0): MenuCatalogItem[] {
+  return flattenMenuItems(raw, usdToCdfRate).filter((item) => item.isAvailable !== false);
 }
 
 export type OrderLineForStock = {

@@ -73,6 +73,7 @@ import {
 import { deliveryPinSms, sendPlatformSms } from '../common/sms-notify.util';
 import { RoutingService } from '../geo/routing.service';
 import { PlatformConfigService } from '../platform/platform-config.service';
+import { ClientAppsConfigService } from '../platform/client-apps-config.service';
 import { ParcelWeightBandService } from '../platform/parcel-weight-band.service';
 import { TrackingGateway } from '../websocket/tracking.gateway';
 import { offersDriverDebtStatus, offersDriverProfile } from '../common/offers-lookup-cache';
@@ -101,7 +102,13 @@ export class DeliveriesService {
     private platformConfig: PlatformConfigService,
     private parcelWeightBands: ParcelWeightBandService,
     private trackingGateway: TrackingGateway,
+    private clientApps?: ClientAppsConfigService,
   ) {}
+
+  /** FC for 1 dollar (0 = not set): shop prices in $ are sold at this rate. */
+  private usdToCdfRate(): number {
+    return this.clientApps?.usdToCdfRate() ?? 0;
+  }
 
   private deliveryCfg() {
     return this.platformConfig.get().delivery;
@@ -479,7 +486,8 @@ export class DeliveriesService {
   }
 
   private resolveFoodItemsSubtotalCdf(restaurantMenu: unknown, items: CreateFoodDeliveryDto['items']) {
-    const menu = flattenMenuItems(restaurantMenu) as MenuItem[];
+    const rate = this.usdToCdfRate();
+    const menu = flattenMenuItems(restaurantMenu, rate) as MenuItem[];
     let subtotal = 0;
     const normalized = items.map((it) => {
       const menuItem = menu.find((m) => (m.name ?? '').toString() === it.name);
@@ -494,6 +502,8 @@ export class DeliveriesService {
       return {
         ...it,
         unitPriceCdf,
+        // Dollar-priced item: keep the $ price and the rate used, for receipts and accounts.
+        ...(menuItem.priceUsd != null && rate > 0 ? { priceUsd: menuItem.priceUsd, usdToCdfRate: rate } : {}),
         ...(menuItem.requiresPrescription ? { requiresPrescription: true } : {}),
         ...(menuItem.ageRestricted ? { ageRestricted: true } : {}),
       };
@@ -1143,7 +1153,7 @@ export class DeliveriesService {
   }
 
   private publicMenuItems(raw: unknown) {
-    return publicCatalogItems(raw);
+    return publicCatalogItems(raw, this.usdToCdfRate());
   }
 
   private async publicMenuItemsMarkedUp(raw: unknown) {

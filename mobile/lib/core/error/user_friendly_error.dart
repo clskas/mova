@@ -83,7 +83,7 @@ String? _withdrawFieldMessage(String msg) {
   }
   if (RegExp(r'amountcdf|amount_cdf').hasMatch(lower) &&
       (_isClassValidatorEnglish(msg) || lower.contains('must not be less'))) {
-    return tr('Montant invalide. Entrez un nombre entier d’au moins 2 300 FC.');
+    return tr('Montant invalide. Entrez un nombre entier d’au moins 1 000 FC.');
   }
   return null;
 }

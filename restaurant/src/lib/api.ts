@@ -64,6 +64,8 @@ export type MenuItem = {
   id?: string;
   name: string;
   unitPriceCdf: number;
+  /** Price in US dollars (dual currency on); the FC price follows SENGA's dollar rate. */
+  priceUsd?: number;
   categoryId?: string;
   imageUrl?: string;
   description?: string;

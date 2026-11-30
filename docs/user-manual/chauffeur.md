@@ -26,7 +26,7 @@ La **ville SENGA** sur l'accueil est détectée via GPS à l'ouverture (modifiab
 5. Activez **En ligne** depuis l’écran principal.
 6. Acceptez ou refusez courses, livraisons colis/repas et réservations planifiées.
 7. Utilisez la **navigation** vers le passager ou le point de livraison.
-8. Consultez **Revenus** et demandez un retrait (minimum **2 300 FC** — solde retirable uniquement).
+8. Consultez **Revenus** et demandez un retrait (minimum **1 000 FC** — solde retirable uniquement).
 
 ## Wallet virtuel et paiements espèces
 

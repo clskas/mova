@@ -2219,7 +2219,7 @@ export async function adjustWallet(
 }
 
 /** SerdiPay Public API floor for C2B top-up and B2C withdraw. */
-export const SERDIPAY_MIN_AMOUNT_CDF = 2300;
+export const SERDIPAY_MIN_AMOUNT_CDF = 1000;
 
 export type WalletTopUpResult = {
   success?: boolean;

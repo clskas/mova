@@ -37,10 +37,12 @@ export const SMS_UNAVAILABLE_USER_MESSAGE =
  *   `error: "Payment Failed, The amount is not within allowed range! min: 2300 -  max : 5750000 CDF"`
  *   (commit 5c67b42, 2026-09-04). Official serdipay.com marketing sample uses `amount: 100` —
  *   that is NOT this merchant’s limit.
+ * - 2026-11-30: SerdiPay lowered the merchant floor to 1000 CDF on our request
+ *   (Yabiso WiFi 1000 FC bundles).
  * - B2C (withdraw / payment-client) uses the same Public API `amount` field and the same
  *   402 mapper. No separate captured B2C 402 payload is in-repo; do not lower either side.
  */
-export const SERDIPAY_MIN_AMOUNT_CDF = 2300;
+export const SERDIPAY_MIN_AMOUNT_CDF = 1000;
 export const SERDIPAY_MAX_AMOUNT_CDF = 5_750_000;
 
 export const SERDIPAY_ENV_KEYS = {

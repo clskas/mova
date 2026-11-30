@@ -51,7 +51,7 @@ export const WITHDRAW_OTP_REQUIRED_FR =
 export const WITHDRAW_PHONE_INVALID_FR =
   'Numéro Mobile Money invalide. Format : +243XXXXXXXXX.';
 export const WITHDRAW_AMOUNT_INVALID_FR =
-  'Montant invalide. Entrez un nombre entier d’au moins 2 300 FC.';
+  'Montant invalide. Entrez un nombre entier d’au moins 1 000 FC.';
 
 const CLASS_VALIDATOR_ENGLISH = [
   /must match .+ regular expression/i,

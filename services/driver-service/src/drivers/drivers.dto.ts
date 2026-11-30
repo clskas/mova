@@ -1,3 +1,4 @@
+import { SERDIPAY_MIN_AMOUNT_CDF } from '@mova/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { VehicleType } from '@prisma/client';
 import { Type } from 'class-transformer';
@@ -64,10 +65,10 @@ export class ActivationPinDto {
 }
 
 export class DriverWithdrawDto {
-  @ApiProperty({ description: 'Montant en FC (minimum SerdiPay 2300)' })
+  @ApiProperty({ description: 'Montant en FC (minimum SerdiPay 1000)' })
   @Type(() => Number)
   @IsInt()
-  @Min(2300)
+  @Min(SERDIPAY_MIN_AMOUNT_CDF)
   amountCdf: number;
 
   @ApiPropertyOptional({

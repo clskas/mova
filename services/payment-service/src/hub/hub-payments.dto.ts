@@ -14,12 +14,13 @@ export class CreateHubPaymentDto {
   @MinLength(2)
   app_id: string;
 
+  /** Amount in `currency`: whole francs (min 500) or whole dollars (min 1). */
   @IsInt()
-  @Min(500)
+  @Min(1)
   amount_cdf: number;
 
   @IsString()
-  @IsIn(['CDF'])
+  @IsIn(['CDF', 'USD'])
   currency: string;
 
   @IsString()

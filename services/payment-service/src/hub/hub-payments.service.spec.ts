@@ -221,6 +221,27 @@ describe('HubPaymentsService.create — réserve avant agrégateur', () => {
     );
   });
 
+  it('accepte une collecte en USD et garde la devise sur la ligne hub', async () => {
+    prisma.hubPayment.create.mockResolvedValue({
+      id: 'pay_usd', appId: 'senga', reference: 'senga_usdtest_abc12345', status: 'PENDING',
+      providerRef: 'pay_usd', amountCdf: 1, currency: 'USD', telecom: 'MP', completedAt: null, failureReason: null,
+    });
+    prisma.hubPayment.update.mockResolvedValue({});
+    await expect(
+      service.createCollect('senga', { ...dto, amount_cdf: 1, currency: 'USD', reference: 'senga_usdtest_abc12345' }),
+    ).rejects.toMatchObject({ response: { code: 'HUB_GATEWAY' } });
+    expect(prisma.hubPayment.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ amountCdf: 1, currency: 'USD' }) }),
+    );
+  });
+
+  it('refuse moins de 500 FC en CDF', async () => {
+    await expect(service.createCollect('senga', { ...dto, amount_cdf: 100 })).rejects.toMatchObject({
+      response: { code: 'HUB_AMOUNT' },
+    });
+    expect(prisma.hubPayment.create).not.toHaveBeenCalled();
+  });
+
   it('conflit unique (retry concurrent) : renvoie l’existant sans 2e C2B', async () => {
     prisma.hubPayment.create.mockRejectedValue({ code: 'P2002' });
     prisma.hubPayment.findUnique.mockResolvedValue({

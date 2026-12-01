@@ -1606,6 +1606,26 @@ export class AdminController {
     return this.adminService.topUpWallet(userId, body);
   }
 
+  @Post('serdipay/usd-test')
+  @RequirePermissions(AdminPermission.WALLETS_WRITE)
+  @ApiOperation({ summary: 'Test paiement Mobile Money en dollars (1–5 $) — SuperAdmin' })
+  startSerdiPayUsdTest(
+    @Request() req: { user: AdminJwtUser },
+    @Body() body: { amountUsd: number; provider: string; phone: string },
+  ) {
+    if (req.user.role !== 'SUPER_ADMIN') {
+      throw new ForbiddenException('Seul le super administrateur peut lancer le test de paiement en dollars.');
+    }
+    return this.adminService.startSerdiPayUsdTest(body);
+  }
+
+  @Get('serdipay/usd-test/status')
+  @RequirePermissions(AdminPermission.WALLETS_READ)
+  @ApiOperation({ summary: 'Statut du test de paiement en dollars' })
+  serdiPayUsdTestStatus(@Query('reference') reference?: string) {
+    return this.adminService.serdiPayUsdTestStatus(reference?.trim() ?? '');
+  }
+
   @Get('wallet/:userId/top-up/status')
   @RequirePermissions(AdminPermission.WALLETS_READ)
   @ApiOperation({ summary: 'Statut recharge Mobile Money (polling)' })

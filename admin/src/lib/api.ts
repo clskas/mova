@@ -2259,6 +2259,24 @@ export async function fetchTopUpWalletStatus(userId: string, providerRef: string
   return apiFetch<WalletTopUpStatus>(`/api/admin/wallet/${userId}/top-up/status?${params}`);
 }
 
+export type UsdTestResult = {
+  success: boolean;
+  reference: string;
+  amountUsd?: number;
+  status: string | null;
+  message?: string;
+};
+
+/** Super admin: one real 1–5 $ Mobile Money collection through the hub (moves no wallet). */
+export async function startSerdiPayUsdTest(data: { amountUsd: number; provider: string; phone: string }) {
+  return apiFetch<UsdTestResult>(`/api/admin/serdipay/usd-test`, { method: "POST", body: JSON.stringify(data) });
+}
+
+export async function fetchSerdiPayUsdTestStatus(reference: string) {
+  const params = new URLSearchParams({ reference });
+  return apiFetch<UsdTestResult>(`/api/admin/serdipay/usd-test/status?${params}`);
+}
+
 export async function reverseVirtualTreasuryFloat() {
   return apiFetch<{
     alreadyApplied?: boolean;

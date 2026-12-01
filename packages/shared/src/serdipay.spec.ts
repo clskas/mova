@@ -279,6 +279,31 @@ describe('serdipay Public API', () => {
     expect(b2cBody.channel).toBeUndefined();
   });
 
+  it('C2B can send USD (SerdiPay accepts it on our merchant account)', async () => {
+    env.SERDIPAY_EMAIL = 'm@example.com';
+    env.SERDIPAY_PASSWORD = 'secret';
+    env.SERDIPAY_API_ID = 'APIX';
+    env.SERDIPAY_API_PASSWORD = 'apipw';
+    env.SERDIPAY_MERCHANT_CODE = '466551';
+    env.SERDIPAY_MERCHANT_PIN = '1234';
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ access_token: 'tok-usd' }) })
+      .mockResolvedValueOnce({ ok: true, status: 102, json: async () => ({ message: 'ok', payment: { transactionId: 'SERDUSD1' } }) });
+    (global as unknown as { fetch: typeof fetch }).fetch = fetchMock as unknown as typeof fetch;
+
+    await serdiPayInitiateMobileMoney(get, {
+      operator: 'MPESA',
+      amountCdf: 1,
+      phone: '+243810000001',
+      reference: 'senga_usdtest_1',
+      currency: 'USD',
+    });
+    const body = JSON.parse(fetchMock.mock.calls[1][1].body as string);
+    expect(body.currency).toBe('USD');
+    expect(body.amount).toBe(1);
+  });
+
   it('B2C sends integer CDF (2300) not major units (2.30)', async () => {
     env.SERDIPAY_EMAIL = 'm@example.com';
     env.SERDIPAY_PASSWORD = 'secret';

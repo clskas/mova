@@ -2465,6 +2465,14 @@ export class AdminService {
     const q = new URLSearchParams({ providerRef });
     return this.proxy('payment', `/internal/wallets/${userId}/top-up/status?${q}`, { method: 'GET' });
   }
+  /** Super admin: one real 1–5 $ Mobile Money collection through the hub (USD test). */
+  startSerdiPayUsdTest(body: { amountUsd: number; provider: string; phone: string }) {
+    return this.proxy('payment', `/internal/serdipay/usd-test`, { method: 'POST', body: JSON.stringify(body) });
+  }
+  serdiPayUsdTestStatus(reference: string) {
+    const q = new URLSearchParams({ reference });
+    return this.proxy('payment', `/internal/serdipay/usd-test/status?${q}`, { method: 'GET' });
+  }
   reverseVirtualTreasuryFloat() {
     return this.proxy('payment', `/internal/wallets/platform/reverse-virtual-float`, { method: 'POST', body: '{}' });
   }

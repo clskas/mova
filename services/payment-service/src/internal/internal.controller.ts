@@ -1,3 +1,4 @@
+import { SerdiPayUsdTestService } from './serdipay-usd-test.service';
 import { SERDIPAY_MIN_AMOUNT_CDF } from '@mova/shared';
 import { CorporateService } from '../corporate/corporate.service';
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
@@ -73,6 +74,12 @@ class InternalTopUpDto {
   @IsOptional() @IsString() phone?: string;
 }
 
+class UsdTestDto {
+  @Type(() => Number) @IsInt() @Min(1) amountUsd: number;
+  @IsString() provider: string;
+  @IsString() phone: string;
+}
+
 class ReconcileMobileMoneyDto {
   @IsString() providerRef: string;
   @IsEnum(['COMPLETED', 'FAILED']) outcome: 'COMPLETED' | 'FAILED';
@@ -96,6 +103,7 @@ export class InternalController {
     private cashVirtual: CashVirtualEarningsService,
     private rentalPayouts: RentalPayoutService,
     private moneyControl: MoneyControlService,
+    private usdTest: SerdiPayUsdTestService,
   ) {}
 
   @Get('money-control/latest')
@@ -195,6 +203,17 @@ export class InternalController {
   @Get('wallets/:userId/top-up/status')
   topUpStatus(@Param('userId') userId: string, @Query('providerRef') providerRef?: string) {
     return this.wallet.getTopUpStatus(userId, providerRef?.trim() ?? '');
+  }
+
+  /** Super admin test: one real 1–5 $ collection through the hub (no wallet movement). */
+  @Post('serdipay/usd-test')
+  startUsdTest(@Body() dto: UsdTestDto) {
+    return this.usdTest.start(dto);
+  }
+
+  @Get('serdipay/usd-test/status')
+  usdTestStatus(@Query('reference') reference?: string) {
+    return this.usdTest.status(reference ?? '');
   }
 
   @Post('wallets/platform/reverse-virtual-float')

@@ -38,6 +38,7 @@ import { exportWalletTransactionsCsv, printWalletReport } from "@/lib/wallet-rep
 import { isOtherNumberWithdraw, isWalletRecharge, isWalletWithdraw, walletTxLabel } from "@/lib/wallet-movements";
 import { MOVA_PLATFORM_USER_ID, MOVA_PLATFORM_WALLET_LABEL } from "@/lib/platform-wallet";
 import { useAdmin } from "@/components/AdminProvider";
+import { UsdPaymentTest } from "@/components/UsdPaymentTest";
 import {
   BtnGhost,
   BtnPrimary,
@@ -792,6 +793,12 @@ L'argent part réellement. Opération enregistrée à votre nom.`,
               </div>
             )}
           </Card>
+
+          {role === "SUPER_ADMIN" && (
+            <Card className="p-5">
+              <UsdPaymentTest />
+            </Card>
+          )}
 
           <Card className="p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">

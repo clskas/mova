@@ -181,6 +181,8 @@ export interface AfriSoftHubInitiateParams {
   metadata?: Record<string, unknown>;
   idempotencyKey?: string;
   kind?: 'C2B' | 'B2C';
+  /** Default CDF. With USD, `amountCdf` is in dollars. */
+  currency?: 'CDF' | 'USD';
 }
 
 export interface AfriSoftHubPaymentResult {
@@ -341,7 +343,7 @@ export async function afrisoftPayHubInitiate(
   const body = {
     app_id: creds.appId,
     amount_cdf: params.amountCdf,
-    currency: 'CDF',
+    currency: params.currency === 'USD' ? 'USD' : 'CDF',
     phone: serdiPayNormalizePhone(params.phone),
     telecom,
     reference,

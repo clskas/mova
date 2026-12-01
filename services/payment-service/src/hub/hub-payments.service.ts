@@ -86,8 +86,8 @@ export class HubPaymentsService {
     if (dto.app_id.trim().toLowerCase() !== appId) {
       throw new HttpException({ message: 'app_id mismatch', code: 'HUB_APP_MISMATCH' }, HttpStatus.FORBIDDEN);
     }
-    if ((dto.currency || 'CDF').toUpperCase() !== 'CDF') {
-      throw new HttpException({ message: 'currency CDF uniquement', code: 'HUB_CURRENCY' }, HttpStatus.BAD_REQUEST);
+    if (!['CDF', 'USD'].includes((dto.currency || 'CDF').toUpperCase())) {
+      throw new HttpException({ message: 'currency CDF ou USD uniquement', code: 'HUB_CURRENCY' }, HttpStatus.BAD_REQUEST);
     }
 
     const idem = dto.idempotency_key?.trim();
@@ -120,6 +120,10 @@ export class HubPaymentsService {
       throw new HttpException({ message: msisdnMismatch, code: 'HUB_TELECOM_MSISDN' }, HttpStatus.BAD_REQUEST);
     }
     const purpose = dto.purpose?.trim() || (kind === 'PAYOUT' ? 'withdraw' : 'pay');
+    const currency: 'CDF' | 'USD' = (dto.currency || '').toUpperCase() === 'USD' ? 'USD' : 'CDF';
+    if (currency === 'CDF' && dto.amount_cdf < 500) {
+      throw new HttpException({ message: 'Montant minimum : 500 FC.', code: 'HUB_AMOUNT' }, HttpStatus.BAD_REQUEST);
+    }
 
     // Reserve the unique (appId, reference) row BEFORE the aggregator call so a
     // concurrent retry cannot open a second C2B / B2C for the same invoice.
@@ -134,7 +138,7 @@ export class HubPaymentsService {
           reference: dto.reference,
           purpose,
           amountCdf: dto.amount_cdf,
-          currency: 'CDF',
+          currency,
           phone,
           telecom: dto.telecom,
           status: 'PENDING',
@@ -175,6 +179,12 @@ export class HubPaymentsService {
             HttpStatus.SERVICE_UNAVAILABLE,
           );
         }
+        if (currency === 'USD') {
+          throw new HttpException(
+            { message: 'Paiements en USD non supportés avec CinetPay sur le hub.', code: 'HUB_CURRENCY' },
+            HttpStatus.BAD_REQUEST,
+          );
+        }
         if (kind === 'PAYOUT') {
           throw new HttpException(
             { message: 'Retraits CinetPay non supportés sur le hub.', code: 'HUB_PAYOUT_UNSUPPORTED' },
@@ -201,12 +211,14 @@ export class HubPaymentsService {
                 amountCdf: dto.amount_cdf,
                 phone,
                 reference: dto.reference,
+                currency,
               })
             : await serdiPayInitiateMobileMoney(this.envGetter, {
                 operator,
                 amountCdf: dto.amount_cdf,
                 phone,
                 reference: dto.reference,
+                currency,
               });
       }
     } catch (e) {

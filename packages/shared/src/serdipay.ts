@@ -683,11 +683,23 @@ function paymentCredentials(get: EnvGetter):
   };
 }
 
+/**
+ * `amountCdf` is the amount in `currency` (default CDF). SerdiPay confirmed on 2026-12-01
+ * that every operator also accepts USD on our merchant account.
+ */
+export type SerdiPayMerchantPaymentParams = {
+  operator: MobileMoneyOperator;
+  amountCdf: number;
+  phone: string;
+  reference: string;
+  currency?: 'CDF' | 'USD';
+};
+
 async function postMerchantPayment(
   get: EnvGetter,
   pathKey: 'c2bPath' | 'b2cPath',
   defaultPath: string,
-  params: { operator: MobileMoneyOperator; amountCdf: number; phone: string; reference: string },
+  params: SerdiPayMerchantPaymentParams,
   kind: 'c2b' | 'b2c',
   retryAuth = true,
 ): Promise<SerdiPayMmResult> {
@@ -702,7 +714,9 @@ async function postMerchantPayment(
   }
 
   const url = `${baseUrl(get)}${pathOr(get, pathKey, defaultPath)}`;
-  const amount = Math.round(params.amountCdf);
+  const currency = params.currency === 'USD' ? 'USD' : 'CDF';
+  // USD keeps cents; CDF is whole francs.
+  const amount = currency === 'USD' ? Math.round(params.amountCdf * 100) / 100 : Math.round(params.amountCdf);
   const clientPhone = serdiPayNormalizePhone(params.phone);
   const telecom = serdiPayTelecomCode(params.operator);
 
@@ -721,7 +735,7 @@ async function postMerchantPayment(
         merchant_pin: creds.merchantPin,
         clientPhone,
         amount,
-        currency: 'CDF',
+        currency,
         telecom,
       }),
     });
@@ -822,7 +836,7 @@ async function postMerchantPayment(
 /** C2B — encaissement (Word: payment-merchant) : push USSD vers le téléphone client. */
 export async function serdiPayInitiateMobileMoney(
   get: EnvGetter,
-  params: { operator: MobileMoneyOperator; amountCdf: number; phone: string; reference: string },
+  params: SerdiPayMerchantPaymentParams,
 ): Promise<SerdiPayMmResult> {
   return postMerchantPayment(
     get,
@@ -836,7 +850,7 @@ export async function serdiPayInitiateMobileMoney(
 /** B2C — décaissement (Word: payment-client). */
 export async function serdiPayDisburseMobileMoney(
   get: EnvGetter,
-  params: { operator: MobileMoneyOperator; amountCdf: number; phone: string; reference: string },
+  params: SerdiPayMerchantPaymentParams,
 ): Promise<SerdiPayMmResult> {
   return postMerchantPayment(
     get,

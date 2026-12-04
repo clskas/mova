@@ -1,10 +1,10 @@
+import '../../core/config/dual_currency.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/api/api_client.dart';
-import '../../core/config/market_config.dart';
 import '../../core/error/result.dart';
 import '../../core/services/cancel_eligibility.dart';
 import '../../core/theme/mova_colors.dart';
@@ -291,7 +291,7 @@ class _RentalBookingDetailScreenState extends ConsumerState<RentalBookingDetailS
                   Text(trf('Prise en charge : {v1}{v2}', {'v1': b['pickupCity'], 'v2': b['returnCity'] != null && b['returnCity'] != b['pickupCity'] ? ' → ${b['returnCity']}' : ''})),
                 const SizedBox(height: 8),
                 Text(
-                  MarketConfig.formatCdf(total),
+                  DualCurrency.label(total),
                   style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: MovaColors.green),
                 ),
                 Text(

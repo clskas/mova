@@ -792,6 +792,8 @@ model RentalVehicle {
   city                 String   @default("Kinshasa")
   seats                Int
   dailyRateCdf         Int
+  /// Daily rate in US dollars (dual currency); dailyRateCdf follows the admin dollar rate.
+  dailyRateUsd         Float?
   hourlyRateCdf        Int?
   depositCdf           Int      @default(50000)
   weeklyDiscountPct    Int      @default(10)

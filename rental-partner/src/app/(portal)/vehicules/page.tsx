@@ -158,7 +158,7 @@ export default function VehiclesPage() {
             const rateLabel =
               v.hourlyRateCdf != null && v.hourlyRateCdf > 0
                 ? `${formatCdf(v.dailyRateCdf)}/j · ${formatCdf(v.hourlyRateCdf)}/h`
-                : `${formatCdf(v.dailyRateCdf)}/j`;
+                : `${v.dailyRateUsd ? `${v.dailyRateUsd} $ · ` : ""}${formatCdf(v.dailyRateCdf)}/j`;
             return (
               <article key={v.id} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-3">
                 <div className="flex gap-3 min-w-0">
@@ -216,7 +216,7 @@ export default function VehiclesPage() {
                   const rateLabel =
                     v.hourlyRateCdf != null && v.hourlyRateCdf > 0
                       ? `${formatCdf(v.dailyRateCdf)}/j · ${formatCdf(v.hourlyRateCdf)}/h`
-                      : `${formatCdf(v.dailyRateCdf)}/j`;
+                      : `${v.dailyRateUsd ? `${v.dailyRateUsd} $ · ` : ""}${formatCdf(v.dailyRateCdf)}/j`;
                   return (
                     <tr key={v.id} className="hover:bg-gray-50/80">
                       <td className="px-4 py-3">

@@ -1,8 +1,8 @@
+import '../../core/config/dual_currency.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
-import '../../core/config/market_config.dart';
 import '../../core/location/service_area_location.dart';
 import '../../core/error/result.dart';
 import '../../core/theme/mova_colors.dart';
@@ -322,7 +322,7 @@ class _CarpoolScreenState extends ConsumerState<CarpoolScreen>
               content: Text(
                 trf('Votre covoiturage est en ligne.\nDépart : {departure}\nPrix par place : {price}', {
                   'departure': _formatDateTime(_departureAt),
-                  'price': MarketConfig.formatCdf(price),
+                  'price': DualCurrency.label(price),
                 }),
               ),
               actions: [
@@ -424,7 +424,7 @@ class _CarpoolScreenState extends ConsumerState<CarpoolScreen>
                 const SizedBox(width: 8),
                 Flexible(
                   child: Text(
-                    '${MarketConfig.formatCdf(perSeat)}/place',
+                    '${DualCurrency.label(perSeat)}/place',
                     textAlign: TextAlign.end,
                     style: const TextStyle(fontWeight: FontWeight.bold, color: MovaColors.green, fontSize: 16),
                   ),
@@ -640,7 +640,7 @@ class _CarpoolScreenState extends ConsumerState<CarpoolScreen>
           decoration: InputDecoration(
             labelText: tr('Prix par place (CDF)'),
             prefixIcon: const Icon(Icons.payments_outlined),
-            helperText: _totalPrice != null ? trf('Estimation totale : {v1}', {'v1': MarketConfig.formatCdf(_totalPrice!)}) : null,
+            helperText: _totalPrice != null ? trf('Estimation totale : {v1}', {'v1': DualCurrency.label(_totalPrice!)}) : null,
           ),
         ),
         const SizedBox(height: 12),
@@ -739,7 +739,7 @@ class _CarpoolScreenState extends ConsumerState<CarpoolScreen>
                 overflow: TextOverflow.ellipsis,
               ),
               subtitle: Text(
-                '${trip['driverName']} · ${MarketConfig.formatCdf((trip['pricePerSeatCdf'] as int? ?? 0) * (trip['mySeats'] as int? ?? 1))} · $step',
+                '${trip['driverName']} · ${DualCurrency.label((trip['pricePerSeatCdf'] as int? ?? 0) * (trip['mySeats'] as int? ?? 1))} · $step',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),

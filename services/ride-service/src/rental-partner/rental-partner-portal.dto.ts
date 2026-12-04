@@ -58,6 +58,12 @@ export class CreatePartnerVehicleDto {
   @Min(1)
   dailyRateCdf!: number;
 
+  @ApiPropertyOptional({ example: 30, description: 'Tarif journalier en dollars (double monnaie activée pour les loueurs).' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0.01)
+  dailyRateUsd?: number;
+
   @ApiPropertyOptional({ example: 12000, description: 'Tarif horaire (FC). Calculé automatiquement si omis.' })
   @IsOptional()
   @IsInt()

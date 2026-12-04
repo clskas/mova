@@ -1,7 +1,7 @@
+import '../../core/config/dual_currency.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_client.dart';
-import '../../core/config/market_config.dart';
 import '../../core/error/result.dart';
 import '../../core/billing/driver_earnings_display.dart';
 import '../../core/theme/mova_colors.dart';
@@ -243,13 +243,13 @@ class _DriverRideHistoryScreenState extends ConsumerState<DriverRideHistoryScree
                 row(tr('Mission'), m['title'].toString()),
               row(tr('Date'), formatHistoryDate(m['completedAt']?.toString() ?? m['createdAt']?.toString())),
               const Divider(),
-              if (gross != null) row(tr('Montant de la mission'), MarketConfig.formatCdf(gross.round())),
+              if (gross != null) row(tr('Montant de la mission'), DualCurrency.label(gross.round())),
               if (fee != null && fee > 0)
                 row(
                   pct != null ? trf('Commission SENGA ({pct} %)', {'pct': pct.round()}) : tr('Commission SENGA'),
-                  '− ${MarketConfig.formatCdf(fee.round())}',
+                  '− ${DualCurrency.label(fee.round())}',
                 ),
-              if (net != null) row(tr('Votre gain net'), MarketConfig.formatCdf(net), color: MovaColors.green, bold: true),
+              if (net != null) row(tr('Votre gain net'), DualCurrency.label(net), color: MovaColors.green, bold: true),
               if (m['type'] == 'RIDE')
                 row(tr('Paiement'), m['isPaid'] == true ? tr('Payée') : tr('À encaisser')),
               const SizedBox(height: 12),
@@ -305,7 +305,7 @@ class _DriverRideHistoryScreenState extends ConsumerState<DriverRideHistoryScree
                 ),
               ),
               Text(
-                trf('Gain net : {total}', {'total': MarketConfig.formatCdf(total)}),
+                trf('Gain net : {total}', {'total': DualCurrency.label(total)}),
                 style: const TextStyle(fontWeight: FontWeight.bold, color: MovaColors.green),
               ),
             ],
@@ -352,7 +352,7 @@ class _DriverRideHistoryScreenState extends ConsumerState<DriverRideHistoryScree
                   onPressed: () => _openChat(m),
                 ),
               if (net != null)
-                Text(MarketConfig.formatCdf(net), style: const TextStyle(fontWeight: FontWeight.bold, color: MovaColors.green)),
+                Text(DualCurrency.label(net), style: const TextStyle(fontWeight: FontWeight.bold, color: MovaColors.green)),
             ],
           ),
           if (to != null && to.isNotEmpty)

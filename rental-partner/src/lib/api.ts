@@ -86,6 +86,8 @@ export type PartnerVehicle = {
   categoryLabel?: string;
   city?: string;
   dailyRateCdf: number;
+  /** Daily rate in dollars when the partner priced it in $. */
+  dailyRateUsd?: number | null;
   hourlyRateCdf?: number | null;
   depositCdf?: number;
   seats?: number;

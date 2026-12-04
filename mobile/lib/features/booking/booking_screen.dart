@@ -1,3 +1,4 @@
+import '../../core/config/dual_currency.dart';
 import '../../core/i18n/i18n.dart';
 import 'dart:async';
 
@@ -1207,7 +1208,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                               ),
                               Flexible(
                                 child: Text(
-                                  MarketConfig.formatCdf(total),
+                                  DualCurrency.label(total),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   textAlign: TextAlign.end,
@@ -1232,7 +1233,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                             Text(
                               (_selectedEstimate!['savingsCdf'] is num &&
                                       (_selectedEstimate!['savingsCdf'] as num) > 0)
-                                  ? trf('Pool · économie {v1} vs course seule', {'v1': MarketConfig.formatCdf((_selectedEstimate!['savingsCdf'] as num).round())})
+                                  ? trf('Pool · économie {v1} vs course seule', {'v1': DualCurrency.label((_selectedEstimate!['savingsCdf'] as num).round())})
                                   : tr('Pool · tarif partagé'),
                               style: const TextStyle(fontSize: 12, color: MovaColors.green),
                             ),
@@ -1360,7 +1361,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(label, style: const TextStyle(color: MovaColors.textSecondary, fontSize: 13)),
-          Text(MarketConfig.formatCdf(amount), style: const TextStyle(fontSize: 13)),
+          Text(DualCurrency.label(amount), style: const TextStyle(fontSize: 13)),
         ],
       ),
     );

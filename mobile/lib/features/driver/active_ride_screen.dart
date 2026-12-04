@@ -1,3 +1,4 @@
+import '../../core/config/dual_currency.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -9,7 +10,6 @@ import '../../core/voice/voice_command_button.dart';
 import 'driver_alert_prefs.dart';
 import '../../core/geo/geo_utils.dart';
 import '../../core/api/ride_socket.dart';
-import '../../core/config/market_config.dart';
 import '../../core/contact/contact_actions.dart';
 import '../../core/error/result.dart';
 import '../../core/geo/maps_launcher.dart';
@@ -514,7 +514,7 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
-                  trf('Course terminée — revenu estimé {v1}. En attente du paiement passager.', {'v1': MarketConfig.formatCdf(driverNet)}),
+                  trf('Course terminée — revenu estimé {v1}. En attente du paiement passager.', {'v1': DualCurrency.label(driverNet)}),
                 ),
               ),
             );
@@ -894,7 +894,7 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  driverNet != null ? MarketConfig.formatCdf(driverNet) : '—',
+                  driverNet != null ? DualCurrency.label(driverNet) : '—',
                   style: const TextStyle(color: MovaColors.green, fontWeight: FontWeight.bold, fontSize: 20),
                 ),
                 const SizedBox(height: 2),
@@ -1037,7 +1037,7 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '$status${fare != null ? ' · ${MarketConfig.formatCdf(fare)}' : ''}',
+                        '$status${fare != null ? ' · ${DualCurrency.label(fare)}' : ''}',
                         style: const TextStyle(fontSize: 12, color: MovaColors.textSecondary),
                       ),
                       const SizedBox(height: 8),
@@ -1147,7 +1147,7 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        MarketConfig.formatCdf(_passengerCashTotalCdf!),
+                        DualCurrency.label(_passengerCashTotalCdf!),
                         style: const TextStyle(
                           fontSize: 28,
                           fontWeight: FontWeight.bold,
@@ -1159,7 +1159,7 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
                           _driverNetCdf != _passengerCashTotalCdf) ...[
                         const SizedBox(height: 6),
                         Text(
-                          trf('Votre part nette ~{v1}', {'v1': MarketConfig.formatCdf(_driverNetCdf!)}),
+                          trf('Votre part nette ~{v1}', {'v1': DualCurrency.label(_driverNetCdf!)}),
                           style: const TextStyle(fontSize: 13, color: MovaColors.textSecondary),
                         ),
                       ],

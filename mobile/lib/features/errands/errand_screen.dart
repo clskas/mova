@@ -1,3 +1,4 @@
+import '../../core/config/dual_currency.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -322,7 +323,7 @@ class _ErrandScreenState extends ConsumerState<ErrandScreen> {
       return tr('Budget achats max obligatoire — rechargez votre wallet SENGA pour bloquer ce montant.');
     }
     if (_minimumBudgetCdf != null && budget < _minimumBudgetCdf!) {
-      return trf('Budget minimum : {v1} (achats estimés).', {'v1': MarketConfig.formatCdf(_minimumBudgetCdf!)});
+      return trf('Budget minimum : {v1} (achats estimés).', {'v1': DualCurrency.label(_minimumBudgetCdf!)});
     }
     return null;
   }
@@ -335,7 +336,7 @@ class _ErrandScreenState extends ConsumerState<ErrandScreen> {
           ((data['balanceCdf'] as int? ?? 0) - (data['heldBalanceCdf'] as int? ?? 0));
       _walletAvailableCdf = available;
       if (available < budget) {
-        return trf('Solde wallet insuffisant : {v1} disponible, {v2} requis. Rechargez votre wallet SENGA.', {'v1': MarketConfig.formatCdf(available), 'v2': MarketConfig.formatCdf(budget)});
+        return trf('Solde wallet insuffisant : {v1} disponible, {v2} requis. Rechargez votre wallet SENGA.', {'v1': DualCurrency.label(available), 'v2': DualCurrency.label(budget)});
       }
       return null;
     }
@@ -532,7 +533,7 @@ class _ErrandScreenState extends ConsumerState<ErrandScreen> {
               isDense: compact,
               labelText: compact ? tr('Budget max (FC) *') : tr('Budget achats max (FC) *'),
               hintText: _minimumBudgetCdf != null
-                  ? trf('Min. {v1}', {'v1': MarketConfig.formatCdf(_minimumBudgetCdf!)})
+                  ? trf('Min. {v1}', {'v1': DualCurrency.label(_minimumBudgetCdf!)})
                   : 'Ex: 50000',
               helperText: tr('Obligatoire — bloqué sur votre wallet SENGA jusqu\'à la fin de la course.'),
               helperMaxLines: 2,
@@ -554,7 +555,7 @@ class _ErrandScreenState extends ConsumerState<ErrandScreen> {
           if (_walletAvailableCdf != null) ...[
             const SizedBox(height: 6),
             Text(
-              trf('Solde wallet disponible : {v1}', {'v1': MarketConfig.formatCdf(_walletAvailableCdf!)}),
+              trf('Solde wallet disponible : {v1}', {'v1': DualCurrency.label(_walletAvailableCdf!)}),
               style: theme.textTheme.bodySmall?.copyWith(color: MovaColors.textSecondary),
             ),
           ],

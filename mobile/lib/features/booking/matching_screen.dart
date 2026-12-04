@@ -1,10 +1,10 @@
+import '../../core/config/dual_currency.dart';
 import '../passenger/passenger_voice_announcer.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_client.dart';
-import '../../core/config/market_config.dart';
 import '../../core/config/test_runtime_config.dart';
 import '../../core/error/result.dart';
 import '../../core/theme/mova_colors.dart';
@@ -361,8 +361,8 @@ class _MatchingScreenState extends ConsumerState<MatchingScreen>
                         Flexible(
                           child: Text(
                             widget.proposedPrice
-                                ? trf('Votre prix : {v1}', {'v1': MarketConfig.formatCdf(_fare ?? widget.estimatedFareCdf)})
-                                : trf('Tarif estimé : {v1}', {'v1': MarketConfig.formatCdf(widget.estimatedFareCdf)}),
+                                ? trf('Votre prix : {v1}', {'v1': DualCurrency.label(_fare ?? widget.estimatedFareCdf)})
+                                : trf('Tarif estimé : {v1}', {'v1': DualCurrency.label(widget.estimatedFareCdf)}),
                             textAlign: TextAlign.center,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,

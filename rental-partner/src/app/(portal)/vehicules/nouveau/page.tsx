@@ -24,6 +24,7 @@ function vehicleToForm(v: PartnerVehicle): VehicleFormState {
     city: v.city ?? "Kinshasa",
     seats: String(v.seats ?? 5),
     dailyRateCdf: String(v.dailyRateCdf ?? ""),
+    dailyRateUsd: v.dailyRateUsd != null ? String(v.dailyRateUsd) : "",
     hourlyRateCdf: v.hourlyRateCdf != null ? String(v.hourlyRateCdf) : "",
     depositCdf: String(v.depositCdf ?? 100000),
     ownerName: v.ownerName ?? "",

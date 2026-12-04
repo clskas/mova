@@ -1,3 +1,4 @@
+import '../../core/config/dual_currency.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -7,7 +8,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/config/client_apps_config.dart';
 import '../../core/api/api_client.dart';
 import '../../core/voice/voice_command_button.dart';
-import '../../core/config/market_config.dart';
 import '../../core/error/result.dart';
 import '../../core/geo/geo_utils.dart';
 import '../../core/billing/driver_earnings_display.dart';
@@ -376,7 +376,7 @@ class _RideOfferScreenState extends ConsumerState<RideOfferScreen> {
                     ),
                     const SizedBox(height: 32),
                     Text(
-                      driverNet != null ? MarketConfig.formatCdf(driverNet) : '—',
+                      driverNet != null ? DualCurrency.label(driverNet) : '—',
                       style: const TextStyle(
                         color: MovaColors.green,
                         fontSize: 42,

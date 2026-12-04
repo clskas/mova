@@ -3,6 +3,8 @@
 import { VehiclePhotosUpload } from "@/components/VehiclePhotosUpload";
 import { ListingDescriptionField } from "@/components/ListingDescriptionField";
 import { MOVA_CITIES } from "@/lib/mova-cities";
+import { useEffect, useState } from "react";
+import { DUAL_CURRENCY_OFF, fetchDualCurrency, usdToCdf, type DualCurrency } from "@/lib/currency";
 
 export type VehicleFormState = {
   name: string;
@@ -13,6 +15,8 @@ export type VehicleFormState = {
   city: string;
   seats: string;
   dailyRateCdf: string;
+  /** Daily rate in dollars, "" = priced in FC. */
+  dailyRateUsd: string;
   hourlyRateCdf: string;
   depositCdf: string;
   ownerName: string;
@@ -32,6 +36,7 @@ export const EMPTY_VEHICLE_FORM: VehicleFormState = {
   city: "Kinshasa",
   seats: "5",
   dailyRateCdf: "",
+  dailyRateUsd: "",
   hourlyRateCdf: "",
   depositCdf: "100000",
   ownerName: "",
@@ -64,6 +69,17 @@ type Props = {
 
 export function VehicleForm({ form, onChange, onSubmit, saving, error, submitLabel, onPhotoError, lockIdentityFields }: Props) {
   const locked = lockIdentityFields === true;
+  const [fx, setFx] = useState<DualCurrency>(DUAL_CURRENCY_OFF);
+  useEffect(() => {
+    let cancelled = false;
+    void fetchDualCurrency().then((v) => {
+      if (!cancelled) setFx(v);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const inUsd = fx.enabled && form.dailyRateUsd.trim() !== "";
   const lockedClass = locked ? `${inputClass} bg-gray-50 text-gray-500 cursor-not-allowed` : inputClass;
   return (
     <form onSubmit={onSubmit} className="bg-white rounded-2xl border shadow-sm p-6 space-y-4">
@@ -137,18 +153,64 @@ export function VehicleForm({ form, onChange, onSubmit, saving, error, submitLab
           <span className="text-gray-600">Places</span>
           <input readOnly={locked} className={locked ? lockedClass : inputClass} value={form.seats} onChange={(e) => onChange({ ...form, seats: e.target.value })} />
         </label>
-        <label className="block text-sm">
-          <span className="text-gray-600">Tarif / jour (FC) *</span>
-          <input
-            required
-            type="number"
-            min={1}
-            className={inputClass}
-            value={form.dailyRateCdf}
-            onFocus={(e) => requestAnimationFrame(() => e.currentTarget.select())}
-            onChange={(e) => onChange({ ...form, dailyRateCdf: e.target.value })}
-          />
-        </label>
+        {fx.enabled && (
+          <label className="block text-sm">
+            <span className="text-gray-600">Monnaie du tarif</span>
+            <select
+              data-testid="vehicle-rate-currency"
+              className={inputClass}
+              value={inUsd ? "USD" : "CDF"}
+              onChange={(e) =>
+                onChange(
+                  e.target.value === "USD"
+                    ? { ...form, dailyRateUsd: form.dailyRateUsd || "1", dailyRateCdf: String(usdToCdf(Number(form.dailyRateUsd || 1), fx.usdToCdfRate)) }
+                    : { ...form, dailyRateUsd: "" },
+                )
+              }
+            >
+              <option value="CDF">Francs congolais (FC)</option>
+              <option value="USD">Dollars américains ($)</option>
+            </select>
+          </label>
+        )}
+        {inUsd ? (
+          <label className="block text-sm">
+            <span className="text-gray-600">Tarif / jour ($) *</span>
+            <input
+              required
+              type="number"
+              min={0.01}
+              step="0.01"
+              className={inputClass}
+              value={form.dailyRateUsd}
+              onFocus={(e) => requestAnimationFrame(() => e.currentTarget.select())}
+              onChange={(e) =>
+                onChange({
+                  ...form,
+                  dailyRateUsd: e.target.value,
+                  dailyRateCdf: String(usdToCdf(Number(e.target.value), fx.usdToCdfRate)),
+                })
+              }
+            />
+            <span className="text-xs text-gray-500">
+              Le client paie en FC : {Number(form.dailyRateCdf || 0).toLocaleString("fr-FR")} FC par jour au taux SENGA
+              (1 $ = {fx.usdToCdfRate.toLocaleString("fr-FR")} FC).
+            </span>
+          </label>
+        ) : (
+          <label className="block text-sm">
+            <span className="text-gray-600">Tarif / jour (FC) *</span>
+            <input
+              required
+              type="number"
+              min={1}
+              className={inputClass}
+              value={form.dailyRateCdf}
+              onFocus={(e) => requestAnimationFrame(() => e.currentTarget.select())}
+              onChange={(e) => onChange({ ...form, dailyRateCdf: e.target.value })}
+            />
+          </label>
+        )}
       </div>
       <label className="block text-sm">
         <span className="text-gray-600">Tarif / heure (FC)</span>
@@ -211,6 +273,7 @@ export function vehicleFormPayload(form: VehicleFormState) {
     city: form.city.trim() || "Kinshasa",
     seats: Number(form.seats) || 5,
     dailyRateCdf: Number(form.dailyRateCdf),
+    ...(form.dailyRateUsd.trim() && Number(form.dailyRateUsd) > 0 ? { dailyRateUsd: Number(form.dailyRateUsd) } : {}),
     ...(form.hourlyRateCdf.trim() ? { hourlyRateCdf: Number(form.hourlyRateCdf) } : {}),
     depositCdf: Number(form.depositCdf) || 100000,
     ownerName: form.ownerName.trim() || undefined,

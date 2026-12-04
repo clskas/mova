@@ -1619,6 +1619,26 @@ export class AdminController {
     return this.adminService.startSerdiPayUsdTest(body);
   }
 
+  @Get('hub-paiement/summary')
+  @RequirePermissions(AdminPermission.WALLETS_READ)
+  @ApiOperation({ summary: 'Hub de paiement : totaux par application et opérateur — SuperAdmin' })
+  hubAdminSummary(@Request() req: { user: AdminJwtUser }, @Query() q: Record<string, string>) {
+    if (req.user.role !== 'SUPER_ADMIN') {
+      throw new ForbiddenException('Seul le super administrateur peut voir le hub de paiement.');
+    }
+    return this.adminService.hubAdmin('summary', q);
+  }
+
+  @Get('hub-paiement/payments')
+  @RequirePermissions(AdminPermission.WALLETS_READ)
+  @ApiOperation({ summary: 'Hub de paiement : liste des transactions de toutes les applications — SuperAdmin' })
+  hubAdminPayments(@Request() req: { user: AdminJwtUser }, @Query() q: Record<string, string>) {
+    if (req.user.role !== 'SUPER_ADMIN') {
+      throw new ForbiddenException('Seul le super administrateur peut voir le hub de paiement.');
+    }
+    return this.adminService.hubAdmin('payments', q);
+  }
+
   @Get('serdipay/usd-test/status')
   @RequirePermissions(AdminPermission.WALLETS_READ)
   @ApiOperation({ summary: 'Statut du test de paiement en dollars' })

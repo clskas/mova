@@ -4,9 +4,10 @@ import { HubHmacGuard } from './hub-hmac.guard';
 import { HubPaymentsController } from './hub-payments.controller';
 import { HubPaymentsService } from './hub-payments.service';
 import { HubAdminService } from './hub-admin.service';
+import { HubDashboardController } from './hub-dashboard.controller';
 
 @Module({
-  controllers: [HubPaymentsController],
+  controllers: [HubPaymentsController, HubDashboardController],
   providers: [HubAppsRegistry, HubHmacGuard, HubPaymentsService, HubAdminService],
   exports: [HubAppsRegistry, HubPaymentsService],
 })

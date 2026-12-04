@@ -104,6 +104,58 @@ export class HubAdminService {
     };
   }
 
+  /** Completed money per Kinshasa day, app, currency and kind (for the dashboard chart). */
+  async daily(q: HubAdminQuery) {
+    const to = parseDay(q.to, true) ?? new Date();
+    const from = parseDay(q.from, false) ?? new Date(to.getTime() - 29 * 86_400_000);
+    const app = q.app ? q.app.trim().toLowerCase() : null;
+    const rows = await this.prisma.$queryRaw<
+      Array<{ day: string; app: string; currency: string; kind: string; count: bigint; amount: bigint | null }>
+    >`
+      SELECT to_char(("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Africa/Kinshasa', 'YYYY-MM-DD') AS day,
+             "appId" AS app, currency, kind, COUNT(*) AS count, SUM("amountCdf") AS amount
+      FROM hub_payments
+      WHERE status = 'COMPLETED' AND "createdAt" >= ${from} AND "createdAt" <= ${to}
+        AND (${app}::text IS NULL OR "appId" = ${app})
+      GROUP BY 1, 2, 3, 4
+      ORDER BY 1`;
+    return rows.map((r) => ({
+      day: r.day,
+      app: r.app,
+      currency: r.currency,
+      kind: r.kind,
+      count: Number(r.count),
+      amount: Number(r.amount ?? 0),
+    }));
+  }
+
+  /** CSV for Excel (semicolons, UTF-8 BOM), at most 10 000 rows. */
+  async exportCsv(q: HubAdminQuery): Promise<string> {
+    const rows = await this.prisma.hubPayment.findMany({ where: this.where(q), orderBy: { createdAt: 'desc' }, take: 10_000 });
+    const esc = (v: unknown) => {
+      const s = v == null ? '' : String(v);
+      return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const head = ['Date', 'Application', 'Type', 'Montant', 'Devise', 'Opérateur', 'Numéro', 'Statut', 'Motif', 'Référence'];
+    const lines = rows.map((r) =>
+      [
+        r.createdAt.toISOString(),
+        r.appId,
+        r.kind === 'PAYOUT' ? 'Retrait' : 'Encaissement',
+        r.amountCdf,
+        r.currency,
+        r.telecom,
+        maskPhone(r.phone),
+        r.status,
+        r.failureReason ?? '',
+        r.reference,
+      ]
+        .map(esc)
+        .join(';'),
+    );
+    return '﻿' + [head.join(';'), ...lines].join('\r\n') + '\r\n';
+  }
+
   async list(q: HubAdminQuery) {
     const where = this.where(q);
     const skip = Math.max(0, Math.min(100_000, Number(q.skip) || 0));

@@ -65,6 +65,7 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   "/pnl": WalletIcon,
   "/portefeuille": WalletIcon,
   "/controle-comptes": WalletIcon,
+  "/hub-paiement": WalletIcon,
   "/litiges": IncidentsIcon,
   "/fraude": FraudIcon,
   "/blacklist": FraudIcon,

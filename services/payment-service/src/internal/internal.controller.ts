@@ -1,4 +1,5 @@
 import { SerdiPayUsdTestService } from './serdipay-usd-test.service';
+import { HubAdminProxyService } from './hub-admin-proxy.service';
 import { SERDIPAY_MIN_AMOUNT_CDF } from '@mova/shared';
 import { CorporateService } from '../corporate/corporate.service';
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
@@ -104,6 +105,7 @@ export class InternalController {
     private rentalPayouts: RentalPayoutService,
     private moneyControl: MoneyControlService,
     private usdTest: SerdiPayUsdTestService,
+    private hubAdmin: HubAdminProxyService,
   ) {}
 
   @Get('money-control/latest')
@@ -209,6 +211,17 @@ export class InternalController {
   @Post('serdipay/usd-test')
   startUsdTest(@Body() dto: UsdTestDto) {
     return this.usdTest.start(dto);
+  }
+
+  /** Payment hub back office: every connected app's payments (read-only). */
+  @Get('hub-admin/summary')
+  hubAdminSummary(@Query() q: Record<string, string>) {
+    return this.hubAdmin.fetch('summary', q);
+  }
+
+  @Get('hub-admin/payments')
+  hubAdminPayments(@Query() q: Record<string, string>) {
+    return this.hubAdmin.fetch('payments', q);
   }
 
   @Get('serdipay/usd-test/status')

@@ -2469,6 +2469,12 @@ export class AdminService {
   startSerdiPayUsdTest(body: { amountUsd: number; provider: string; phone: string }) {
     return this.proxy('payment', `/internal/serdipay/usd-test`, { method: 'POST', body: JSON.stringify(body) });
   }
+  /** Payment hub back office (all apps), read-only: `summary` or `payments`. */
+  hubAdmin(what: 'summary' | 'payments', query: Record<string, string | undefined>) {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(query)) if (v != null && String(v).trim() !== '') q.set(k, String(v).trim());
+    return this.proxy('payment', `/internal/hub-admin/${what}?${q}`, { method: 'GET' });
+  }
   serdiPayUsdTestStatus(reference: string) {
     const q = new URLSearchParams({ reference });
     return this.proxy('payment', `/internal/serdipay/usd-test/status?${q}`, { method: 'GET' });

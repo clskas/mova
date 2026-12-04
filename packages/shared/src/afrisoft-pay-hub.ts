@@ -221,6 +221,8 @@ async function hubFetch(
   method: 'GET' | 'POST',
   path: string,
   bodyObj?: Record<string, unknown>,
+  /** Query string (without `?`): sent but not signed — the hub signs the path only. */
+  query?: string,
 ): Promise<{ ok: boolean; status: number; json: Record<string, unknown> }> {
   const creds = hubCreds(get);
   if (!creds) {
@@ -237,7 +239,7 @@ async function hubFetch(
   const ts = Math.floor(Date.now() / 1000).toString();
   const sig = afrisoftHubSign(creds.apiKey, ts, method, path, rawBody);
   try {
-    const res = await fetch(`${creds.baseUrl}${path}`, {
+    const res = await fetch(`${creds.baseUrl}${path}${query ? `?${query}` : ''}`, {
       method,
       headers: {
         Accept: 'application/json',
@@ -428,3 +430,35 @@ export async function afrisoftPayHubDisburse(
 }
 
 export const afrisoftPayHubInitiatePayout = afrisoftPayHubDisburse;
+
+/** Filters of the hub back office (all optional; dates YYYY-MM-DD, Kinshasa days). */
+export type AfriSoftHubAdminQuery = {
+  app?: string;
+  status?: string;
+  kind?: string;
+  currency?: string;
+  from?: string;
+  to?: string;
+  skip?: number;
+  take?: number;
+};
+
+function hubAdminQueryString(q: AfriSoftHubAdminQuery): string {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) {
+    if (v !== undefined && v !== null && String(v).trim() !== '') params.set(k, String(v).trim());
+  }
+  return params.toString();
+}
+
+/**
+ * Hub back office (read-only), for the apps listed in the hub's AFRISOFT_HUB_ADMIN_APPS
+ * (default `senga`): totals per app and per operator, or the payment list.
+ */
+export async function afrisoftPayHubAdminGet(
+  get: EnvGetter,
+  what: 'summary' | 'payments',
+  q: AfriSoftHubAdminQuery = {},
+): Promise<{ ok: boolean; status: number; json: Record<string, unknown> }> {
+  return hubFetch(get, 'GET', `/v1/admin/${what}`, undefined, hubAdminQueryString(q));
+}

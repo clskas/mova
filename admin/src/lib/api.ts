@@ -3766,3 +3766,53 @@ export function applyTestCleanup(body: TestCleanupFilter & { confirmKeys: string
     body: JSON.stringify(body),
   });
 }
+
+/** Hub de paiement (toutes les applications branchées) — lecture seule, SuperAdmin. */
+export type HubAdminFilters = {
+  app?: string;
+  status?: string;
+  kind?: string;
+  currency?: string;
+  from?: string;
+  to?: string;
+  skip?: number;
+  take?: number;
+};
+
+export type HubAdminSummary = {
+  apps: string[];
+  byApp: Array<{ app: string; currency: string; kind: string; status: string; count: number; amount: number }>;
+  byTelecom: Array<{ telecom: string; currency: string; kind: string; count: number; amount: number }>;
+};
+
+export type HubAdminPayment = {
+  id: string;
+  app: string;
+  kind: string;
+  reference: string;
+  purpose: string | null;
+  amount: number;
+  currency: string;
+  telecom: string;
+  phone: string;
+  status: string;
+  failureReason: string | null;
+  createdAt: string;
+  completedAt: string | null;
+};
+
+function hubAdminParams(f: HubAdminFilters): string {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== null && String(v) !== "") p.set(k, String(v));
+  return p.toString();
+}
+
+export async function fetchHubAdminSummary(f: HubAdminFilters = {}) {
+  return apiFetch<HubAdminSummary>(`/api/admin/hub-paiement/summary?${hubAdminParams(f)}`);
+}
+
+export async function fetchHubAdminPayments(f: HubAdminFilters = {}) {
+  return apiFetch<{ total: number; skip: number; take: number; items: HubAdminPayment[] }>(
+    `/api/admin/hub-paiement/payments?${hubAdminParams(f)}`,
+  );
+}

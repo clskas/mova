@@ -17,7 +17,8 @@ export const USD_TEST_MAX_USD = 5;
 /**
  * Super admin test (2026-12-01): one real Mobile Money collection in US dollars through the
  * AfriSoft Pay hub, to confirm SerdiPay accepts USD on our merchant account. It moves no
- * SENGA wallet: the hub confirmation finds no top-up for this reference and credits nothing.
+ * SENGA wallet: the hub confirmation finds no top-up (or payout) for this reference and moves
+ * nothing. A PAYOUT test sends dollars from the merchant USD balance to the phone.
  * The dollars land on the merchant USD balance (SerdiPay dashboard).
  */
 @Injectable()
@@ -27,7 +28,9 @@ export class SerdiPayUsdTestService {
 
   constructor(private config: ConfigService) {}
 
-  async start(input: { phone: string; provider: string; amountUsd: number }) {
+  async start(input: { phone: string; provider: string; amountUsd: number; direction?: string }) {
+    // COLLECT = phone pays the merchant; PAYOUT = merchant USD balance pays the phone.
+    const payout = (input.direction ?? '').toUpperCase() === 'PAYOUT';
     const provider = input.provider.trim().toUpperCase() as MobileMoneyOperator;
     if (!OPERATORS.includes(provider)) {
       throw new MovaHttpException(MovaErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, 'Opérateur inconnu.');
@@ -47,19 +50,22 @@ export class SerdiPayUsdTestService {
         'Hub de paiement AfriSoft non configuré.',
       );
     }
-    const reference = afrisoftHubReference('senga', 'usdtest');
+    const reference = afrisoftHubReference('senga', payout ? 'usdtestout' : 'usdtest');
     const result = await afrisoftPayHubInitiate(this.get, {
-      kind: 'C2B',
+      kind: payout ? 'B2C' : 'C2B',
       amountCdf: amountUsd,
       currency: 'USD',
       phone: input.phone,
       operator: provider,
       reference,
-      purpose: 'usd_test',
+      purpose: payout ? 'usd_test_payout' : 'usd_test',
     });
-    this.logger.log(`USD test ${reference} ${amountUsd} USD ${provider}: ${result.success ? 'sent' : 'refused'}`);
+    this.logger.log(
+      `USD test ${payout ? 'payout' : 'collect'} ${reference} ${amountUsd} USD ${provider}: ${result.success ? 'sent' : 'refused'}`,
+    );
     return {
       success: result.success,
+      direction: payout ? 'PAYOUT' : 'COLLECT',
       reference,
       amountUsd,
       status: result.status ?? (result.success ? 'PENDING' : 'FAILED'),
@@ -69,7 +75,7 @@ export class SerdiPayUsdTestService {
 
   async status(reference: string) {
     const ref = reference.trim();
-    if (!ref.startsWith('senga_usdtest_')) {
+    if (!/^senga_usdtest(out)?_/.test(ref)) {
       throw new MovaHttpException(MovaErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, 'Référence de test invalide.');
     }
     const result = await afrisoftPayHubGetStatus(this.get, { reference: ref });

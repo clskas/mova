@@ -2466,7 +2466,7 @@ export class AdminService {
     return this.proxy('payment', `/internal/wallets/${userId}/top-up/status?${q}`, { method: 'GET' });
   }
   /** Super admin: one real 1–5 $ Mobile Money collection through the hub (USD test). */
-  startSerdiPayUsdTest(body: { amountUsd: number; provider: string; phone: string }) {
+  startSerdiPayUsdTest(body: { amountUsd: number; provider: string; phone: string; direction?: 'COLLECT' | 'PAYOUT' }) {
     return this.proxy('payment', `/internal/serdipay/usd-test`, { method: 'POST', body: JSON.stringify(body) });
   }
   /** Payment hub back office (all apps), read-only: `summary` or `payments`. */

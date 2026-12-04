@@ -1611,7 +1611,7 @@ export class AdminController {
   @ApiOperation({ summary: 'Test paiement Mobile Money en dollars (1–5 $) — SuperAdmin' })
   startSerdiPayUsdTest(
     @Request() req: { user: AdminJwtUser },
-    @Body() body: { amountUsd: number; provider: string; phone: string },
+    @Body() body: { amountUsd: number; provider: string; phone: string; direction?: 'COLLECT' | 'PAYOUT' },
   ) {
     if (req.user.role !== 'SUPER_ADMIN') {
       throw new ForbiddenException('Seul le super administrateur peut lancer le test de paiement en dollars.');

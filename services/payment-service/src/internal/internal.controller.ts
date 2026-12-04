@@ -79,6 +79,7 @@ class UsdTestDto {
   @Type(() => Number) @IsInt() @Min(1) amountUsd: number;
   @IsString() provider: string;
   @IsString() phone: string;
+  @IsOptional() @IsEnum(['COLLECT', 'PAYOUT']) direction?: 'COLLECT' | 'PAYOUT';
 }
 
 class ReconcileMobileMoneyDto {

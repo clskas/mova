@@ -2263,12 +2263,18 @@ export type UsdTestResult = {
   success: boolean;
   reference: string;
   amountUsd?: number;
+  direction?: "COLLECT" | "PAYOUT";
   status: string | null;
   message?: string;
 };
 
 /** Super admin: one real 1–5 $ Mobile Money collection through the hub (moves no wallet). */
-export async function startSerdiPayUsdTest(data: { amountUsd: number; provider: string; phone: string }) {
+export async function startSerdiPayUsdTest(data: {
+  amountUsd: number;
+  provider: string;
+  phone: string;
+  direction?: "COLLECT" | "PAYOUT";
+}) {
   return apiFetch<UsdTestResult>(`/api/admin/serdipay/usd-test`, { method: "POST", body: JSON.stringify(data) });
 }
 

@@ -10,17 +10,23 @@ const PROVIDERS = [
 ];
 
 const STATUS_FR: Record<string, string> = {
-  PENDING: "En attente de confirmation sur le téléphone",
+  PENDING: "En attente",
   PROCESSING: "En cours",
-  COMPLETED: "Payé : SerdiPay a accepté le paiement en dollars",
+  COMPLETED: "Réussi : SerdiPay a accepté l’opération en dollars",
   FAILED: "Échoué",
 };
+
+const DIRECTIONS = [
+  { value: "COLLECT", label: "Recharge (le téléphone paie le compte marchand)" },
+  { value: "PAYOUT", label: "Retrait (le compte marchand envoie au téléphone)" },
+] as const;
 
 /**
  * Super admin: test one real Mobile Money payment in US dollars (1 to 5 $) through the hub.
  * No SENGA wallet moves; the dollars land on the merchant USD balance at SerdiPay.
  */
 export function UsdPaymentTest() {
+  const [direction, setDirection] = useState<"COLLECT" | "PAYOUT">("COLLECT");
   const [provider, setProvider] = useState("MPESA");
   const [phone, setPhone] = useState("");
   const [amount, setAmount] = useState("1");
@@ -42,7 +48,7 @@ export function UsdPaymentTest() {
     }
     setBusy(true);
     try {
-      setResult(await startSerdiPayUsdTest({ amountUsd, provider, phone: phone.trim() }));
+      setResult(await startSerdiPayUsdTest({ amountUsd, provider, phone: phone.trim(), direction }));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Test impossible");
     } finally {
@@ -69,9 +75,25 @@ export function UsdPaymentTest() {
       <div>
         <h2 className="font-semibold">Test de paiement en dollars (SerdiPay)</h2>
         <p className="text-sm text-gray-600 mt-1">
-          Envoie une vraie demande de paiement de 1 à 5 $ au téléphone indiqué. Aucun portefeuille SENGA n’est
-          crédité : les dollars arrivent sur le solde USD du compte marchand SerdiPay.
+          Une vraie opération Mobile Money de 1 à 5 $. Recharge : le téléphone paie, les dollars arrivent sur le
+          solde USD du compte marchand SerdiPay. Retrait : le compte marchand envoie les dollars au téléphone (il
+          faut assez de solde USD chez cet opérateur, frais compris). Aucun portefeuille SENGA n’est touché.
         </p>
+      </div>
+      <div className="flex flex-wrap gap-4 text-sm">
+        {DIRECTIONS.map((d) => (
+          <label key={d.value} className="flex items-center gap-2">
+            <input
+              type="radio"
+              name="usd-test-direction"
+              data-testid={`usd-test-${d.value.toLowerCase()}`}
+              checked={direction === d.value}
+              disabled={busy}
+              onChange={() => setDirection(d.value)}
+            />
+            {d.label}
+          </label>
+        ))}
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="text-sm">
@@ -90,7 +112,7 @@ export function UsdPaymentTest() {
           </select>
         </label>
         <label className="text-sm">
-          <span className="text-gray-700">Numéro Mobile Money</span>
+          <span className="text-gray-700">{direction === "PAYOUT" ? "Numéro qui reçoit" : "Numéro à débiter"}</span>
           <input
             className="mt-1 block w-full rounded border border-gray-300 px-2 py-2 text-sm"
             placeholder="+243…"

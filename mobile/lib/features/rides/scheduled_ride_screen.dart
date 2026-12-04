@@ -1,3 +1,4 @@
+import '../../core/config/dual_currency.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -597,7 +598,7 @@ class _ScheduledRideScreenState extends ConsumerState<ScheduledRideScreen> {
                     'destination': _destinationController.text.trim(),
                     'vehicle': _vehicleLabel(_vehicleType),
                     'price': _estimatedPrice != null
-                        ? trf('\nTarif estimé : {v1}', {'v1': MarketConfig.formatCdf(_estimatedPrice!)})
+                        ? trf('\nTarif estimé : {v1}', {'v1': DualCurrency.label(_estimatedPrice!)})
                         : '',
                   },
                 ),

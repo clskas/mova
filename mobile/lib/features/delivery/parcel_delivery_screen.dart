@@ -1,3 +1,4 @@
+import '../../core/config/dual_currency.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -529,7 +530,7 @@ class _ParcelDeliveryScreenState extends ConsumerState<ParcelDeliveryScreen> {
                 ],
               ],
             ),
-            subtitle: price != null ? Text(MarketConfig.formatCdf(price)) : null,
+            subtitle: price != null ? Text(DualCurrency.label(price)) : null,
           );
         }),
       ],

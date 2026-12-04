@@ -1,7 +1,8 @@
+import { ClientAppsConfigService } from '../platform/client-apps-config.service';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { Prisma, PartnerKycStatus, RentalInquiryStatus, RentalLogisticsMode, RentalVehicleApprovalStatus } from '@prisma/client';
 import { parseDayBoundary, MARKET_RDC, MOVA_EVENTS, MovaErrorCode, MovaHttpException, canCancelRentalBooking, formatCdf, formatRentalRemaining, isRentalCancelBlockedByStatus, shouldChargeGpsAddOn, vehicleHasBuiltInGps, type RentalBookingEventKind, resolveVehiclePhotos, vehiclePhotoList } from '@mova/shared';
-import { RedisService } from '@mova/shared';
+import { RedisService, isDualCurrencyEnabled, usdToCdf } from '@mova/shared';
 import { fetchAuthUserBrief } from '../common/internal-lookup.util';
 import { fetchServicePaymentStatus } from '../common/payment-status.util';
 import { refundEscrow, releaseEscrowPayout } from '../common/escrow.util';
@@ -91,6 +92,7 @@ export class RentalService {
     private redis: RedisService,
     private promo: PromoService,
     private tripShare: TripShareService,
+    private clientApps?: ClientAppsConfigService,
   ) {}
 
   private returnUpdateData(inquiry: { completionPin?: string | null }) {
@@ -1909,6 +1911,7 @@ export class RentalService {
     city: string;
     seats: number;
     dailyRateCdf: number;
+    dailyRateUsd?: number | null;
     hourlyRateCdf?: number | null;
     depositCdf: number;
     weeklyDiscountPct: number;
@@ -1931,6 +1934,7 @@ export class RentalService {
   }) {
     return {
       ...this.mapVehicle(row),
+      dailyRateUsd: row.dailyRateUsd ?? null,
       isActive: row.isActive,
       ownerContactPhone: row.ownerContactPhone,
       ownerUserId: row.ownerUserId,
@@ -2217,7 +2221,15 @@ export class RentalService {
     const name = String(data.name ?? '').trim();
     if (!name) throw new MovaHttpException(MovaErrorCode.VALIDATION_ERROR, undefined, 'Nom du véhicule requis.');
     const category = this.normalizeCategory(String(data.category ?? 'ECONOMY')) ?? 'ECONOMY';
-    const dailyRateCdf = Number(data.dailyRateCdf ?? 0);
+    // Dual currency: a dollar daily rate (rental portal switch on + a rate) sets the FC rate.
+    const cfg = this.clientApps?.get();
+    const usdRaw = Number(data.dailyRateUsd);
+    const dailyRateUsd =
+      cfg && isDualCurrencyEnabled(cfg, 'location') && Number.isFinite(usdRaw) && usdRaw > 0
+        ? Math.round(usdRaw * 100) / 100
+        : null;
+    const dailyRateCdf =
+      dailyRateUsd != null ? usdToCdf(dailyRateUsd, cfg!.currency.usdToCdfRate) : Number(data.dailyRateCdf ?? 0);
     if (!Number.isFinite(dailyRateCdf) || dailyRateCdf <= 0) {
       throw new MovaHttpException(MovaErrorCode.VALIDATION_ERROR, undefined, 'Tarif journalier invalide.');
     }
@@ -2247,6 +2259,7 @@ export class RentalService {
       city: String(data.city ?? 'Kinshasa').trim() || 'Kinshasa',
       seats: Number.isFinite(seats) && seats > 0 ? seats : 5,
       dailyRateCdf: Math.round(dailyRateCdf),
+      dailyRateUsd,
       ...(data.hourlyRateCdf != null && Number(data.hourlyRateCdf) > 0
         ? { hourlyRateCdf: Math.round(Number(data.hourlyRateCdf)) }
         : {}),

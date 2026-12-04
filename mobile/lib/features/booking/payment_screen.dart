@@ -1,3 +1,4 @@
+import '../../core/config/dual_currency.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -433,7 +434,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
                 Text(tr('Montant à payer'), style: TextStyle(color: MovaColors.textSecondary)),
                 const SizedBox(height: 8),
                 Text(
-                  MarketConfig.formatCdf(_amountCdf),
+                  DualCurrency.label(_amountCdf),
                   style: const TextStyle(
                     fontSize: 28,
                     fontWeight: FontWeight.bold,
@@ -557,7 +558,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      MarketConfig.formatCdf(_amountCdf),
+                      DualCurrency.label(_amountCdf),
                       style: const TextStyle(color: MovaColors.green, fontWeight: FontWeight.w600),
                     ),
                   ],
@@ -605,7 +606,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
           MovaButton(
             label: _awaitingMobileMoney
                 ? tr('En attente de confirmation…')
-                : trf('Payer {v1}', {'v1': MarketConfig.formatCdf(_amountCdf)}),
+                : trf('Payer {v1}', {'v1': DualCurrency.label(_amountCdf)}),
             isLoading: _loading,
             icon: Icons.lock_outline,
             onPressed: _loading || !_paymentReady || _awaitingMobileMoney ? null : _pay,

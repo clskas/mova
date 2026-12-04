@@ -1,3 +1,4 @@
+import '../../core/config/dual_currency.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -890,7 +891,7 @@ class _MovingScreenState extends ConsumerState<MovingScreen> with SingleTickerPr
                       ),
                       if (r['estimatedPriceCdf'] != null)
                         Text(
-                          MarketConfig.formatCdf(r['estimatedPriceCdf'] as int),
+                          DualCurrency.label(r['estimatedPriceCdf'] as int),
                           style: theme.textTheme.bodySmall,
                         ),
                     ],

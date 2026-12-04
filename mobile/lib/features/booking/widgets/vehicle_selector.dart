@@ -1,3 +1,4 @@
+import '../../../core/config/dual_currency.dart';
 import 'package:flutter/material.dart';
 import '../../../core/config/market_config.dart';
 import '../../../core/theme/mova_colors.dart';
@@ -143,7 +144,7 @@ class VehicleSelector extends StatelessWidget {
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
                           child: Text(
-                            MarketConfig.formatCdf(estimate!.priceCdf!),
+                            DualCurrency.label(estimate!.priceCdf!),
                             maxLines: 1,
                             style: TextStyle(
                               fontSize: 12,

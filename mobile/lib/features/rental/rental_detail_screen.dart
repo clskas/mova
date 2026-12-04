@@ -1,3 +1,4 @@
+import '../../core/config/dual_currency.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_client.dart';
@@ -349,7 +350,7 @@ class _RentalDetailScreenState extends ConsumerState<RentalDetailScreen> {
 
   String _optionPriceLabel(int amount, {bool included = false}) {
     if (included || amount <= 0) return tr('Inclus');
-    return '+${MarketConfig.formatCdf(amount)}';
+    return '+${DualCurrency.label(amount)}';
   }
 
   Widget _livePreviewCard(RentalQuoteEstimate estimate) {
@@ -363,36 +364,36 @@ class _RentalDetailScreenState extends ConsumerState<RentalDetailScreen> {
                 : 'Location (${estimate.days} j)',
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
-          Text(MarketConfig.formatCdf(estimate.rentalFeeCdf + estimate.weeklyDiscountCdf)),
+          Text(DualCurrency.label(estimate.rentalFeeCdf + estimate.weeklyDiscountCdf)),
         ],
       ),
     ];
     if (estimate.weeklyDiscountCdf > 0) {
       lines.add(
-        _previewLine('Remise semaine', '-${MarketConfig.formatCdf(estimate.weeklyDiscountCdf)}', color: MovaColors.green),
+        _previewLine('Remise semaine', '-${DualCurrency.label(estimate.weeklyDiscountCdf)}', color: MovaColors.green),
       );
     }
     if (estimate.insuranceFeeCdf > 0) {
-      lines.add(_previewLine('Assurance ${_insuranceTierLabel(_insuranceTier)}', MarketConfig.formatCdf(estimate.insuranceFeeCdf)));
+      lines.add(_previewLine('Assurance ${_insuranceTierLabel(_insuranceTier)}', DualCurrency.label(estimate.insuranceFeeCdf)));
     }
     if (estimate.mileageFeeCdf > 0) {
-      lines.add(_previewLine('Kilométrage illimité', MarketConfig.formatCdf(estimate.mileageFeeCdf)));
+      lines.add(_previewLine('Kilométrage illimité', DualCurrency.label(estimate.mileageFeeCdf)));
     }
     if (_childSeat) {
-      lines.add(_previewLine('Siège enfant', MarketConfig.formatCdf(RentalQuoteEstimator.addOnPrices['childSeat']!)));
+      lines.add(_previewLine('Siège enfant', DualCurrency.label(RentalQuoteEstimator.addOnPrices['childSeat']!)));
     }
     if (_gpsBuiltIn) {
       lines.add(_previewLine('GPS', 'Inclus', color: MovaColors.green));
     } else if (_gps) {
-      lines.add(_previewLine('GPS', MarketConfig.formatCdf(RentalQuoteEstimator.addOnPrices['gps']!)));
+      lines.add(_previewLine('GPS', DualCurrency.label(RentalQuoteEstimator.addOnPrices['gps']!)));
     }
     if (_extraDriver) {
       lines.add(
-        _previewLine('Conducteur supplémentaire', MarketConfig.formatCdf(RentalQuoteEstimator.addOnPrices['extraDriver']!)),
+        _previewLine('Conducteur supplémentaire', DualCurrency.label(RentalQuoteEstimator.addOnPrices['extraDriver']!)),
       );
     }
     if (estimate.interCityFeeCdf > 0) {
-      lines.add(_previewLine('Inter-villes', MarketConfig.formatCdf(estimate.interCityFeeCdf)));
+      lines.add(_previewLine('Inter-villes', DualCurrency.label(estimate.interCityFeeCdf)));
     }
 
     return MovaCard(
@@ -407,7 +408,7 @@ class _RentalDetailScreenState extends ConsumerState<RentalDetailScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(tr('Sous-total')),
-              Text(MarketConfig.formatCdf(estimate.subtotalCdf), style: const TextStyle(fontWeight: FontWeight.w600)),
+              Text(DualCurrency.label(estimate.subtotalCdf), style: const TextStyle(fontWeight: FontWeight.w600)),
             ],
           ),
           const SizedBox(height: 4),
@@ -416,7 +417,7 @@ class _RentalDetailScreenState extends ConsumerState<RentalDetailScreen> {
             children: [
               Text(tr('Caution (restituée)'), style: TextStyle(color: MovaColors.textSecondary, fontSize: 12)),
               Text(
-                MarketConfig.formatCdf(estimate.depositCdf),
+                DualCurrency.label(estimate.depositCdf),
                 style: const TextStyle(color: MovaColors.textSecondary, fontSize: 12),
               ),
             ],
@@ -427,7 +428,7 @@ class _RentalDetailScreenState extends ConsumerState<RentalDetailScreen> {
             children: [
               Text(tr('Total estimé'), style: TextStyle(fontWeight: FontWeight.w700)),
               Text(
-                MarketConfig.formatCdf(estimate.totalCdf),
+                DualCurrency.label(estimate.totalCdf),
                 style: const TextStyle(fontWeight: FontWeight.w700, color: MovaColors.green, fontSize: 18),
               ),
             ],
@@ -557,10 +558,10 @@ class _RentalDetailScreenState extends ConsumerState<RentalDetailScreen> {
           ],
           Text(
             trf('{daily}/jour · {hourly}/h · Caution {deposit}', {
-              'daily': MarketConfig.formatCdf(v['dailyRateCdf'] as int? ?? 0),
-              'hourly': MarketConfig.formatCdf(v['hourlyRateCdf'] as int? ??
+              'daily': DualCurrency.label(v['dailyRateCdf'] as int? ?? 0),
+              'hourly': DualCurrency.label(v['hourlyRateCdf'] as int? ??
                   RentalQuoteEstimator.resolveHourlyRateCdf(dailyRateCdf: v['dailyRateCdf'] as int? ?? 0)),
-              'deposit': MarketConfig.formatCdf(v['depositCdf'] as int? ?? 0),
+              'deposit': DualCurrency.label(v['depositCdf'] as int? ?? 0),
             }),
             style: const TextStyle(color: MovaColors.green, fontWeight: FontWeight.w600),
           ),
@@ -645,7 +646,7 @@ class _RentalDetailScreenState extends ConsumerState<RentalDetailScreen> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
-                  trf('Majoration inter-villes : +{v1}', {'v1': MarketConfig.formatCdf(preview.interCityFeeCdf)}),
+                  trf('Majoration inter-villes : +{v1}', {'v1': DualCurrency.label(preview.interCityFeeCdf)}),
                   style: const TextStyle(fontSize: 12, color: MovaColors.green, fontWeight: FontWeight.w600),
                 ),
               ),
@@ -726,7 +727,7 @@ class _RentalDetailScreenState extends ConsumerState<RentalDetailScreen> {
                   ButtonSegment(
                     value: 'UNLIMITED',
                     label: Text(
-                      trf('Illimité (+{v1})', {'v1': MarketConfig.formatCdf(preview?.unlimitedMileageSurchargeCdf ?? RentalQuoteEstimator.unlimitedMileageSurchargeCdf)}),
+                      trf('Illimité (+{v1})', {'v1': DualCurrency.label(preview?.unlimitedMileageSurchargeCdf ?? RentalQuoteEstimator.unlimitedMileageSurchargeCdf)}),
                     ),
                   ),
                 ],
@@ -749,7 +750,7 @@ class _RentalDetailScreenState extends ConsumerState<RentalDetailScreen> {
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
-                  trf('+{v1} · kilométrage sans plafond', {'v1': MarketConfig.formatCdf(preview!.mileageFeeCdf)}),
+                  trf('+{v1} · kilométrage sans plafond', {'v1': DualCurrency.label(preview!.mileageFeeCdf)}),
                   style: theme.textTheme.bodySmall?.copyWith(color: MovaColors.green, fontWeight: FontWeight.w600),
                 ),
               ),
@@ -759,7 +760,7 @@ class _RentalDetailScreenState extends ConsumerState<RentalDetailScreen> {
               title: Text(tr('Siège enfant')),
               subtitle: _childSeat
                   ? Text(
-                      '+${MarketConfig.formatCdf(RentalQuoteEstimator.addOnPrices['childSeat']!)}',
+                      '+${DualCurrency.label(RentalQuoteEstimator.addOnPrices['childSeat']!)}',
                       style: const TextStyle(color: MovaColors.green, fontWeight: FontWeight.w600),
                     )
                   : null,
@@ -786,7 +787,7 @@ class _RentalDetailScreenState extends ConsumerState<RentalDetailScreen> {
                 title: Text(tr('GPS')),
                 subtitle: _gps
                     ? Text(
-                        '+${MarketConfig.formatCdf(RentalQuoteEstimator.addOnPrices['gps']!)}',
+                        '+${DualCurrency.label(RentalQuoteEstimator.addOnPrices['gps']!)}',
                         style: const TextStyle(color: MovaColors.green, fontWeight: FontWeight.w600),
                       )
                     : Text(tr('Boîtier portable ou service navigation')),
@@ -802,7 +803,7 @@ class _RentalDetailScreenState extends ConsumerState<RentalDetailScreen> {
               title: Text(tr('Conducteur supplémentaire')),
               subtitle: _extraDriver
                   ? Text(
-                      '+${MarketConfig.formatCdf(RentalQuoteEstimator.addOnPrices['extraDriver']!)}',
+                      '+${DualCurrency.label(RentalQuoteEstimator.addOnPrices['extraDriver']!)}',
                       style: const TextStyle(color: MovaColors.green, fontWeight: FontWeight.w600),
                     )
                   : null,
@@ -875,18 +876,18 @@ class _RentalDetailScreenState extends ConsumerState<RentalDetailScreen> {
                   children: [
                     Text(tr('Total estimé'), style: theme.textTheme.titleSmall),
                     Text(
-                      MarketConfig.formatCdf(_quote!['totalCdf'] as int? ?? 0),
+                      DualCurrency.label(_quote!['totalCdf'] as int? ?? 0),
                       style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: MovaColors.green),
                     ),
                     if (_quote!['breakdown'] != null) ...[
                       const SizedBox(height: 8),
                       Text(
-                        'Location : ${MarketConfig.formatCdf((_quote!['breakdown'] as Map)['rentalFeeCdf'] as int? ?? 0)}',
+                        'Location : ${DualCurrency.label((_quote!['breakdown'] as Map)['rentalFeeCdf'] as int? ?? 0)}',
                         style: const TextStyle(fontSize: 12, color: MovaColors.textSecondary),
                       ),
                       if (((_quote!['breakdown'] as Map)['interCityFeeCdf'] as int? ?? 0) > 0)
                         Text(
-                          'Inter-ville : ${MarketConfig.formatCdf((_quote!['breakdown'] as Map)['interCityFeeCdf'] as int)}',
+                          'Inter-ville : ${DualCurrency.label((_quote!['breakdown'] as Map)['interCityFeeCdf'] as int)}',
                           style: const TextStyle(fontSize: 12, color: MovaColors.textSecondary),
                         ),
                     ],

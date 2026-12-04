@@ -151,13 +151,29 @@ export class ClientAppsConfigService implements OnModuleInit, OnModuleDestroy {
 
     this.validate(next);
 
+    const previousRate = this.config.currency.usdToCdfRate;
     const row = await this.prisma.platformConfig.update({
       where: { id: CONFIG_ID },
       data: { config: next as object },
     });
     this.config = mergeClientAppsConfig(row.config);
+    await this.syncDollarRentalRates(previousRate);
     applySeatLimits(this.config.seatLimits);
     return this.getAdmin();
+  }
+
+  /** Rental vehicles priced in dollars follow a new dollar rate (FC rate recomputed, rounded up). */
+  private async syncDollarRentalRates(previousRate: number) {
+    const rate = this.config.currency.usdToCdfRate;
+    if (!(rate > 0) || rate === previousRate) return;
+    try {
+      const n = await this.prisma.$executeRaw`
+        UPDATE "rental_vehicles" SET "dailyRateCdf" = CEIL("dailyRateUsd" * ${rate})::int
+        WHERE "dailyRateUsd" IS NOT NULL AND "dailyRateUsd" > 0`;
+      if (n) this.logger.log(`Dollar rate ${rate}: ${n} rental vehicle rate(s) updated`);
+    } catch (e) {
+      this.logger.warn(`Dollar rental rates not updated: ${e instanceof Error ? e.message : e}`);
+    }
   }
 
   private validate(cfg: ClientAppsConfig) {

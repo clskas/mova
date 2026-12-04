@@ -1,3 +1,4 @@
+import '../../core/config/dual_currency.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -363,7 +364,7 @@ class _RentalScreenState extends ConsumerState<RentalScreen> with SingleTickerPr
                             Text('${v['rating']}', style: const TextStyle(fontSize: 12)),
                           ],
                           Text(
-                            '${MarketConfig.formatCdf(v['dailyRateCdf'] as int? ?? 0)}/j',
+                            '${DualCurrency.label(v['dailyRateCdf'] as int? ?? 0)}/j',
                             style: const TextStyle(color: MovaColors.green, fontWeight: FontWeight.w600, fontSize: 13),
                           ),
                         ],
@@ -414,8 +415,8 @@ class _RentalScreenState extends ConsumerState<RentalScreen> with SingleTickerPr
           ...compared.map((v) => DataColumn(label: Text(v['name']?.toString() ?? '', overflow: TextOverflow.ellipsis))),
         ],
         rows: [
-          _compareRow('Prix/jour', compared.map((v) => MarketConfig.formatCdf(v['dailyRateCdf'] as int? ?? 0)).toList()),
-          _compareRow('Caution', compared.map((v) => MarketConfig.formatCdf(v['depositCdf'] as int? ?? 0)).toList()),
+          _compareRow('Prix/jour', compared.map((v) => DualCurrency.label(v['dailyRateCdf'] as int? ?? 0)).toList()),
+          _compareRow('Caution', compared.map((v) => DualCurrency.label(v['depositCdf'] as int? ?? 0)).toList()),
           _compareRow('Catégorie', compared.map((v) => v['categoryLabel']?.toString() ?? v['category']?.toString() ?? '').toList()),
           _compareRow('Transmission', compared.map((v) => v['transmissionLabel']?.toString() ?? v['transmission']?.toString() ?? '').toList()),
           _compareRow('Note', compared.map((v) => v['rating']?.toString() ?? '—').toList()),
@@ -872,7 +873,7 @@ class _RentalScreenState extends ConsumerState<RentalScreen> with SingleTickerPr
                 ],
                 if (inq['displayAmountCdf'] != null || inq['totalCdf'] != null || inq['estimatedPriceCdf'] != null)
                   Text(
-                    MarketConfig.formatCdf(
+                    DualCurrency.label(
                       inq['displayAmountCdf'] as int? ??
                           inq['totalCdf'] as int? ??
                           inq['estimatedPriceCdf'] as int? ??

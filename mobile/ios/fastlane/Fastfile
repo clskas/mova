@@ -92,7 +92,9 @@ platform :ios do
       overwrite_screenshots: true,
       skip_binary_upload: true,
       skip_metadata: true,
-      skip_app_version_update: true,
+      # create_version:true lets deliver create the version (e.g. a new passenger version
+      # with no screenshots yet); never submits.
+      skip_app_version_update: options[:create_version].to_s != "true",
       submit_for_review: false,
       run_precheck_before_submit: false,
       force: true

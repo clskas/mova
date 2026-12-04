@@ -15,6 +15,10 @@ on:
         description: 'Remplacer les captures fr-FR dans App Store Connect (sinon : artefact seulement)'
         type: boolean
         default: false
+      create_version:
+        description: 'Créer cette version dans App Store Connect si elle n’existe pas (sans soumettre)'
+        type: boolean
+        default: false
       app_version:
         description: 'Version App Store en cours (ex. 1.0.82)'
         type: string
@@ -199,5 +203,6 @@ jobs:
           ls -la ../build/store-screenshots/fr-FR
           bundle exec fastlane upload_screenshots \
             app_identifier:"$APP_BUNDLE_ID" \
+            create_version:"${{ inputs.create_version }}" \
             app_version:"${{ inputs.app_version }}" \
             screenshots_path:../../build/store-screenshots

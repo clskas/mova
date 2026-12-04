@@ -3,7 +3,7 @@
 // screenshots must show the app in use, not mock-ups).
 //
 // Runs against STAGING only (mocked SMS / payments) with the seed demo passenger:
-// home screen, taxi booking, meals, car rental and wallet, each opened like the home
+// home screen, taxi booking, car rental and wallet, each opened like the home
 // tiles do. Each screenshot is taken by a small server on the Mac host
 // (`xcrun simctl io … screenshot`), so it includes the real iOS status bar.
 //
@@ -20,7 +20,6 @@ import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mova/features/booking/booking_screen.dart';
-import 'package:mova/features/delivery/food_delivery_screen.dart';
 import 'package:mova/features/home/home_screen.dart';
 import 'package:mova/features/rental/rental_screen.dart';
 import 'package:mova/features/wallet/wallet_screen.dart';
@@ -227,9 +226,9 @@ void main() {
         ),
         '02-taxi',
       );
-      await open(tester, const FoodDeliveryScreen(), '03-repas');
-      await open(tester, const RentalScreen(), '04-location');
-      await open(tester, const WalletScreen(), '05-portefeuille');
+      // Shops are left out: staging has none in Kinshasa, an empty list would not show the app in use.
+      await open(tester, const RentalScreen(), '03-location');
+      await open(tester, const WalletScreen(), '04-portefeuille');
     } finally {
       await _cancelActiveRide(passengerToken);
       await _call('POST', '/auth/logout', token: passengerToken);

@@ -13,6 +13,14 @@ describe('AfriSoft Pay dashboard page', () => {
     expect(used.filter((id) => !ids.has(id))).toEqual([]);
   });
 
+  it('keeps hidden screens hidden even when a style sets display (seen 2026-12-05)', () => {
+    expect(DASHBOARD_HTML).toMatch(/\[hidden\]\s*\{\s*display:\s*none\s*!important/);
+  });
+
+  it('asks for confirmation in the page, not with the browser confirm() box', () => {
+    expect(DASHBOARD_HTML).not.toMatch(/\bconfirm\(/);
+  });
+
   it('loads no external script', () => {
     expect(DASHBOARD_HTML).not.toMatch(/<script[^>]+src=/i);
   });

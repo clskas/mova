@@ -1,4 +1,4 @@
-import { createHmac, scryptSync, timingSafeEqual } from 'crypto';
+import { createHmac, randomInt, scryptSync, timingSafeEqual } from 'crypto';
 
 /**
  * AfriSoft Pay dashboard accounts (management). Stored in the hub env, never in clear:
@@ -38,26 +38,55 @@ function sign(secret: string, body: string): string {
   return createHmac('sha256', `afrisoft-pay-dashboard:${secret}`).update(body).digest('base64url');
 }
 
-/** Session token: base64url(json).signature, valid SESSION_HOURS. */
-export function makeDashSession(secret: string, email: string, now = Date.now()): string {
-  const body = Buffer.from(JSON.stringify({ e: email, x: now + SESSION_HOURS * 3600_000 })).toString('base64url');
+/** Session token: base64url(json).signature, valid SESSION_HOURS. `v` = account session version. */
+export function makeDashSession(secret: string, email: string, now = Date.now(), version = 0): string {
+  const body = Buffer.from(JSON.stringify({ e: email, v: version, x: now + SESSION_HOURS * 3600_000 })).toString('base64url');
   return `${body}.${sign(secret, body)}`;
 }
 
-export function readDashSession(secret: string, token: string | undefined, users: DashUser[], now = Date.now()): string | null {
+/** E-mail and session version of a valid, unexpired token; null otherwise. */
+export function parseDashSession(secret: string, token: string | undefined, now = Date.now()): { email: string; version: number } | null {
   if (!token || !secret) return null;
   const [body, sig] = token.split('.');
   if (!body || !sig) return null;
   const expected = sign(secret, body);
   if (expected.length !== sig.length || !timingSafeEqual(Buffer.from(expected), Buffer.from(sig))) return null;
   try {
-    const data = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as { e?: string; x?: number };
+    const data = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as { e?: string; v?: number; x?: number };
     if (!data.e || !data.x || data.x < now) return null;
-    // A removed account loses access at once, even with a valid cookie.
-    return users.some((u) => u.email === data.e) ? data.e : null;
+    return { email: data.e, version: Number.isInteger(data.v) ? Number(data.v) : 0 };
   } catch {
     return null;
   }
+}
+
+export function readDashSession(secret: string, token: string | undefined, users: DashUser[], now = Date.now()): string | null {
+  const s = parseDashSession(secret, token, now);
+  // A removed account loses access at once, even with a valid cookie.
+  return s && users.some((u) => u.email === s.email) ? s.email : null;
+}
+
+/** Temporary password shown once to the admin: 12 unambiguous characters, e.g. "k7mp-x3rd-q9tz". */
+export function temporaryDashPassword(): string {
+  const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
+  let out = '';
+  for (let i = 0; i < 12; i++) {
+    if (i && i % 4 === 0) out += '-';
+    out += alphabet[randomInt(alphabet.length)];
+  }
+  return out;
+}
+
+/** French message when a new password is too weak, else null. */
+export function weakDashPassword(password: string, email: string): string | null {
+  const p = String(password ?? '');
+  if (p.length < 10) return 'Le mot de passe doit contenir au moins 10 caractères.';
+  if (p.length > 200) return 'Le mot de passe est trop long.';
+  const local = String(email ?? '').split('@')[0].toLowerCase();
+  if (local.length >= 4 && p.toLowerCase().includes(local)) {
+    return 'Le mot de passe ne doit pas contenir votre adresse e-mail.';
+  }
+  return null;
 }
 
 export const DASH_COOKIE = 'afp_dash';

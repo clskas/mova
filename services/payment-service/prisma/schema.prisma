@@ -76,6 +76,28 @@ model HubPayment {
   @@map("hub_payments")
 }
 
+/// Comptes du tableau de bord AfriSoft Pay gérés en ligne (page « Gestion des comptes »).
+/// Les comptes propriétaires restent dans AFRISOFT_DASH_USERS (script serveur).
+model HubDashboardUser {
+  id                 String    @id @default(uuid())
+  email              String    @unique
+  /// scrypt : sel 16 octets et empreinte 64 octets, en hexadécimal. Jamais le mot de passe.
+  salt               String
+  hash               String
+  /// ADMIN (gère les comptes) ou LECTEUR (consulte seulement).
+  role               String    @default("LECTEUR")
+  /// Mot de passe provisoire : la personne doit le changer à la connexion.
+  mustChangePassword Boolean   @default(true)
+  /// Incrémenté à chaque changement ou réinitialisation : les anciennes sessions tombent.
+  sessionVersion     Int       @default(0)
+  createdBy          String
+  lastLoginAt        DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@map("hub_dashboard_users")
+}
+
 model ServicePayment {
   id                     String        @id @default(uuid())
   referenceType          String

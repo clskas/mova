@@ -5,6 +5,8 @@
 # Le mot de passe est tapé par la personne, jamais affiché ni stocké en clair :
 # seul son empreinte (scrypt + sel) va dans AFRISOFT_DASH_USERS du fichier .env.
 # Retirer un compte : bash ajouter-utilisateur-tableau.sh --retirer prenom.nom@afri-soft.com
+# Ce script gère les comptes « Propriétaire » (secours). Les autres comptes se créent
+# en ligne, page « Comptes » du tableau de bord (Administrateur ou Lecteur).
 set -euo pipefail
 
 DIR=/opt/afrisoft-pay

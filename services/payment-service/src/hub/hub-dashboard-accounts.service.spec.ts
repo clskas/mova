@@ -92,8 +92,8 @@ describe('AfriSoft Pay dashboard accounts', () => {
     expect(daf.mustChangePassword).toBe(true);
     expect(await status(svc.changeOwnPassword(daf, 'mauvais', 'nouveau-mot-de-passe'))).toBe(403);
     expect(await status(svc.changeOwnPassword(daf, temporaryPassword, 'court'))).toBe(400);
-    const v = await svc.changeOwnPassword(daf, temporaryPassword, 'nouveau-mot-de-passe');
-    expect(v).toBe(1);
+    await svc.changeOwnPassword(daf, temporaryPassword, 'nouveau-mot-de-passe');
+    expect((await svc.find('daf@afri-soft.com'))?.sessionVersion).toBe(1);
     expect(await svc.login('daf@afri-soft.com', temporaryPassword)).toBeNull();
     expect((await svc.login('daf@afri-soft.com', 'nouveau-mot-de-passe'))?.mustChangePassword).toBe(false);
   });
@@ -104,6 +104,8 @@ describe('AfriSoft Pay dashboard accounts', () => {
     expect(await status(svc.create(owner, 'dg@afri-soft.com', 'ADMIN'))).toBe(409);
     expect(await status(svc.create(owner, 'pas-un-email', 'ADMIN'))).toBe(400);
     expect(await status(svc.create(owner, 'a@b.cd', 'SUPER'))).toBe(400);
+    expect(await status(svc.create(owner, `a@${'!.'.repeat(5000)}`, 'LECTEUR'))).toBe(400);
+    expect(await status(svc.create(owner, 'a@b..cd', 'LECTEUR'))).toBe(400);
   });
 
   it('readers cannot manage; admins cannot touch owners or themselves', async () => {

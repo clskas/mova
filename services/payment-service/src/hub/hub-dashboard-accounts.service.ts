@@ -16,7 +16,14 @@ export type DashAccount = {
 
 export const DASH_MANAGED_ROLES = ['ADMIN', 'LECTEUR'] as const;
 
-const EMAIL_RE = /^[^\s@,|]+@[^\s@,|]+\.[^\s@,|]+$/;
+/** Plain e-mail shape check, linear time (no backtracking regex on user input). */
+export function validDashEmail(email: string): boolean {
+  if (email.length > 200 || /[\s,|]/.test(email)) return false;
+  const parts = email.split('@');
+  if (parts.length !== 2 || !parts[0]) return false;
+  const labels = parts[1].split('.');
+  return labels.length >= 2 && labels.every((l) => l.length > 0);
+}
 
 function bad(message: string, status = HttpStatus.BAD_REQUEST): never {
   throw new HttpException({ message }, status);
@@ -89,8 +96,8 @@ export class HubDashboardAccountsService {
     return { salt: salt.toString('hex'), hash: hashDashPassword(password, salt).toString('hex') };
   }
 
-  /** Own password change (online accounts). Returns the new session version. */
-  async changeOwnPassword(me: DashAccount, current: string, next: string): Promise<number> {
+  /** Own password change (online accounts). Open sessions end; the caller re-reads the account. */
+  async changeOwnPassword(me: DashAccount, current: string, next: string): Promise<void> {
     if (me.role === 'OWNER') {
       bad('Compte propriétaire : son mot de passe se change sur le serveur, avec le script ajouter-utilisateur-tableau.sh.');
     }
@@ -99,12 +106,11 @@ export class HubDashboardAccountsService {
     const weak = weakDashPassword(next, me.email);
     if (weak) bad(weak);
     if (next === current) bad('Choisissez un mot de passe différent de l’actuel.');
-    const row = await this.prisma.hubDashboardUser.update({
+    await this.prisma.hubDashboardUser.update({
       where: { email: me.email },
       data: { ...this.secret(next), mustChangePassword: false, sessionVersion: { increment: 1 } },
     });
     this.logger.log(`dashboard: ${me.email} changed own password`);
-    return row.sessionVersion;
   }
 
   assertCanManage(me: DashAccount) {
@@ -146,7 +152,7 @@ export class HubDashboardAccountsService {
   async create(me: DashAccount, rawEmail: unknown, rawRole: unknown) {
     this.assertCanManage(me);
     const email = normalizeDashEmail(rawEmail);
-    if (!EMAIL_RE.test(email) || email.length > 200) bad('Adresse e-mail invalide.');
+    if (!validDashEmail(email)) bad('Adresse e-mail invalide.');
     const role = this.role(rawRole);
     if (this.isOwner(email) || (await this.prisma.hubDashboardUser.findUnique({ where: { email } }))) {
       bad('Ce compte existe déjà.', HttpStatus.CONFLICT);

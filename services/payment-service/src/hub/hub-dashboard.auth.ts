@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'crypto';
+import { createHmac, randomInt, scryptSync, timingSafeEqual } from 'crypto';
 
 /**
  * AfriSoft Pay dashboard accounts (management). Stored in the hub env, never in clear:
@@ -69,11 +69,10 @@ export function readDashSession(secret: string, token: string | undefined, users
 /** Temporary password shown once to the admin: 12 unambiguous characters, e.g. "k7mp-x3rd-q9tz". */
 export function temporaryDashPassword(): string {
   const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
-  const bytes = randomBytes(12);
   let out = '';
   for (let i = 0; i < 12; i++) {
     if (i && i % 4 === 0) out += '-';
-    out += alphabet[bytes[i] % alphabet.length];
+    out += alphabet[randomInt(alphabet.length)];
   }
   return out;
 }

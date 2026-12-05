@@ -140,16 +140,18 @@ export class HubDashboardController {
     if (this.throttle.blocked(keys)) {
       throw new HttpException({ message: 'Trop d’essais. Réessayez dans 15 minutes.' }, HttpStatus.TOO_MANY_REQUESTS);
     }
-    let version: number;
     try {
-      version = await this.accounts.changeOwnPassword(account, String(body?.current ?? ''), String(body?.next ?? ''));
+      await this.accounts.changeOwnPassword(account, String(body?.current ?? ''), String(body?.next ?? ''));
     } catch (e) {
       if (e instanceof HttpException && e.getStatus() === HttpStatus.FORBIDDEN) this.throttle.fail(keys);
       throw e;
     }
     this.throttle.clear(keys);
-    this.setCookie(res, { email: account.email, sessionVersion: version });
-    return this.me({ ...account, mustChangePassword: false, sessionVersion: version });
+    // Fresh read: the cookie carries only the e-mail and the new session version.
+    const updated = await this.accounts.find(account.email);
+    if (!updated) throw new HttpException({ message: 'Session expirée. Reconnectez-vous.' }, HttpStatus.UNAUTHORIZED);
+    this.setCookie(res, updated);
+    return this.me(updated);
   }
 
   @Get('api/accounts')

@@ -505,11 +505,13 @@ export class AdminController {
     @Query('to') to?: string,
     @Query('skip') skip?: string,
     @Query('take') take?: string,
+    @Query('city') city?: string,
   ) {
-    const managedCity = resolveManagedCityScope(req.user);
+    // CITY_ADMIN → toujours sa ville ; SUPER_ADMIN / ADMIN → ville choisie (vide = tout le pays).
+    const cities = resolveCityFilterList(req.user, city);
     return this.adminService.listRides(
       { status, from, to, skip: Number(skip ?? 0), take: Number(take ?? 50) },
-      managedCity,
+      cities[0] ?? null,
     );
   }
 

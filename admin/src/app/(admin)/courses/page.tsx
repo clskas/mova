@@ -11,6 +11,7 @@ import {
   formatCdf,
   formatDate,
   markRidePaid,
+  MOVA_CITIES,
   updateRideStatus,
   type AdminDriver,
   type GpsPoint,
@@ -64,14 +65,18 @@ const RIDE_STATUS_OPTIONS = [
 ];
 
 export default function CoursesPage() {
-  const { canWrite, role } = useAdmin();
+  const { canWrite, role, user } = useAdmin();
   const readOnly = !canWrite("courses");
   const isOpsAdmin = role === "SUPER_ADMIN" || role === "ADMIN";
+  const canFilterCity = isOpsAdmin;
   const [rides, setRides] = useState<RideOverview[]>([]);
   const [drivers, setDrivers] = useState<AdminDriver[]>([]);
   const [status, setStatus] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [cityFilter, setCityFilter] = useState("");
+  // CITY_ADMIN : le serveur impose déjà sa ville ; ce filtre sert aux admins nationaux.
+  const scopedCity = canFilterCity ? cityFilter.trim() : "";
   const [limit, setLimit] = useState(LIST_STEP);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -138,6 +143,7 @@ export default function CoursesPage() {
       if (status) params.set("status", status);
       if (dateFrom) params.set("from", dateFrom);
       if (dateTo) params.set("to", dateTo);
+      if (scopedCity) params.set("city", scopedCity);
       params.set("take", String(limit));
       const [data, driverList] = await Promise.all([
         apiFetch<RideOverview[]>(`/api/admin/rides?${params}`),
@@ -150,12 +156,12 @@ export default function CoursesPage() {
     } finally {
       setLoading(false);
     }
-  }, [status, dateFrom, dateTo, isOpsAdmin, limit]);
+  }, [status, dateFrom, dateTo, scopedCity, isOpsAdmin, limit]);
 
   // A new filter starts again from the first rows.
   useEffect(() => {
     setLimit(LIST_STEP);
-  }, [status, dateFrom, dateTo]);
+  }, [status, dateFrom, dateTo, scopedCity]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -269,6 +275,21 @@ export default function CoursesPage() {
           <FieldLabel>Au</FieldLabel>
           <TextInput type="date" value={dateTo} onChange={setDateTo} />
         </div>
+        {canFilterCity ? (
+          <div className="w-44">
+            <FieldLabel>Ville</FieldLabel>
+            <SelectInput
+              value={cityFilter}
+              onChange={setCityFilter}
+              options={[
+                { value: "", label: "Toutes les villes" },
+                ...MOVA_CITIES.map((c) => ({ value: c, label: c })),
+              ]}
+            />
+          </div>
+        ) : role === "CITY_ADMIN" && user?.managedCity ? (
+          <div className="self-end pb-2 text-sm text-gray-500">Ville : {user.managedCity}</div>
+        ) : null}
       </div>
       {loading ? (
         <LoadingState />

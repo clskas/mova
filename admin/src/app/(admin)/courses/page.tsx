@@ -52,6 +52,15 @@ const STATUSES = [
 
 /** Rows per « Charger plus » step, and the most the list shows (then narrow the dates). */
 const LIST_STEP = 50;
+
+type RidesSummary = {
+  completedCount: number;
+  completedAmountCdf: number;
+  paidCount: number;
+  paidAmountCdf: number;
+  truncated?: boolean;
+  paymentStatusUnavailable?: boolean;
+};
 const LIST_MAX = 200;
 
 const RIDE_STATUS_OPTIONS = [
@@ -75,6 +84,7 @@ export default function CoursesPage() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [cityFilter, setCityFilter] = useState("");
+  const [summary, setSummary] = useState<RidesSummary | null>(null);
   // CITY_ADMIN : le serveur impose déjà sa ville ; ce filtre sert aux admins nationaux.
   const scopedCity = canFilterCity ? cityFilter.trim() : "";
   const [limit, setLimit] = useState(LIST_STEP);
@@ -145,6 +155,13 @@ export default function CoursesPage() {
       if (dateTo) params.set("to", dateTo);
       if (scopedCity) params.set("city", scopedCity);
       params.set("take", String(limit));
+      const sumParams = new URLSearchParams();
+      if (dateFrom) sumParams.set("from", dateFrom);
+      if (dateTo) sumParams.set("to", dateTo);
+      if (scopedCity) sumParams.set("city", scopedCity);
+      apiFetch<RidesSummary>(`/api/admin/rides/summary?${sumParams}`)
+        .then(setSummary)
+        .catch(() => setSummary(null));
       const [data, driverList] = await Promise.all([
         apiFetch<RideOverview[]>(`/api/admin/rides?${params}`),
         isOpsAdmin ? fetchDriversForAssignment().catch(() => [] as AdminDriver[]) : Promise.resolve([] as AdminDriver[]),
@@ -291,6 +308,37 @@ export default function CoursesPage() {
           <div className="self-end pb-2 text-sm text-gray-500">Ville : {user.managedCity}</div>
         ) : null}
       </div>
+      {summary && (
+        <Card className="mb-4 p-4">
+          <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2">
+            <div>
+              <p className="text-xs text-gray-500">Courses terminées et payées</p>
+              <p className="text-2xl font-semibold text-emerald-700">{formatCdf(summary.paidAmountCdf)}</p>
+              <p className="text-xs text-gray-500">
+                {summary.paidCount} course{summary.paidCount > 1 ? "s" : ""}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-gray-500">Toutes les courses terminées</p>
+              <p className="text-lg font-medium">{formatCdf(summary.completedAmountCdf)}</p>
+              <p className="text-xs text-gray-500">
+                {summary.completedCount} course{summary.completedCount > 1 ? "s" : ""}
+                {summary.completedCount > summary.paidCount &&
+                  ` · dont ${summary.completedCount - summary.paidCount} non payée${summary.completedCount - summary.paidCount > 1 ? "s" : ""}`}
+              </p>
+            </div>
+          </div>
+          <p className="mt-2 text-xs text-gray-400">
+            Selon les dates et la ville choisies (le filtre Statut ne change pas ces totaux).
+            {summary.truncated && " Calcul limité aux 5 000 courses terminées les plus récentes : réduisez la période."}
+          </p>
+          {summary.paymentStatusUnavailable && (
+            <p className="mt-1 text-xs text-amber-700">
+              Statut de paiement momentanément indisponible : le montant payé peut être sous-estimé.
+            </p>
+          )}
+        </Card>
+      )}
       {loading ? (
         <LoadingState />
       ) : rides.length === 0 ? (

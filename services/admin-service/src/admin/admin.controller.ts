@@ -515,6 +515,19 @@ export class AdminController {
     );
   }
 
+  @Get('rides/summary')
+  @RequirePermissions(AdminPermission.RIDES_READ)
+  @ApiOperation({ summary: 'Total des courses terminées et payées (période / ville)' })
+  ridesSummary(
+    @Request() req: { user: AdminJwtUser },
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('city') city?: string,
+  ) {
+    const cities = resolveCityFilterList(req.user, city);
+    return this.adminService.ridesSummary({ from, to }, cities[0] ?? null);
+  }
+
   @Get('rides/:id')
   @RequirePermissions(AdminPermission.RIDES_READ)
   @ApiOperation({ summary: 'Détail course' })

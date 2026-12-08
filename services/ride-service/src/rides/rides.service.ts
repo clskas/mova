@@ -33,6 +33,7 @@ import {
   fetchDemoAccountIds,
   clampProposedFare,
   favoriteDriversFirst,
+  findGeographicServiceAreaByCoords,
   rideFitsDriverDestination,
   normalizePhoneRdc,
   APP_REVIEW_DEMO_DRIVER_PHONE,
@@ -3244,6 +3245,54 @@ export class RidesService {
       priceCdf: r.finalFareCdf ?? r.estimatedFareCdf ?? 0,
       createdAt: r.createdAt.toISOString(),
     }));
+  }
+
+  /**
+   * Admin « Courses » : nombre et montant des courses terminées, et parmi elles payées,
+   * sur la période (jours Kinshasa) et la ville de départ (zone GPS stricte, comme CITY_ADMIN).
+   */
+  async summaryForAdmin(opts: { from?: string; to?: string; city?: string | null }) {
+    const where: { status: RideStatus; createdAt?: { gte?: Date; lte?: Date } } = { status: RideStatus.COMPLETED };
+    const createdAt = dayRangeFilter(opts.from, opts.to);
+    if (createdAt) where.createdAt = createdAt;
+    const MAX = 5000;
+    const rows = await this.prisma.ride.findMany({
+      where,
+      take: MAX + 1,
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, pickupLat: true, pickupLng: true, finalFareCdf: true, estimatedFareCdf: true },
+    });
+    const truncated = rows.length > MAX;
+    const cityKey = opts.city?.trim().toLowerCase() ?? '';
+    const scoped = rows.slice(0, MAX).filter((r) => {
+      if (!cityKey) return true;
+      const area = findGeographicServiceAreaByCoords(Number(r.pickupLat), Number(r.pickupLng));
+      return (area?.name ?? '').toLowerCase() === cityKey;
+    });
+    const ids = scoped.map((r) => r.id);
+    const pay: Record<string, { isPaid?: boolean }> = {};
+    for (let i = 0; i < ids.length; i += 500) {
+      Object.assign(pay, await fetchRidePaymentStatuses(ids.slice(i, i + 500)));
+    }
+    let completedAmountCdf = 0;
+    let paidCount = 0;
+    let paidAmountCdf = 0;
+    for (const r of scoped) {
+      const price = r.finalFareCdf ?? r.estimatedFareCdf ?? 0;
+      completedAmountCdf += price;
+      if (pay[r.id]?.isPaid === true) {
+        paidCount += 1;
+        paidAmountCdf += price;
+      }
+    }
+    return {
+      completedCount: scoped.length,
+      completedAmountCdf,
+      paidCount,
+      paidAmountCdf,
+      truncated,
+      paymentStatusUnavailable: ids.length > 0 && Object.keys(pay).length === 0,
+    };
   }
 
   async adminCancelRide(rideId: string, reason?: string) {

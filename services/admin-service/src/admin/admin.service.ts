@@ -1561,6 +1561,21 @@ export class AdminService {
     }
   }
 
+  async ridesSummary(query: { from?: string; to?: string }, city?: string | null) {
+    const params = new URLSearchParams();
+    if (query.from) params.set('from', query.from);
+    if (query.to) params.set('to', query.to);
+    if (city) params.set('city', city);
+    return this.fetchJson<{
+      completedCount: number;
+      completedAmountCdf: number;
+      paidCount: number;
+      paidAmountCdf: number;
+      truncated: boolean;
+      paymentStatusUnavailable: boolean;
+    }>('ride', `/internal/rides/summary?${params}`);
+  }
+
   async getRide(id: string, managedCity?: string | null) {
     const ride = await this.fetchJson<{
       pickupLat?: number | null;

@@ -227,6 +227,11 @@ export class InternalController {
     return this.rides.listForAdmin({ status, from, to, skip: Number(skip ?? 0), take: Number(take ?? 50) });
   }
 
+  @Get('rides/summary')
+  ridesSummary(@Query('from') from?: string, @Query('to') to?: string, @Query('city') city?: string) {
+    return this.rides.summaryForAdmin({ from, to, city: city ?? null });
+  }
+
   @Get('rides/:id')
   getRide(@Param('id') id: string) {
     return this.rides.getRide(id);

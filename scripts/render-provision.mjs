@@ -172,6 +172,9 @@ async function ensureSharedJwtSecret(gatewayId) {
 async function wireEnvVars(services) {
   const byName = Object.fromEntries(services.map((s) => [s.name, s]));
   const url = (name) => byName[name]?.serviceDetails?.url?.replace(/^https:\/\//, '') || '';
+  // Calls between services go through Render's private network (same region): no public
+  // bandwidth billed, lower latency. Docker services listen on Render's default port 10000.
+  const priv = (name) => (byName[name]?.slug ? `http://${byName[name].slug}:10000` : `https://${url(name)}`);
 
   const gateway = byName['mova-gateway'];
   if (!gateway?.id) return;
@@ -190,12 +193,12 @@ async function wireEnvVars(services) {
 
   const updates = {
     'mova-gateway': {
-      AUTH_SERVICE_URL: `https://${url('mova-auth')}`,
-      RIDE_SERVICE_URL: `https://${url('mova-ride')}`,
-      PAYMENT_SERVICE_URL: `https://${url('mova-payment')}`,
-      DRIVER_SERVICE_URL: `https://${url('mova-driver')}`,
-      NOTIFICATION_SERVICE_URL: `https://${url('mova-notification')}`,
-      ADMIN_SERVICE_URL: `https://${url('mova-admin')}`,
+      AUTH_SERVICE_URL: priv('mova-auth'),
+      RIDE_SERVICE_URL: priv('mova-ride'),
+      PAYMENT_SERVICE_URL: priv('mova-payment'),
+      DRIVER_SERVICE_URL: priv('mova-driver'),
+      NOTIFICATION_SERVICE_URL: priv('mova-notification'),
+      ADMIN_SERVICE_URL: priv('mova-admin'),
       HEALTH_CHECK_TIMEOUT_MS: '45000',
       HEALTH_CHECK_RETRIES: '2',
       JWT_SECRET: jwtSecret,
@@ -206,18 +209,18 @@ async function wireEnvVars(services) {
       REDIS_URL: process.env.REDIS_URL || REDIS_INTERNAL_URL,
       JWT_SECRET: jwtSecret,
       INTERNAL_API_KEY: internalKey,
-      PAYMENT_SERVICE_URL: `https://${url('mova-payment')}`,
-      DRIVER_SERVICE_URL: `https://${url('mova-driver')}`,
-      NOTIFICATION_SERVICE_URL: `https://${url('mova-notification')}`,
+      PAYMENT_SERVICE_URL: priv('mova-payment'),
+      DRIVER_SERVICE_URL: priv('mova-driver'),
+      NOTIFICATION_SERVICE_URL: priv('mova-notification'),
     },
     'mova-ride': {
       DATABASE_URL: process.env.DATABASE_URL_RIDES,
       REDIS_URL: process.env.REDIS_URL || REDIS_INTERNAL_URL,
       JWT_SECRET: jwtSecret,
       INTERNAL_API_KEY: internalKey,
-      DRIVER_SERVICE_URL: `https://${url('mova-driver')}`,
-      PAYMENT_SERVICE_URL: `https://${url('mova-payment')}`,
-      AUTH_SERVICE_URL: `https://${url('mova-auth')}`,
+      DRIVER_SERVICE_URL: priv('mova-driver'),
+      PAYMENT_SERVICE_URL: priv('mova-payment'),
+      AUTH_SERVICE_URL: priv('mova-auth'),
       PAY_HUB_URL: 'https://pay.afri-soft.com',
     },
     'mova-payment': {
@@ -225,14 +228,14 @@ async function wireEnvVars(services) {
       REDIS_URL: process.env.REDIS_URL || REDIS_INTERNAL_URL,
       JWT_SECRET: jwtSecret,
       INTERNAL_API_KEY: internalKey,
-      RIDE_SERVICE_URL: `https://${url('mova-ride')}`,
+      RIDE_SERVICE_URL: priv('mova-ride'),
     },
     'mova-driver': {
       DATABASE_URL: process.env.DATABASE_URL_DRIVERS,
       REDIS_URL: process.env.REDIS_URL || REDIS_INTERNAL_URL,
       JWT_SECRET: jwtSecret,
       INTERNAL_API_KEY: internalKey,
-      RIDE_SERVICE_URL: `https://${url('mova-ride')}`,
+      RIDE_SERVICE_URL: priv('mova-ride'),
     },
     'mova-notification': {
       DATABASE_URL: process.env.DATABASE_URL_NOTIFICATIONS,
@@ -243,9 +246,9 @@ async function wireEnvVars(services) {
     'mova-admin': {
       JWT_SECRET: jwtSecret,
       INTERNAL_API_KEY: internalKey,
-      AUTH_SERVICE_URL: `https://${url('mova-auth')}`,
-      RIDE_SERVICE_URL: `https://${url('mova-ride')}`,
-      DRIVER_SERVICE_URL: `https://${url('mova-driver')}`,
+      AUTH_SERVICE_URL: priv('mova-auth'),
+      RIDE_SERVICE_URL: priv('mova-ride'),
+      DRIVER_SERVICE_URL: priv('mova-driver'),
     },
     'mova-web': {
       NEXT_PUBLIC_API_URL: `https://${url('mova-gateway')}/api`,

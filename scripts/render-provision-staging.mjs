@@ -184,7 +184,7 @@ async function ensureServices() {
     } else {
       console.log(`✓ ${name} exists (${svc.id})`);
     }
-    out[role] = { id: svc.id, name, url: svc.serviceDetails?.url || `https://${name}.onrender.com` };
+    out[role] = { id: svc.id, name, slug: svc.slug || name, url: svc.serviceDetails?.url || `https://${name}.onrender.com` };
   }
   return out;
 }
@@ -205,6 +205,8 @@ async function wireEnv(services, pgInternal, redisUrl) {
   const jwtSecret = (await readEnv(gw, 'JWT_SECRET')) || randomBytes(48).toString('base64url');
   const internalKey = (await readEnv(gw, 'INTERNAL_API_KEY')) || randomBytes(32).toString('base64url');
   const url = (role) => services[role].url;
+  // Private network between services (same region, port 10000): no public bandwidth billed.
+  const priv = (role) => `http://${services[role].slug}:10000`;
   const db = (schema) => withSchema(pgInternal, schema);
 
   const common = {
@@ -218,12 +220,12 @@ async function wireEnv(services, pgInternal, redisUrl) {
   };
   const mocks = { MOCK_OTP: 'true', MOCK_SMS: 'true', MOCK_EMAIL: 'true', ALLOW_TEST_OTP: 'true' };
   const urls = {
-    AUTH_SERVICE_URL: url('mova-auth'),
-    RIDE_SERVICE_URL: url('mova-ride'),
-    PAYMENT_SERVICE_URL: url('mova-payment'),
-    DRIVER_SERVICE_URL: url('mova-driver'),
-    NOTIFICATION_SERVICE_URL: url('mova-notification'),
-    ADMIN_SERVICE_URL: url('mova-admin'),
+    AUTH_SERVICE_URL: priv('mova-auth'),
+    RIDE_SERVICE_URL: priv('mova-ride'),
+    PAYMENT_SERVICE_URL: priv('mova-payment'),
+    DRIVER_SERVICE_URL: priv('mova-driver'),
+    NOTIFICATION_SERVICE_URL: priv('mova-notification'),
+    ADMIN_SERVICE_URL: priv('mova-admin'),
   };
   const env = {
     'mova-gateway': {

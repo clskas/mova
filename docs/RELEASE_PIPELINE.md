@@ -111,6 +111,11 @@ Pour s'entraîner sans risque, choisissez `target = staging` : la même logique 
 d'avant sur la **préproduction** seulement. La production n'est pas touchée, et la préproduction
 revient à jour à la fusion suivante.
 
+Les services se parlent par le **réseau privé de Render** (`http://mova-<service>:10000`, même
+région) : ces échanges ne sont pas facturés en bande passante. Si un service n'arrive plus à en
+joindre un autre, on revient aux adresses publiques avec
+`python scripts/render-service-urls.py production public --deploy` (clé Render requise).
+
 ## Interrupteurs de fonctionnalité
 
 Une nouveauté risquée arrive **éteinte** et s'allume dans l'admin, sans redéploiement :

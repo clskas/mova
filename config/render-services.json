@@ -7,7 +7,7 @@
   "gatewayUrl": "https://mova-gateway.onrender.com",
   "gatewayServiceId": "srv-d8slprv7f7vs73d2qn50",
   "serviceIds": [
-    "srv-d8slrr6rnols73b4bgbg",
+    "srv-dcdc1shksfps73a3c1kg",
     "srv-d8slrpu7r5hc73fm3h50",
     "srv-d8slrosm0tmc739cnnvg",
     "srv-d8slrnf7f7vs73d2t290",
@@ -21,8 +21,8 @@
   ],
   "services": {
     "mova-web": {
-      "id": "srv-d8slrr6rnols73b4bgbg",
-      "url": "https://mova-web.onrender.com"
+      "id": "srv-dcdc1shksfps73a3c1kg",
+      "url": "https://senga-site.onrender.com"
     },
     "mova-admin": {
       "id": "srv-d8slrpu7r5hc73fm3h50",

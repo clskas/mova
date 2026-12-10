@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LiveContacts } from "@/components/LiveContacts";
+import { loadContacts } from "@/lib/public-api";
 
 export const metadata: Metadata = {
   title: "Support — SENGA",
@@ -7,33 +9,6 @@ export const metadata: Metadata = {
     "Aide et support SENGA : contacter l'équipe, questions fréquentes, suppression de compte. Support and contact for the SENGA apps.",
   robots: { index: true, follow: true },
 };
-
-type Contact = {
-  id: string;
-  name?: string | null;
-  title?: string | null;
-  department?: string | null;
-  phone?: string | null;
-  email?: string | null;
-};
-
-/** Same contacts as the apps (Aide → Contacter le support), kept in Admin → Contacts société. */
-async function loadContacts(): Promise<Contact[]> {
-  const raw = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000").trim();
-  const base = raw.replace(/\/+$/, "").replace(/\/api$/i, "");
-  try {
-    const res = await fetch(`${base}/api/company-contacts`, { next: { revalidate: 300 } });
-    if (!res.ok) return [];
-    const body = (await res.json()) as { data?: Contact[] } | Contact[];
-    return Array.isArray(body) ? body : body.data ?? [];
-  } catch {
-    return [];
-  }
-}
-
-function whatsapp(phone: string): string {
-  return `https://wa.me/${phone.replace(/[^\d]/g, "")}`;
-}
 
 const FAQ: { q: string; a: string }[] = [
   {
@@ -93,45 +68,7 @@ export default async function SupportPage() {
           <h2 id="contact" className="text-xl font-semibold">
             Nous contacter · Contact us
           </h2>
-          {contacts.length > 0 ? (
-            <ul className="grid gap-3 sm:grid-cols-2">
-              {contacts.map((c) => (
-                <li key={c.id} className="rounded-xl border border-black/10 p-4">
-                  <p className="font-medium">{c.name}</p>
-                  {(c.title || c.department) && (
-                    <p className="text-sm text-black/60">
-                      {[c.title, c.department].filter(Boolean).join(" · ")}
-                    </p>
-                  )}
-                  <div className="mt-2 space-y-1 text-sm">
-                    {c.phone && (
-                      <p>
-                        <a className="text-[var(--mova-violet)] underline" href={`tel:${c.phone}`}>
-                          {c.phone}
-                        </a>
-                        {" · "}
-                        <a className="text-[var(--mova-violet)] underline" href={whatsapp(c.phone)}>
-                          WhatsApp
-                        </a>
-                      </p>
-                    )}
-                    {c.email && (
-                      <p>
-                        <a className="text-[var(--mova-violet)] underline" href={`mailto:${c.email}`}>
-                          {c.email}
-                        </a>
-                      </p>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p>
-              Dans l&apos;application SENGA, ouvrez <strong>Aide → Contacter le support</strong> pour
-              joindre l&apos;équipe par téléphone, WhatsApp ou e-mail.
-            </p>
-          )}
+          <LiveContacts initial={contacts} />
           <p className="text-sm text-black/60">
             Dans l&apos;application : <strong>Aide → Contacter le support</strong>. In the app:{" "}
             <strong>Help → Contact support</strong>.

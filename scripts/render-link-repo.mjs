@@ -16,7 +16,7 @@ const SERVICE_IDS = [
   'srv-d8slrnf7f7vs73d2t290',
   'srv-d8slrosm0tmc739cnnvg',
   'srv-d8slrpu7r5hc73fm3h50',
-  'srv-d8slrr6rnols73b4bgbg',
+  'srv-dcdc1shksfps73a3c1kg',
 ];
 
 if (!key) {

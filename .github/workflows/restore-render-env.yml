@@ -153,9 +153,9 @@ jobs:
             REDIS_URL "$REDIS_URL" \
             JWT_SECRET "${JWT_SECRET:-}" \
             INTERNAL_API_KEY "${INTERNAL_API_KEY:-}" \
-            AUTH_SERVICE_URL "https://mova-auth.onrender.com" \
-            DRIVER_SERVICE_URL "https://mova-driver.onrender.com" \
-            PAYMENT_SERVICE_URL "https://mova-payment.onrender.com" \
+            AUTH_SERVICE_URL "http://mova-auth:10000" \
+            DRIVER_SERVICE_URL "http://mova-driver:10000" \
+            PAYMENT_SERVICE_URL "http://mova-payment:10000" \
             MOCK_PAYMENTS "false" \
             NODE_ENV "production" \
             APP_ENV "production" \
@@ -169,8 +169,8 @@ jobs:
           upsert_many "$PAY_ID" \
             DATABASE_URL "$DATABASE_URL_PAYMENTS" \
             REDIS_URL "$REDIS_URL" \
-            AUTH_SERVICE_URL "https://mova-auth.onrender.com" \
-            RIDE_SERVICE_URL "https://mova-ride.onrender.com" \
+            AUTH_SERVICE_URL "http://mova-auth:10000" \
+            RIDE_SERVICE_URL "http://mova-ride:10000" \
             PAY_HUB_URL "https://pay.afri-soft.com" \
             AFRISOFT_HUB_APP_ID "${AFRISOFT_HUB_APP_ID:-senga}" \
             AFRISOFT_HUB_API_KEY "${AFRISOFT_HUB_API_KEY:-}" \

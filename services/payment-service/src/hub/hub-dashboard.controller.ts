@@ -189,6 +189,12 @@ export class HubDashboardController {
     return this.admin.summary(q);
   }
 
+  @Get('api/balance')
+  async balance(@Req() req: Request) {
+    await this.requireSession(req);
+    return this.admin.balance();
+  }
+
   @Get('api/daily')
   async daily(@Req() req: Request, @Query() q: HubAdminQuery) {
     await this.requireSession(req);

@@ -44,4 +44,19 @@ describe('HubAdminService', () => {
     expect(telecomCall[0].where.status).toBe('COMPLETED');
     expect(telecomCall[0].where.createdAt.gte).toBeInstanceOf(Date);
   });
+
+  it('estimates the balance per operator since the start, ignoring filters', async () => {
+    prisma.hubPayment.groupBy.mockResolvedValueOnce([
+      { telecom: 'MP', currency: 'CDF', kind: 'COLLECT', _sum: { amountCdf: 50_000 }, _max: { completedAt: new Date('2026-12-02T10:00:00Z') } },
+      { telecom: 'MP', currency: 'CDF', kind: 'PAYOUT', _sum: { amountCdf: 12_000 }, _max: { completedAt: new Date('2026-12-05T10:00:00Z') } },
+      { telecom: 'OM', currency: 'CDF', kind: 'COLLECT', _sum: { amountCdf: 8_000 }, _max: { completedAt: null } },
+      { telecom: 'AM', currency: 'USD', kind: 'COLLECT', _sum: { amountCdf: 25 }, _max: { completedAt: null } },
+    ]);
+    const out = await make().balance();
+    expect(prisma.hubPayment.groupBy.mock.calls[0][0].where).toEqual({ status: 'COMPLETED' });
+    expect(out.items.find((i) => i.telecom === 'MP')).toEqual({
+      telecom: 'MP', currency: 'CDF', collected: 50_000, paidOut: 12_000, balance: 38_000, lastAt: '2026-12-05T10:00:00.000Z',
+    });
+    expect(out.totals).toEqual({ CDF: 46_000, USD: 25 });
+  });
 });

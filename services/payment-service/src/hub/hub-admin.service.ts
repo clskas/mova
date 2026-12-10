@@ -104,6 +104,45 @@ export class HubAdminService {
     };
   }
 
+  /**
+   * Estimated merchant balance per operator and currency, since the first hub payment:
+   * completed collections minus completed payouts, every app together (one merchant account).
+   * Ignores the dashboard filters on purpose. SerdiPay fees and operations made outside the hub
+   * are not known here, so the real balance can be lower.
+   */
+  async balance() {
+    const rows = await this.prisma.hubPayment.groupBy({
+      by: ['telecom', 'currency', 'kind'],
+      where: { status: 'COMPLETED' },
+      _sum: { amountCdf: true },
+      _max: { completedAt: true },
+    });
+    const map = new Map<string, { telecom: string; currency: string; collected: number; paidOut: number; lastAt: Date | null }>();
+    for (const r of rows) {
+      const key = `${r.telecom}|${r.currency}`;
+      const b = map.get(key) ?? { telecom: r.telecom, currency: r.currency, collected: 0, paidOut: 0, lastAt: null };
+      const amount = r._sum.amountCdf ?? 0;
+      if (r.kind === 'PAYOUT') b.paidOut += amount;
+      else b.collected += amount;
+      const last = r._max.completedAt ?? null;
+      if (last && (!b.lastAt || last > b.lastAt)) b.lastAt = last;
+      map.set(key, b);
+    }
+    const items = [...map.values()]
+      .map((b) => ({
+        telecom: b.telecom,
+        currency: b.currency,
+        collected: b.collected,
+        paidOut: b.paidOut,
+        balance: b.collected - b.paidOut,
+        lastAt: b.lastAt?.toISOString() ?? null,
+      }))
+      .sort((a, b) => a.currency.localeCompare(b.currency) || a.telecom.localeCompare(b.telecom));
+    const totals: Record<string, number> = {};
+    for (const i of items) totals[i.currency] = (totals[i.currency] ?? 0) + i.balance;
+    return { items, totals };
+  }
+
   /** Completed money per Kinshasa day, app, currency and kind (for the dashboard chart). */
   async daily(q: HubAdminQuery) {
     const to = parseDay(q.to, true) ?? new Date();

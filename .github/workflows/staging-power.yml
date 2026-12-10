@@ -1,0 +1,27 @@
+# Rallume ou remet en veille le staging à la main (par ex. pour le consulter).
+# Le déploiement le rallume et le remet en veille tout seul.
+name: Staging (veille / réveil)
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "resume = rallumer, suspend = mettre en veille"
+        type: choice
+        options: [resume, suspend]
+        default: resume
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  power:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Staging ${{ inputs.action }}
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: bash scripts/render-staging-power.sh "${{ inputs.action }}"

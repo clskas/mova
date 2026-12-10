@@ -63,6 +63,11 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Resume staging services
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: bash scripts/render-staging-power.sh resume
+
       - name: Wake staging
         run: |
           for i in 1 2 3 4 5 6; do
@@ -170,6 +175,12 @@ jobs:
           name: store-screenshots
           path: ${{ runner.temp }}/store-screenshots
           retention-days: 30
+
+      - name: Put staging back to sleep
+        if: always()
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: bash scripts/render-staging-power.sh suspend
 
   upload:
     name: Replace screenshots in App Store Connect

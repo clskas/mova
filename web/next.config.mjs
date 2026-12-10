@@ -36,52 +36,17 @@ try {
   /* sw.js optional in some contexts */
 }
 
-const noStore = "no-store, no-cache, must-revalidate, max-age=0";
-
+/**
+ * Site statique (Render « Static Site », gratuit) : `next build` écrit tout dans out/.
+ * Les en-têtes HTTP (sécurité, no-store sur sw.js et version.json) sont posés par Render.
+ */
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   generateBuildId: () => buildId,
   env: { NEXT_PUBLIC_BUILD_ID: buildId },
-  output: "standalone",
+  output: "export",
+  images: { unoptimized: true },
   poweredByHeader: false,
-  async headers() {
-    return [
-      {
-        source: "/:path*",
-        headers: [
-          { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "X-Frame-Options", value: "DENY" },
-          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self)" },
-        ],
-      },
-      {
-        source: "/",
-        headers: [{ key: "Cache-Control", value: noStore }],
-      },
-      {
-        source: "/version.json",
-        headers: [
-          { key: "Cache-Control", value: noStore },
-          { key: "Pragma", value: "no-cache" },
-        ],
-      },
-      {
-        source: "/api/version",
-        headers: [
-          { key: "Cache-Control", value: noStore },
-          { key: "Pragma", value: "no-cache" },
-        ],
-      },
-      {
-        source: "/sw.js",
-        headers: [
-          { key: "Cache-Control", value: noStore },
-          { key: "Service-Worker-Allowed", value: "/" },
-        ],
-      },
-    ];
-  },
 };
 
 export default nextConfig;

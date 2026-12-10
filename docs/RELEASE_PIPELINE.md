@@ -31,6 +31,10 @@ Le job **Deploy** enchaîne :
    lance le smoke strict, puis un **parcours passager complet** (`scripts/staging-journey.sh`) :
    connexion OTP, profil, estimation, création et annulation d'une course, portefeuille,
    notifications, historique. **Si une étape échoue, la production n'est pas touchée.**
+   Entre deux déploiements, les 9 services `mova-stg-*` sont **en veille** (Render ne les
+   facture pas) : le déploiement les rallume (`scripts/render-staging-power.sh resume`) puis
+   les remet en veille à la fin, même en cas d'échec. La base et le Redis de staging restent
+   allumés. Pour consulter le staging à la main : Actions → **Staging (veille / réveil)**.
 2. **Production** (`deploy-render`) :
    - sauvegarde des bases, migrations, photo des versions en ligne ;
    - déploiement, attente de **tous** les services ;

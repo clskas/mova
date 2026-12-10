@@ -1,33 +1,8 @@
-import { test, expect, type Page } from "@playwright/test";
-import { dismissUpdateBanner, requireReachable } from "./helpers";
+import { test, expect } from "@playwright/test";
+import { requireReachable } from "./helpers";
 
-async function ensureWebHome(page: Page) {
-  await dismissUpdateBanner(page);
-  const homeHeading = page.getByRole("heading", { name: /SENGA — RDC/i });
-  if (await homeHeading.isVisible().catch(() => false)) return;
-
-  const loginHeading = page.getByRole("heading", { name: /SENGA — Connexion/i });
-  await expect(loginHeading).toBeVisible({ timeout: 15_000 });
-
-  await page.getByPlaceholder("+243 8XX XXX XXX").fill("+243900000010");
-  // First login on this browser: « Continuer » stays disabled until CGU are accepted.
-  const cgu = page.getByRole("checkbox", { name: /j'accepte les CGU/i });
-  if (await cgu.isVisible().catch(() => false)) {
-    await cgu.check();
-  }
-  await page.getByRole("button", { name: "Continuer", exact: true }).click();
-  const smsFallback = page.getByRole("button", { name: "Recevoir un code SMS" });
-  if (await smsFallback.isVisible().catch(() => false)) {
-    await smsFallback.click();
-  }
-  const otp = page.getByPlaceholder(/123456 \(démo\)|Code à 6 chiffres|Code reçu par e-mail/);
-  await expect(otp).toBeVisible({ timeout: 15_000 });
-  await otp.fill("123456");
-  await page.getByRole("button", { name: "Se connecter" }).click();
-  await expect(homeHeading).toBeVisible({ timeout: 15_000 });
-}
-
-test.describe("Web passager — accueil", () => {
+// senga.afri-soft.com : page « Téléchargez SENGA » + pages légales (fiches des stores).
+test.describe("Site SENGA — page d'accueil", () => {
   test.beforeEach(async ({ request, baseURL }) => {
     await requireReachable(
       request,
@@ -36,10 +11,29 @@ test.describe("Web passager — accueil", () => {
     );
   });
 
-  test("affiche SENGA — RDC sur la page d'accueil", async ({ page }) => {
+  test("propose les apps passager et chauffeur", async ({ page }) => {
     await page.goto("/");
-    await dismissUpdateBanner(page);
-    await ensureWebHome(page);
-    await expect(page.getByRole("heading", { name: /SENGA — RDC/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Téléchargez l’application SENGA/ })).toBeVisible();
+    const play = page.getByRole("link", { name: "Google Play" });
+    await expect(play).toHaveCount(2);
+    await expect(play.first()).toHaveAttribute("href", /id=cd\.mova\.mova\.passenger/);
+    await expect(page.getByRole("link", { name: "App Store" }).first()).toHaveAttribute("href", /apps\.apple\.com/);
   });
+
+  test("un lien de parrainage chauffeur transmet le code à Google Play", async ({ page }) => {
+    await page.goto("/?ref=sgab12cd&app=driver");
+    await expect(page.getByText("SGAB12CD")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Google Play" }).first()).toHaveAttribute(
+      "href",
+      /id=cd\.mova\.mova\.driver&referrer=ref%3DSGAB12CD/,
+    );
+  });
+
+  for (const path of ["/privacy", "/cgu", "/account-deletion", "/support"]) {
+    test(`la page ${path} reste en ligne`, async ({ page }) => {
+      const res = await page.goto(path);
+      expect(res?.status()).toBe(200);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    });
+  }
 });

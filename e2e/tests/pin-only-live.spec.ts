@@ -2,7 +2,6 @@ import { expect, test, type Page } from "@playwright/test";
 import { dismissPwaInstallBanner, dismissUpdateBanner, requireReachable } from "./helpers";
 
 const LIVE = {
-  web: process.env.WEB_BASE_URL ?? "https://senga.afri-soft.com",
   restaurant: process.env.RESTAURANT_BASE_URL ?? "https://sengapartner.afri-soft.com",
   rental: process.env.RENTAL_BASE_URL ?? "https://rental.afri-soft.com",
 };
@@ -49,41 +48,6 @@ async function assertPinOnly(page: Page) {
 }
 
 test.describe("PIN-only after remembered phone + PIN", () => {
-  test("SENGA web", async ({ page, request }) => {
-    await requireReachable(request, LIVE.web, `Web indisponible: ${LIVE.web}`);
-    await interceptPinEnabled(page);
-    await page.goto(LIVE.web);
-    await seedRememberedPhone(page, {
-      tokenKey: "mova_web_token",
-      phoneKey: "mova_web_phone",
-      unlockKey: "mova_web_pin_unlocked",
-      phone: "+243812345678",
-    });
-    await page.reload();
-    await assertPinOnly(page);
-  });
-
-  test("PIN oublié affiche téléphone + Google", async ({ page, request }) => {
-    await requireReachable(request, LIVE.web, `Web indisponible: ${LIVE.web}`);
-    await interceptPinEnabled(page);
-    await page.goto(LIVE.web);
-    await seedRememberedPhone(page, {
-      tokenKey: "mova_web_token",
-      phoneKey: "mova_web_phone",
-      unlockKey: "mova_web_pin_unlocked",
-      phone: "+243812345678",
-    });
-    await page.reload();
-    await assertPinOnly(page);
-    await page.getByTestId("pin-forgot").click();
-    await expect(page.getByText(/Récupérez l'accès par SMS.*Google/i)).toBeVisible();
-    await expect(page.getByTestId("login-phone")).toBeVisible();
-    await expect(page.getByTestId("pin-pad")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /Recevoir un SMS/i })).toBeVisible();
-    await expect(page.getByTestId("google-continue")).toBeVisible();
-    await expect(page.getByRole("button", { name: /Retour au PIN/i })).toBeVisible();
-  });
-
   test("restaurant", async ({ page, request }) => {
     await requireReachable(request, `${LIVE.restaurant}/login`, `Restaurant indisponible: ${LIVE.restaurant}`);
     await interceptPinEnabled(page);
@@ -107,20 +71,6 @@ test.describe("PIN-only after remembered phone + PIN", () => {
       phoneKey: "mova_rental_partner_last_phone",
       unlockKey: "mova_rental_partner_pin_login_unlocked",
       phone: "+243812345678",
-    });
-    await page.reload();
-    await assertPinOnly(page);
-  });
-
-  test("SENGA web PIN-only with remembered Google email", async ({ page, request }) => {
-    await requireReachable(request, LIVE.web, `Web indisponible: ${LIVE.web}`);
-    await interceptPinEnabled(page);
-    await page.goto(LIVE.web);
-    await seedRememberedPhone(page, {
-      tokenKey: "mova_web_token",
-      phoneKey: "mova_web_phone",
-      unlockKey: "mova_web_pin_unlocked",
-      phone: "marie@gmail.com",
     });
     await page.reload();
     await assertPinOnly(page);

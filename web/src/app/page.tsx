@@ -1,196 +1,101 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { checkGatewayHealth, fetchActivePublicites, type Publicite } from "@/lib/api";
-import { OtpGate } from "@/components/OtpGate";
-import { PubliciteCarousel } from "@/components/PubliciteCarousel";
-import { ServiceCard } from "@/components/ServiceCard";
-import {
-  CalendarIcon,
-  CarpoolIcon,
-  ErrandIcon,
-  ExpressIcon,
-  FoodIcon,
-  HistoryIcon,
-  LocationIcon,
-  MovingIcon,
-  ParcelIcon,
-  RentalIcon,
-  TaxiIcon,
-  WalletIcon,
-} from "@/components/ServiceIcons";
-import { TaxiBooking } from "@/components/TaxiBooking";
-import { ParcelDelivery } from "@/components/ParcelDelivery";
-import { ExpressDelivery } from "@/components/ExpressDelivery";
-import { FoodOrder } from "@/components/FoodOrder";
-import { MovingView } from "@/components/MovingView";
-import { RentalView } from "@/components/RentalView";
-import { ErrandsView } from "@/components/ErrandsView";
-import { HistoryView } from "@/components/HistoryView";
-import { ReceiptView } from "@/components/ReceiptView";
-import { ReceiptsListView } from "@/components/ReceiptsListView";
-import { HelpView } from "@/components/HelpView";
-import { WalletView } from "@/components/WalletView";
-import { ScheduledRidesView } from "@/components/ScheduledRidesView";
-import { CarpoolView } from "@/components/CarpoolView";
-import { AccountView } from "@/components/AccountView";
-import { HelpIcon, ProfileIcon } from "@/components/ServiceIcons";
+import { appStoreLink, normalizeReferralCode, playStoreLink } from "@/lib/store-links";
 
-type View =
-  | "home"
-  | "taxi"
-  | "parcel"
-  | "express"
-  | "food"
-  | "moving"
-  | "rental"
-  | "errands"
-  | "history"
-  | "receipts"
-  | "receipt"
-  | "help"
-  | "account"
-  | "wallet"
-  | "scheduled"
-  | "carpool";
+type Invite = { code: string | null; driver: boolean };
 
-function greeting(): string {
-  const hour = new Date().getHours();
-  if (hour < 12) return "Bonjour";
-  if (hour < 18) return "Bon après-midi";
-  return "Bonsoir";
-}
-
-function HomeContent() {
-  const [view, setView] = useState<View>("home");
-  const [mock, setMock] = useState(false);
-  const [receiptRef, setReceiptRef] = useState<{ type: string; id: string } | null>(null);
-  const [publicites, setPublicites] = useState<Publicite[]>([]);
-
-  const openReceipt = (type: string, id: string) => {
-    setReceiptRef({ type, id });
-    setView("receipt");
-  };
-
-  useEffect(() => {
-    checkGatewayHealth().then((ok) => setMock(!ok && process.env.NODE_ENV !== "production"));
-    fetchActivePublicites("PASSENGER").then(setPublicites);
-  }, []);
-
+function StoreButtons({ driver, code }: { driver: boolean; code: string | null }) {
   return (
-    <div className="max-w-lg mx-auto min-h-screen flex flex-col overflow-x-hidden">
-      <header className="bg-[#1A1A2E] text-white px-3 py-2 sm:p-4 pt-[max(0.5rem,env(safe-area-inset-top))]">
-        <div className="flex items-center justify-between max-w-lg mx-auto">
-          <div className="w-10" />
-          <div>
-            <h1 className="text-base sm:text-xl font-semibold text-center flex items-center justify-center gap-2">
-              <img src="/icon-192.png" alt="" width={24} height={24} className="rounded-md sm:w-7 sm:h-7" />
-              SENGA — RDC
-            </h1>
-            <p className="text-[11px] sm:text-sm opacity-80 text-center flex items-center justify-center gap-1">
-              <LocationIcon color="#6C63FF" size={12} />
-              Kinshasa · Mobilité nationwide
-            </p>
-          </div>
-          <div className="flex items-center">
-            <button
-              type="button"
-              onClick={() => setView("account")}
-              className="w-10 h-10 flex items-center justify-center rounded-lg hover:bg-white/10"
-              aria-label="Compte et connexion"
-            >
-              <ProfileIcon color="#FFFFFF" size={22} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("help")}
-              className="w-10 h-10 flex items-center justify-center rounded-lg hover:bg-white/10"
-              aria-label="Aide"
-            >
-              <HelpIcon color="#FFFFFF" size={22} />
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="flex-1 p-2.5 sm:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        {mock && (
-          <p className="text-center text-xs sm:text-sm text-[#FF6B35] bg-orange-50 rounded-lg py-1.5 mb-2 sm:mb-4">
-            Serveur indisponible — mode hors ligne
-          </p>
-        )}
-
-        {view === "home" && (
-          <div className="space-y-2 sm:space-y-4">
-            <div>
-              <p className="text-sm sm:text-lg font-bold">{greeting()} 👋 <span className="text-[#6C63FF] font-medium">La mobilité, simplement.</span></p>
-              <p className="hidden sm:block text-sm text-gray-500">Choisissez un service pour continuer</p>
-              <button
-                type="button"
-                onClick={() => setView("account")}
-                className="mt-1 text-sm text-[#6C63FF] font-medium underline"
-              >
-                Compte et connexion
-              </button>
-            </div>
-
-            <PubliciteCarousel items={publicites} />
-
-            <div className="grid grid-cols-4 sm:grid-cols-2 gap-1.5 sm:gap-3">
-              <ServiceCard icon={<TaxiIcon color="#6C63FF" />} title="Taxi / Moto-taxi" shortTitle="Taxi" subtitle="Course immédiate" color="#6C63FF" onClick={() => setView("taxi")} />
-              <ServiceCard icon={<ParcelIcon color="#00D4A1" />} title="Livraison colis" shortTitle="Colis" subtitle="Envoi sécurisé" color="#00D4A1" onClick={() => setView("parcel")} />
-              <ServiceCard icon={<ExpressIcon color="#FF6B35" />} title="Express" shortTitle="Express" subtitle="Livraison prioritaire" color="#FF6B35" onClick={() => setView("express")} />
-              <ServiceCard icon={<FoodIcon color="#00D4A1" />} title="Repas" shortTitle="Repas" subtitle="Restaurants locaux" color="#00D4A1" onClick={() => setView("food")} />
-              <ServiceCard icon={<MovingIcon color="#6C63FF" />} title="Déménagement" shortTitle="Démén." subtitle="Volume & devis" color="#6C63FF" onClick={() => setView("moving")} />
-              <ServiceCard icon={<RentalIcon color="#6C63FF" />} title="Location" shortTitle="Location" subtitle="Véhicules avec chauffeur" color="#6C63FF" onClick={() => setView("rental")} />
-              <ServiceCard icon={<ErrandIcon color="#00D4A1" />} title="Commissions" shortTitle="Courses" subtitle="Courses & achats" color="#00D4A1" onClick={() => setView("errands")} />
-              <ServiceCard icon={<WalletIcon color="#6C63FF" />} title="Portefeuille" shortTitle="Portef." subtitle="Solde et recharges" color="#6C63FF" onClick={() => setView("wallet")} />
-              <ServiceCard icon={<CalendarIcon color="#FF6B35" />} title="Planifiée" shortTitle="Planif." subtitle="Réserver à l'avance" color="#FF6B35" onClick={() => setView("scheduled")} />
-              <ServiceCard icon={<CarpoolIcon color="#6C63FF" />} title="Covoiturage" shortTitle="Covoit." subtitle="Partager un trajet" color="#6C63FF" onClick={() => setView("carpool")} />
-              <ServiceCard icon={<HistoryIcon color="#FF6B35" />} title="Historique" shortTitle="Histo." subtitle="Vos activités" color="#FF6B35" onClick={() => setView("history")} />
-            </div>
-          </div>
-        )}
-
-        {view === "taxi" && <TaxiBooking onBack={() => setView("home")} mock={mock} />}
-        {view === "parcel" && <ParcelDelivery onBack={() => setView("home")} mock={mock} />}
-        {view === "express" && <ExpressDelivery onBack={() => setView("home")} mock={mock} />}
-        {view === "food" && <FoodOrder onBack={() => setView("home")} mock={mock} />}
-        {view === "moving" && <MovingView onBack={() => setView("home")} mock={mock} />}
-        {view === "rental" && <RentalView onBack={() => setView("home")} mock={mock} />}
-        {view === "errands" && <ErrandsView onBack={() => setView("home")} mock={mock} />}
-        {view === "wallet" && <WalletView onBack={() => setView("home")} mock={mock} />}
-        {view === "scheduled" && <ScheduledRidesView onBack={() => setView("home")} mock={mock} />}
-        {view === "carpool" && <CarpoolView onBack={() => setView("home")} mock={mock} />}
-        {view === "history" && (
-          <HistoryView
-            onBack={() => setView("home")}
-            onOpenReceipts={() => setView("receipts")}
-            onOpenReceipt={openReceipt}
-            mock={mock}
-          />
-        )}
-        {view === "receipts" && (
-          <ReceiptsListView onBack={() => setView("history")} onOpenReceipt={openReceipt} />
-        )}
-        {view === "receipt" && receiptRef && (
-          <ReceiptView
-            referenceType={receiptRef.type}
-            referenceId={receiptRef.id}
-            onBack={() => setView("receipts")}
-          />
-        )}
-        {view === "help" && <HelpView onBack={() => setView("home")} />}
-        {view === "account" && <AccountView onBack={() => setView("home")} mock={mock} />}
-      </main>
+    <div className="flex flex-col gap-3 sm:flex-row">
+      <a
+        href={playStoreLink(driver, code)}
+        className="flex-1 rounded-xl bg-[#1A1A2E] px-5 py-3 text-center font-semibold text-white hover:opacity-90"
+      >
+        Google Play
+      </a>
+      <a
+        href={appStoreLink(driver)}
+        className="flex-1 rounded-xl bg-[#1A1A2E] px-5 py-3 text-center font-semibold text-white hover:opacity-90"
+      >
+        App Store
+      </a>
     </div>
   );
 }
 
 export default function Home() {
+  const [invite, setInvite] = useState<Invite>({ code: null, driver: false });
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setInvite({ code: normalizeReferralCode(params.get("ref")), driver: params.get("app") === "driver" });
+  }, []);
+
+  const passengerFirst = !invite.driver;
+  const cards = [
+    {
+      driver: false,
+      title: "SENGA — Passager",
+      text: "Taxi, moto-taxi, livraison de colis et de repas, partout en RDC. Payez en cash ou par Mobile Money.",
+    },
+    {
+      driver: true,
+      title: "SENGA Driver — Chauffeur",
+      text: "Recevez des courses près de vous, suivez vos gains et retirez-les par Mobile Money.",
+    },
+  ];
+  const ordered = passengerFirst ? cards : [...cards].reverse();
+
   return (
-    <OtpGate>
-      <HomeContent />
-    </OtpGate>
+    <main className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col px-4 py-10 sm:px-6">
+      <header className="mb-10 flex items-center gap-3">
+        <img src="/icon-192.png" alt="" width={48} height={48} className="rounded-xl" />
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">SENGA</h1>
+          <p className="text-sm text-black/60">Mobilité en République démocratique du Congo</p>
+        </div>
+      </header>
+
+      <section className="mb-8 space-y-3">
+        <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Téléchargez l’application SENGA</h2>
+        <p className="text-black/70">SENGA s’utilise depuis l’application mobile, sur Android et iPhone.</p>
+        {invite.code ? (
+          <p className="rounded-xl bg-[#6c63ff1a] px-4 py-3 text-sm">
+            Vous avez été invité avec le code <b>{invite.code}</b>. Installez l’application : sur Android, le code
+            est appliqué automatiquement ; sur iPhone, saisissez-le à l’inscription.
+          </p>
+        ) : null}
+      </section>
+
+      <div className="grid gap-5 sm:grid-cols-2">
+        {ordered.map((c) => (
+          <section key={c.title} className="space-y-4 rounded-2xl border border-black/10 bg-white p-5 shadow-sm">
+            <h3 className="text-lg font-semibold">{c.title}</h3>
+            <p className="text-sm text-black/70">{c.text}</p>
+            <StoreButtons driver={c.driver} code={c.driver === invite.driver ? invite.code : null} />
+          </section>
+        ))}
+      </div>
+
+      <footer className="mt-auto pt-12 text-sm text-black/60">
+        <nav className="flex flex-wrap gap-x-4 gap-y-2">
+          <Link href="/support" className="hover:underline">
+            Support
+          </Link>
+          <Link href="/privacy" className="hover:underline">
+            Confidentialité
+          </Link>
+          <Link href="/cgu" className="hover:underline">
+            CGU
+          </Link>
+          <Link href="/account-deletion" className="hover:underline">
+            Suppression de compte
+          </Link>
+        </nav>
+        <p className="mt-3">© AfriSoft — SENGA</p>
+      </footer>
+    </main>
   );
 }

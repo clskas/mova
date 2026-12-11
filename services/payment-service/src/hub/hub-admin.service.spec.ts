@@ -59,11 +59,11 @@ describe('HubAdminService', () => {
     const out = await make().balance();
     expect(prisma.hubPayment.groupBy.mock.calls[0][0].where).toEqual({ status: 'COMPLETED' });
     expect(out.items.find((i) => i.telecom === 'MP')).toEqual({
-      telecom: 'MP', currency: 'CDF', collected: 50_000, paidOut: 12_000, fees: 204, balance: 37_796, lastAt: '2026-12-05T10:00:00.000Z',
+      telecom: 'MP', currency: 'CDF', collected: 50_000, paidOut: 12_000, fees: 210, balance: 37_790, lastAt: '2026-12-05T10:00:00.000Z',
     });
-    // 1.7 % of 12 000 FC paid out = 204 FC; no fee on collections.
-    expect(out.totals).toEqual({ CDF: 45_796, USD: 25 });
-    expect(out.payoutFeePct).toBe(1.7);
+    // 1.75 % of 12 000 FC paid out = 210 FC; no fee on collections.
+    expect(out.totals).toEqual({ CDF: 45_790, USD: 25 });
+    expect(out.payoutFeePct).toBe(1.75);
   });
 
   it('uses HUB_PAYOUT_FEE_PCT, rounds USD fees to the cent, ignores absurd values', async () => {
@@ -77,6 +77,6 @@ describe('HubAdminService', () => {
     expect(out.items.find((i) => i.currency === 'CDF')).toMatchObject({ fees: 346, balance: -17_646 });
     expect(out.items.find((i) => i.currency === 'USD')).toMatchObject({ fees: 0.07, balance: 6.6 });
     prisma.hubPayment.groupBy.mockResolvedValueOnce(rows);
-    expect((await make({ HUB_PAYOUT_FEE_PCT: '-3' }).balance()).payoutFeePct).toBe(1.7);
+    expect((await make({ HUB_PAYOUT_FEE_PCT: '-3' }).balance()).payoutFeePct).toBe(1.75);
   });
 });

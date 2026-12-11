@@ -108,10 +108,19 @@ export class HubAdminService {
   /**
    * Estimated merchant balance per operator and currency, since the first hub payment:
    * completed collections minus completed payouts, every app together (one merchant account).
-   * Ignores the dashboard filters on purpose. SerdiPay fees and operations made outside the hub
-   * are not known here, so the real balance can be lower.
+   * Ignores the dashboard filters on purpose. SerdiPay's payout commission is estimated with
+   * HUB_PAYOUT_FEE_PCT (default 1.7 %, measured on 2026-12-11: Airtel 298 FC on 17 300 FC paid out,
+   * M-Pesa 97 FC on 6 225 FC; collections showed no fee). Operations made outside the hub are not
+   * known here.
    */
+  payoutFeePct(): number {
+    const env = this.config.get<string>('HUB_PAYOUT_FEE_PCT')?.trim();
+    const raw = env ? Number(env.replace(',', '.')) : NaN;
+    return Number.isFinite(raw) && raw >= 0 && raw <= 20 ? raw : 1.7;
+  }
+
   async balance() {
+    const feePct = this.payoutFeePct();
     const rows = await this.prisma.hubPayment.groupBy({
       by: ['telecom', 'currency', 'kind'],
       where: { status: 'COMPLETED' },
@@ -135,13 +144,20 @@ export class HubAdminService {
         currency: b.currency,
         collected: b.collected,
         paidOut: b.paidOut,
-        balance: hubAmount(b.collected - b.paidOut),
+        fees: this.payoutFee(b.paidOut, b.currency, feePct),
+        balance: hubAmount(b.collected - b.paidOut - this.payoutFee(b.paidOut, b.currency, feePct)),
         lastAt: b.lastAt?.toISOString() ?? null,
       }))
       .sort((a, b) => a.currency.localeCompare(b.currency) || a.telecom.localeCompare(b.telecom));
     const totals: Record<string, number> = {};
     for (const i of items) totals[i.currency] = hubAmount((totals[i.currency] ?? 0) + i.balance);
-    return { items, totals };
+    return { items, totals, payoutFeePct: feePct };
+  }
+
+  /** Estimated commission on payouts: whole francs (CDF), cents (USD). */
+  private payoutFee(paidOut: number, currency: string, pct: number): number {
+    const fee = (paidOut * pct) / 100;
+    return currency === 'USD' ? hubAmount(fee) : Math.round(fee);
   }
 
   /** Completed money per Kinshasa day, app, currency and kind (for the dashboard chart). */

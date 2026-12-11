@@ -8,7 +8,11 @@ describe('HubAdminService', () => {
       count: jest.fn().mockResolvedValue(0),
     },
   };
-  const make = (admins?: string) => new HubAdminService(prisma as never, { get: () => admins } as never);
+  const make = (env?: string | Record<string, string>) =>
+    new HubAdminService(
+      prisma as never,
+      { get: (k: string) => (typeof env === 'object' ? env[k] : env) } as never,
+    );
 
   beforeEach(() => jest.clearAllMocks());
 
@@ -55,8 +59,24 @@ describe('HubAdminService', () => {
     const out = await make().balance();
     expect(prisma.hubPayment.groupBy.mock.calls[0][0].where).toEqual({ status: 'COMPLETED' });
     expect(out.items.find((i) => i.telecom === 'MP')).toEqual({
-      telecom: 'MP', currency: 'CDF', collected: 50_000, paidOut: 12_000, balance: 38_000, lastAt: '2026-12-05T10:00:00.000Z',
+      telecom: 'MP', currency: 'CDF', collected: 50_000, paidOut: 12_000, fees: 204, balance: 37_796, lastAt: '2026-12-05T10:00:00.000Z',
     });
-    expect(out.totals).toEqual({ CDF: 46_000, USD: 25 });
+    // 1.7 % of 12 000 FC paid out = 204 FC; no fee on collections.
+    expect(out.totals).toEqual({ CDF: 45_796, USD: 25 });
+    expect(out.payoutFeePct).toBe(1.7);
+  });
+
+  it('uses HUB_PAYOUT_FEE_PCT, rounds USD fees to the cent, ignores absurd values', async () => {
+    const rows = [
+      { telecom: 'AM', currency: 'CDF', kind: 'PAYOUT', _sum: { amountCdf: 17_300 }, _max: { completedAt: null } },
+      { telecom: 'MP', currency: 'USD', kind: 'COLLECT', _sum: { amountCdf: '10.00' }, _max: { completedAt: null } },
+      { telecom: 'MP', currency: 'USD', kind: 'PAYOUT', _sum: { amountCdf: '3.33' }, _max: { completedAt: null } },
+    ];
+    prisma.hubPayment.groupBy.mockResolvedValueOnce(rows);
+    const out = await make({ HUB_PAYOUT_FEE_PCT: '2' }).balance();
+    expect(out.items.find((i) => i.currency === 'CDF')).toMatchObject({ fees: 346, balance: -17_646 });
+    expect(out.items.find((i) => i.currency === 'USD')).toMatchObject({ fees: 0.07, balance: 6.6 });
+    prisma.hubPayment.groupBy.mockResolvedValueOnce(rows);
+    expect((await make({ HUB_PAYOUT_FEE_PCT: '-3' }).balance()).payoutFeePct).toBe(1.7);
   });
 });

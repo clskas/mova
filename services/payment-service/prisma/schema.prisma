@@ -54,7 +54,8 @@ model HubPayment {
   appId          String
   reference      String
   idempotencyKey String?
-  amountCdf      Int
+  /// Montant dans `currency` : francs entiers (CDF) ou dollars avec centimes (USD).
+  amountCdf      Decimal   @db.Decimal(14, 2)
   currency       String    @default("CDF")
   phone          String
   telecom        String

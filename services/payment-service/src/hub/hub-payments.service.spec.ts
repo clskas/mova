@@ -262,3 +262,94 @@ describe('HubPaymentsService.create — réserve avant agrégateur', () => {
     expect(prisma.hubPayment.update).not.toHaveBeenCalled();
   });
 });
+
+describe('HubPaymentsService USD with cents', () => {
+  const apps = { get: () => null };
+  const config = { get: () => undefined };
+  const prisma = {
+    hubPayment: {
+      findFirst: jest.fn(),
+      findUnique: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
+      updateMany: jest.fn(),
+    },
+  };
+  const service = new HubPaymentsService(prisma as never, config as never, apps as never);
+  const usdRow = (amountCdf: unknown) => ({
+    id: 'hub-usd',
+    reference: 'afrisoft-shop_order_1',
+    amountCdf,
+    currency: 'USD',
+    purpose: 'order',
+    status: 'PENDING',
+    completedAt: null,
+    notifiedAt: null,
+    providerRef: 'SDUSD',
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.spyOn(service, 'notifyApp').mockResolvedValue(false);
+    prisma.hubPayment.updateMany.mockResolvedValue({ count: 1 });
+  });
+
+  it('completes 12,50 $ when SerdiPay confirms 12.5 (raw amount, stored as a decimal)', async () => {
+    prisma.hubPayment.findFirst.mockResolvedValue(usdRow('12.50'));
+    // The shared CDF parser would have read 12.5 as 12 500: the raw value is what counts.
+    await service.finalizeFromAggregator('SDUSD', 'COMPLETED', undefined, 12500, { confirmedAmountRaw: 12.5 });
+    expect(prisma.hubPayment.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: 'COMPLETED', failureReason: null }) }),
+    );
+  });
+
+  it('completes a whole-dollar payment (25 $ is not 25 000)', async () => {
+    prisma.hubPayment.findFirst.mockResolvedValue(usdRow('25.00'));
+    await service.finalizeFromAggregator('SDUSD', 'COMPLETED', undefined, 25000, { confirmedAmountRaw: 25 });
+    expect(prisma.hubPayment.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: 'COMPLETED' }) }),
+    );
+  });
+
+  it('fails a USD underpay by a few cents, message in dollars', async () => {
+    prisma.hubPayment.findFirst.mockResolvedValue(usdRow('12.50'));
+    await service.finalizeFromAggregator('SDUSD', 'COMPLETED', undefined, undefined, { confirmedAmountRaw: '12.40' });
+    expect(prisma.hubPayment.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: 'FAILED',
+          failureReason: 'Montant Mobile Money insuffisant (12.40 USD) — attendu 12.50 USD. Paiement non validé.',
+        }),
+      }),
+    );
+  });
+
+  it('without the raw amount, a USD row does not trust the CDF-parsed value', async () => {
+    prisma.hubPayment.findFirst.mockResolvedValue(usdRow('25.00'));
+    await service.finalizeFromAggregator('SDUSD', 'COMPLETED', undefined, 25000);
+    expect(prisma.hubPayment.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: 'COMPLETED' }) }),
+    );
+  });
+
+  it('returns amounts as numbers with the currency', async () => {
+    prisma.hubPayment.findUnique.mockResolvedValue({ ...usdRow('12.50'), appId: 'afrisoft-shop', telecom: 'OM', failureReason: null });
+    const view = await service.getById('afrisoft-shop', 'hub-usd');
+    expect(view).toMatchObject({ amount_cdf: 12.5, currency: 'USD' });
+  });
+
+  it('refuses francs with decimals before calling any aggregator', async () => {
+    prisma.hubPayment.findUnique.mockResolvedValue(null);
+    await expect(
+      service.createCollect('afrisoft-shop', {
+        app_id: 'afrisoft-shop',
+        amount_cdf: 1500.5,
+        currency: 'CDF',
+        phone: '243890000001',
+        telecom: 'OM',
+        reference: 'afrisoft-shop_order_2',
+      } as never),
+    ).rejects.toMatchObject({ response: expect.objectContaining({ code: 'HUB_AMOUNT' }) });
+    expect(prisma.hubPayment.create).not.toHaveBeenCalled();
+  });
+});

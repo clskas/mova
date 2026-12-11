@@ -79,19 +79,24 @@ export class PaymentsWebhookController {
     }
   }
 
-  private extractConfirmedAmountCdf(payload: Record<string, unknown>): number | undefined {
+  /** Amount as the aggregator sent it (number or string), before any currency-specific parsing. */
+  private extractConfirmedAmountRaw(payload: Record<string, unknown>): unknown {
     const nested =
       payload.payment && typeof payload.payment === 'object'
         ? (payload.payment as Record<string, unknown>)
         : undefined;
-    return parseConfirmedAmountCdf(
+    return (
       payload.amount_cdf ??
-        payload.amountCdf ??
-        payload.amount ??
-        nested?.amount_cdf ??
-        nested?.amountCdf ??
-        nested?.amount,
+      payload.amountCdf ??
+      payload.amount ??
+      nested?.amount_cdf ??
+      nested?.amountCdf ??
+      nested?.amount
     );
+  }
+
+  private extractConfirmedAmountCdf(payload: Record<string, unknown>): number | undefined {
+    return parseConfirmedAmountCdf(this.extractConfirmedAmountRaw(payload));
   }
 
   private webhookRawBody(req: { rawBody?: Buffer | string }, body: unknown): string {
@@ -157,7 +162,8 @@ export class PaymentsWebhookController {
         outcome,
         failure,
         confirmedAmountCdf,
-        unsigned ? { aggregatorRefOnly: true } : undefined,
+        // Raw amount: the hub reads it in the payment's currency (USD keeps cents).
+        { aggregatorRefOnly: unsigned, confirmedAmountRaw: this.extractConfirmedAmountRaw(payload) },
       );
       if (hubResult.found) return { success: true, ...hubResult };
     }

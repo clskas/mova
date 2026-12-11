@@ -1,0 +1,85 @@
+name: Hetzner Apps Monitor
+
+# Toutes les 15 minutes : santé de Reserva, CongoWash et SafeAlert (serveur Hetzner
+# afrisoft-apps-1). Panne → ouvre (ou complète) une issue « incident-hetzner » :
+# GitHub prévient le propriétaire par e-mail / appli mobile. Rétabli → l'issue est fermée.
+
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: hetzner-apps-monitor
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.repository != 'afri-soft-com/mova'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check the apps
+        id: check
+        run: |
+          set -uo pipefail
+          # nom|url|texte attendu dans la réponse
+          checks=(
+            "Reserva API|https://reserva-api.afri-soft.com/api/sante|\"statut\":\"operationnel\""
+            "Reserva site|https://reserva.afri-soft.com/|<html"
+            "CongoWash API|https://congowash-api.afri-soft.com/v1/health|\"postgres\":\"up\""
+            "SafeAlert API|https://safealert-api.afri-soft.com/health|\"status\":\"ok\""
+          )
+          run_checks() {
+            : > report.txt; local bad=0
+            for c in "${checks[@]}"; do
+              IFS='|' read -r name url expect <<<"$c"
+              body=$(curl -s -m 20 "$url" || true)
+              if grep -qF "$expect" <<<"$body"; then
+                echo "OK    $name" >> report.txt
+              else
+                echo "PANNE $name — $url — ${body:0:200}" >> report.txt; bad=1
+              fi
+            done
+            return $bad
+          }
+          ok=0
+          # Deux essais à une minute d'écart : un redémarrage bref n'est pas une panne.
+          for attempt in 1 2; do
+            if run_checks; then ok=1; break; fi
+            sleep 60
+          done
+          cat report.txt
+          echo "ok=$ok" >> "$GITHUB_OUTPUT"
+
+      - name: Open or update the incident
+        if: steps.check.outputs.ok != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh label create incident-hetzner --color B60205 --description "App Hetzner en panne" 2>/dev/null || true
+          body=$(printf '@%s **Une application Hetzner ne répond pas** — %s UTC\n\n```\n%s\n```\n\n[Run](%s/%s/actions/runs/%s)' \
+            "${{ vars.INCIDENT_NOTIFY || github.repository_owner }}" "$(date -u '+%Y-%m-%d %H:%M')" "$(cat report.txt)" \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")
+          open=$(gh issue list --label incident-hetzner --state open --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "$body"
+          else
+            gh issue create --title "🚨 App Hetzner en panne (Reserva / CongoWash / SafeAlert)" --label incident-hetzner --body "$body"
+          fi
+          exit 1
+
+      - name: Close the incident when back up
+        if: steps.check.outputs.ok == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for n in $(gh issue list --label incident-hetzner --state open --json number --jq '.[].number'); do
+            gh issue close "$n" --comment "✅ Applications Hetzner rétablies — $(date -u '+%Y-%m-%d %H:%M') UTC"
+          done

@@ -153,8 +153,8 @@ Préfixe contrat multi-apps : `/v1`.
 | Champ | Obligatoire | Notes |
 |-------|-------------|--------|
 | `app_id` | oui | Doit correspondre au header |
-| `amount_cdf` | oui | Entier ≥ 500 (aligné SENGA) |
-| `currency` | oui | `CDF` uniquement (phase 1) |
+| `amount_cdf` | oui | Entier, **dans la devise de `currency`** : francs (≥ 500) si `CDF`, dollars entiers (≥ 1) si `USD` — nom de champ historique |
+| `currency` | oui | `CDF` ou `USD` (voir §4.1bis) |
 | `phone` | oui | Format `243…` sans `+` |
 | `telecom` | oui | `OM` \| `MP` \| `AM` \| `AF` |
 | `reference` | oui | Voir format §5 — unique par app |
@@ -177,6 +177,30 @@ Préfixe contrat multi-apps : `/v1`.
 ```
 
 Statuts : `PENDING` → `COMPLETED` \| `FAILED` (via webhook + GET).
+
+### 4.1bis Paiements en dollars (USD)
+
+Le hub accepte les paiements **et les retraits** (`POST /v1/payouts`) en dollars par Mobile Money, via **SerdiPay** (`OM`, `MP`, `AM`, `AF`).
+
+- Envoyer `"currency": "USD"` et le montant **en dollars entiers** dans `amount_cdf` (minimum 1 $, pas de centimes : arrondir côté app). Le nom du champ est historique ; avec `USD` c'est bien un montant en dollars.
+- Un paiement est dans **une seule** devise. Pour des prix affichés en dollars → `USD` ; sinon convertir côté app et envoyer `CDF` (minimum 500 FC). Le hub ne fait aucune conversion.
+- Si le paiement passe par **CinetPay**, l'USD est refusé (`HUB_CURRENCY`) : les dollars ne passent que par SerdiPay.
+- Le webhook (§4.4) renvoie `currency` : lire `amount_cdf` avec cette devise. Garder aussi la devise côté app avec la commande.
+- Le tableau de bord du hub sépare les montants et soldes par devise.
+- Avant l'ouverture aux clients d'une nouvelle app en USD : faire un paiement réel de 1 $ par opérateur (le compte marchand doit avoir un portefeuille USD pour chaque opérateur).
+
+```json
+{
+  "app_id": "afrisoft-shop",
+  "amount_cdf": 25,
+  "currency": "USD",
+  "phone": "243970000001",
+  "telecom": "OM",
+  "reference": "afrisoft-shop_order_8f14e45f-ceea-467a-9575-6a9a2f0b4c11",
+  "purpose": "order",
+  "idempotency_key": "afrisoft-shop:ORDER-1042:pay"
+}
+```
 
 ### 4.2 Statut — `GET /v1/payments/{payment_id}`
 

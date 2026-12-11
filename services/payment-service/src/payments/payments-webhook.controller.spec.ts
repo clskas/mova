@@ -81,6 +81,7 @@ describe('PaymentsWebhookController aggregator gate', () => {
     });
     expect(finalizeFromAggregator).toHaveBeenCalledWith('SD2609053C7J9', 'COMPLETED', undefined, undefined, {
       aggregatorRefOnly: true,
+      confirmedAmountRaw: undefined,
     });
   });
 
@@ -131,7 +132,10 @@ describe('PaymentsWebhookController aggregator gate', () => {
       found: true,
       status: 'COMPLETED',
     });
-    expect(finalizeFromAggregator).toHaveBeenCalledWith('SD260829CPHOG', 'COMPLETED', undefined, undefined, undefined);
+    expect(finalizeFromAggregator).toHaveBeenCalledWith('SD260829CPHOG', 'COMPLETED', undefined, undefined, {
+      aggregatorRefOnly: false,
+      confirmedAmountRaw: undefined,
+    });
   });
 
   it('passes confirmed amount from SerdiPay payload to hub finalize', async () => {
@@ -166,6 +170,9 @@ describe('PaymentsWebhookController aggregator gate', () => {
       success: true,
       found: true,
     });
-    expect(finalizeFromAggregator).toHaveBeenCalledWith('SD260829AMT', 'COMPLETED', undefined, 8500, undefined);
+    expect(finalizeFromAggregator).toHaveBeenCalledWith('SD260829AMT', 'COMPLETED', undefined, 8500, {
+      aggregatorRefOnly: false,
+      confirmedAmountRaw: 8500,
+    });
   });
 });

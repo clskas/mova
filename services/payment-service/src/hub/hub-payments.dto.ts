@@ -1,6 +1,6 @@
 import {
   IsIn,
-  IsInt,
+  IsNumber,
   IsObject,
   IsOptional,
   IsString,
@@ -14,8 +14,8 @@ export class CreateHubPaymentDto {
   @MinLength(2)
   app_id: string;
 
-  /** Amount in `currency`: whole francs (min 500) or whole dollars (min 1). */
-  @IsInt()
+  /** Amount in `currency`: whole francs (min 500) or dollars with up to 2 decimals (min 1). */
+  @IsNumber({ allowNaN: false, allowInfinity: false, maxDecimalPlaces: 2 })
   @Min(1)
   amount_cdf: number;
 

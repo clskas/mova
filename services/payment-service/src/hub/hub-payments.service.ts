@@ -1,4 +1,5 @@
 import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { hubAmount, hubAmountDecision, hubAmountMismatchMessage, hubCurrency, parseHubConfirmedAmount } from './hub-amount';
 import { Prisma } from '@prisma/client';
 import { ConfigService } from '@nestjs/config';
 import { randomBytes } from 'crypto';
@@ -20,8 +21,6 @@ import { HubAppsRegistry } from './hub-apps.registry';
 import { CreateHubPaymentDto } from './hub-payments.dto';
 import {
   expandProviderRefKeys,
-  mobileMoneyAmountDecision,
-  mobileMoneyAmountMismatchMessage,
 } from '../payments/provider-ref.util';
 
 type HubKind = 'COLLECT' | 'PAYOUT';
@@ -51,7 +50,8 @@ export class HubPaymentsService {
     status: string;
     reference: string;
     providerRef: string | null;
-    amountCdf: number;
+    amountCdf: unknown;
+    currency?: string;
     completedAt: Date | null;
     failureReason: string | null;
     telecom: string;
@@ -65,7 +65,8 @@ export class HubPaymentsService {
       status: row.status,
       reference: row.reference,
       provider_ref: row.providerRef ?? undefined,
-      amount_cdf: row.amountCdf,
+      amount_cdf: hubAmount(row.amountCdf),
+      currency: hubCurrency(row.currency),
       telecom: row.telecom,
       completed_at: row.completedAt?.toISOString() ?? null,
       message: row.failureReason ?? undefined,
@@ -121,9 +122,17 @@ export class HubPaymentsService {
     }
     const purpose = dto.purpose?.trim() || (kind === 'PAYOUT' ? 'withdraw' : 'pay');
     const currency: 'CDF' | 'USD' = (dto.currency || '').toUpperCase() === 'USD' ? 'USD' : 'CDF';
+    if (currency === 'CDF' && !Number.isInteger(dto.amount_cdf)) {
+      throw new HttpException(
+        { message: 'En francs (CDF), le montant doit être un nombre entier.', code: 'HUB_AMOUNT' },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
     if (currency === 'CDF' && dto.amount_cdf < 500) {
       throw new HttpException({ message: 'Montant minimum : 500 FC.', code: 'HUB_AMOUNT' }, HttpStatus.BAD_REQUEST);
     }
+    // The DTO allows at most 2 decimals; USD keeps cents, CDF is whole francs (checked above).
+    const amount = currency === 'USD' ? hubAmount(dto.amount_cdf) : dto.amount_cdf;
 
     // Reserve the unique (appId, reference) row BEFORE the aggregator call so a
     // concurrent retry cannot open a second C2B / B2C for the same invoice.
@@ -137,7 +146,7 @@ export class HubPaymentsService {
           kind,
           reference: dto.reference,
           purpose,
-          amountCdf: dto.amount_cdf,
+          amountCdf: amount,
           currency,
           phone,
           telecom: dto.telecom,
@@ -193,7 +202,7 @@ export class HubPaymentsService {
         }
         mm = await cinetPayInitiateMobileMoney(this.envGetter, {
           operator,
-          amountCdf: dto.amount_cdf,
+          amountCdf: amount,
           phone,
           reference: dto.reference,
         });
@@ -208,14 +217,14 @@ export class HubPaymentsService {
           kind === 'PAYOUT'
             ? await serdiPayDisburseMobileMoney(this.envGetter, {
                 operator,
-                amountCdf: dto.amount_cdf,
+                amountCdf: amount,
                 phone,
                 reference: dto.reference,
                 currency,
               })
             : await serdiPayInitiateMobileMoney(this.envGetter, {
                 operator,
-                amountCdf: dto.amount_cdf,
+                amountCdf: amount,
                 phone,
                 reference: dto.reference,
                 currency,
@@ -309,7 +318,7 @@ export class HubPaymentsService {
     outcome: 'COMPLETED' | 'FAILED',
     message?: string,
     confirmedAmountCdf?: number,
-    options?: { aggregatorRefOnly?: boolean },
+    options?: { aggregatorRefOnly?: boolean; confirmedAmountRaw?: unknown },
   ): Promise<{ found: boolean; notified?: boolean; payment_id?: string; status?: string }> {
     const ref = providerRef.trim();
     if (!ref) return { found: false };
@@ -351,14 +360,24 @@ export class HubPaymentsService {
     // Fail-closed underpay / large overpay. Small C2B operator/merchant fee above the
     // intention (e.g. 2366 vs 2300) still completes — credit the intended amount.
     if (outcome === 'COMPLETED') {
-      const decision = mobileMoneyAmountDecision(row.amountCdf, confirmedAmountCdf);
+      const currency = hubCurrency(row.currency);
+      const expected = hubAmount(row.amountCdf);
+      // The shared parser reads small numbers as thousands of francs ("2.3" → 2 300 FC):
+      // dollars must be read from the raw value. Without it, a USD amount is unknown.
+      const confirmed =
+        options && 'confirmedAmountRaw' in options
+          ? parseHubConfirmedAmount(options.confirmedAmountRaw, currency)
+          : currency === 'CDF'
+            ? confirmedAmountCdf
+            : undefined;
+      const decision = hubAmountDecision(expected, confirmed, currency);
       if (decision === 'under' || decision === 'over') {
-        const paid = Math.round(confirmedAmountCdf as number);
+        const paid = confirmed as number;
         this.logger.error(
-          `Hub amount mismatch payment=${row.id} ref=${row.reference} expected=${row.amountCdf} paid=${paid} purpose=${row.purpose} decision=${decision}`,
+          `Hub amount mismatch payment=${row.id} ref=${row.reference} expected=${expected} ${currency} paid=${paid} purpose=${row.purpose} decision=${decision}`,
         );
         finalOutcome = 'FAILED';
-        failureReason = mobileMoneyAmountMismatchMessage(row.amountCdf, paid, decision);
+        failureReason = hubAmountMismatchMessage(expected, paid, decision, currency);
       }
     }
 
@@ -394,8 +413,8 @@ export class HubPaymentsService {
       status: row.status,
       reference: row.reference,
       provider_ref: row.providerRef,
-      amount_cdf: row.amountCdf,
-      currency: row.currency,
+      amount_cdf: hubAmount(row.amountCdf),
+      currency: hubCurrency(row.currency),
       phone: row.phone,
       telecom: row.telecom,
       purpose: row.purpose,

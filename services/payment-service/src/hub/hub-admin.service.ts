@@ -1,6 +1,7 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
+import { hubAmount } from './hub-amount';
 
 /** Apps allowed to read every app's hub payments (AfriSoft's own back office). */
 export function hubAdminAppIds(raw: string | undefined): Set<string> {
@@ -92,14 +93,14 @@ export class HubAdminService {
         kind: r.kind,
         status: r.status,
         count: r._count._all,
-        amount: r._sum.amountCdf ?? 0,
+        amount: hubAmount(r._sum.amountCdf),
       })),
       byTelecom: byTelecom.map((r) => ({
         telecom: r.telecom,
         currency: r.currency,
         kind: r.kind,
         count: r._count._all,
-        amount: r._sum.amountCdf ?? 0,
+        amount: hubAmount(r._sum.amountCdf),
       })),
     };
   }
@@ -121,7 +122,7 @@ export class HubAdminService {
     for (const r of rows) {
       const key = `${r.telecom}|${r.currency}`;
       const b = map.get(key) ?? { telecom: r.telecom, currency: r.currency, collected: 0, paidOut: 0, lastAt: null };
-      const amount = r._sum.amountCdf ?? 0;
+      const amount = hubAmount(r._sum.amountCdf);
       if (r.kind === 'PAYOUT') b.paidOut += amount;
       else b.collected += amount;
       const last = r._max.completedAt ?? null;
@@ -134,12 +135,12 @@ export class HubAdminService {
         currency: b.currency,
         collected: b.collected,
         paidOut: b.paidOut,
-        balance: b.collected - b.paidOut,
+        balance: hubAmount(b.collected - b.paidOut),
         lastAt: b.lastAt?.toISOString() ?? null,
       }))
       .sort((a, b) => a.currency.localeCompare(b.currency) || a.telecom.localeCompare(b.telecom));
     const totals: Record<string, number> = {};
-    for (const i of items) totals[i.currency] = (totals[i.currency] ?? 0) + i.balance;
+    for (const i of items) totals[i.currency] = hubAmount((totals[i.currency] ?? 0) + i.balance);
     return { items, totals };
   }
 
@@ -149,7 +150,7 @@ export class HubAdminService {
     const from = parseDay(q.from, false) ?? new Date(to.getTime() - 29 * 86_400_000);
     const app = q.app ? q.app.trim().toLowerCase() : null;
     const rows = await this.prisma.$queryRaw<
-      Array<{ day: string; app: string; currency: string; kind: string; count: bigint; amount: bigint | null }>
+      Array<{ day: string; app: string; currency: string; kind: string; count: bigint; amount: unknown }>
     >`
       SELECT to_char(("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Africa/Kinshasa', 'YYYY-MM-DD') AS day,
              "appId" AS app, currency, kind, COUNT(*) AS count, SUM("amountCdf") AS amount
@@ -164,7 +165,7 @@ export class HubAdminService {
       currency: r.currency,
       kind: r.kind,
       count: Number(r.count),
-      amount: Number(r.amount ?? 0),
+      amount: hubAmount(r.amount),
     }));
   }
 
@@ -181,7 +182,7 @@ export class HubAdminService {
         r.createdAt.toISOString(),
         r.appId,
         r.kind === 'PAYOUT' ? 'Retrait' : 'Encaissement',
-        r.amountCdf,
+        hubAmount(r.amountCdf).toLocaleString('fr-FR', { maximumFractionDigits: 2 }),
         r.currency,
         r.telecom,
         maskPhone(r.phone),
@@ -213,7 +214,7 @@ export class HubAdminService {
         kind: r.kind,
         reference: r.reference,
         purpose: r.purpose,
-        amount: r.amountCdf,
+        amount: hubAmount(r.amountCdf),
         currency: r.currency,
         telecom: r.telecom,
         phone: maskPhone(r.phone),

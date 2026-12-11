@@ -1,0 +1,132 @@
+# Load of the Hetzner apps server (afrisoft-apps-1): CPU, memory, disk, Postgres
+# connections, container memory, containers down / killed for memory, backups.
+# The server samples every 5 min (apps-metrics.timer); this job reads the 24 h summary
+# through a read-only SSH key whose forced command is « apps-metrics.py report ».
+# A threshold crossed opens one issue (label charge-hetzner) that closes itself when
+# everything is back under the thresholds. The run summary shows the full table.
+name: Charge serveur Hetzner
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  contents: read
+
+concurrency:
+  group: monitor-hetzner-load
+  cancel-in-progress: false
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Lire les mesures
+        id: read
+        env:
+          KEY: ${{ secrets.HETZNER_METRICS_KEY }}
+          KNOWN: ${{ secrets.HETZNER_APPS_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$KEY" ] || [ -z "$KNOWN" ]; then
+            echo "::warning::HETZNER_METRICS_KEY / HETZNER_APPS_KNOWN_HOSTS absents : contrôle ignoré"
+            echo "skip=1" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/metrics && chmod 600 ~/.ssh/metrics
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+          for i in 1 2 3; do
+            if ssh -i ~/.ssh/metrics -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=20 \
+                 root@5.222.69.164 report > report.json 2> ssh.err && [ -s report.json ]; then
+              break
+            fi
+            sleep 20
+          done
+          rm -f ~/.ssh/metrics
+          [ -s report.json ] || echo '{"unreachable": true}' > report.json
+
+      - name: Évaluer les seuils
+        if: steps.read.outputs.skip != '1'
+        run: |
+          python3 - <<'EOF'
+          import json, os
+          r = json.load(open('report.json'))
+          alerts, rows = [], []
+
+          def check(label, value, limit, bad, unit=''):
+              ok = value is None or not bad(value, limit)
+              shown = '—' if value is None else f'{value}{unit}'
+              rows.append(f"| {label} | {shown} | {limit}{unit} | {'OK' if ok else '**ALERTE**'} |")
+              if not ok:
+                  alerts.append(f"{label} : {shown} (seuil {limit}{unit})")
+
+          gt = lambda v, l: v > l
+          lt = lambda v, l: v < l
+          if r.get('unreachable'):
+              alerts.append('Mesures illisibles : serveur injoignable par SSH (ou clé refusée)')
+          else:
+              now, day, c, b = r['now'], r['day'], r['containers'], r['backup']
+              check('Mesures récentes (âge de la dernière)', r.get('last_sample_age_min'), 20, gt, ' min')
+              check('Processeur saturé sur 24 h', day.get('cpu_saturated_min'), 120, gt, ' min')
+              check('Processeur moyen sur 24 h', day.get('cpu_avg'), 60, gt, ' %')
+              check('Mémoire disponible (minimum 24 h)', day.get('mem_avail_min_pct'), 15, lt, ' %')
+              check('Swap utilisé (maximum 24 h)', day.get('swap_max_mb'), 1500, gt, ' Mo')
+              check('Disque utilisé', now.get('disk_pct'), 80, gt, ' %')
+              pg_lim = int(0.8 * (now.get('pg_max') or 150))
+              check('Connexions Postgres (maximum 24 h)', day.get('pg_max_used'), pg_lim, gt)
+              for name, pct in (day.get('container_mem_max_pct') or {}).items():
+                  if pct > 90:
+                      check(f'Mémoire du conteneur {name} (max 24 h, % de sa limite)', pct, 90, gt, ' %')
+              top = next(iter((day.get('container_mem_max_pct') or {}).items()), None)
+              if top and top[1] <= 90:
+                  rows.append(f"| Conteneur le plus chargé en mémoire : {top[0]} | {top[1]} % | 90 % | OK |")
+              check('Conteneurs arrêtés', len(c['down']), 0, gt)
+              if c['down']:
+                  alerts[-1] += ' — ' + ', '.join(c['down'])
+              check('Conteneurs tués faute de mémoire', len(c['oom_killed']), 0, gt)
+              if c['oom_killed']:
+                  alerts[-1] += ' — ' + ', '.join(c['oom_killed'])
+              check('Dernière sauvegarde locale (âge)', b.get('local_age_h'), 26, gt, ' h')
+              check('Dernière copie hors serveur (âge)', b.get('offsite_age_h'), 26, gt, ' h')
+              for k in ('local_age_h', 'offsite_age_h'):
+                  if b.get(k) is None:
+                      alerts.append(f'Sauvegarde introuvable ({k})')
+
+          summary = ['## Charge du serveur Hetzner (afrisoft-apps-1)', '',
+                     '| Mesure | Valeur | Seuil | État |', '|---|---|---|---|', *rows, '']
+          if not r.get('unreachable'):
+              n = r['now']
+              summary.append(f"Maintenant : processeur {n['cpu']} %, mémoire disponible {n['mem_avail_pct']} %, "
+                             f"disque {n['disk_pct']} %, Postgres {n['pg']}/{n['pg_max']} connexions, "
+                             f"{r['containers']['running']}/{r['containers']['expected']} conteneurs. "
+                             f"{r['samples_24h']} mesures sur 24 h.")
+          open(os.environ['GITHUB_STEP_SUMMARY'], 'a').write('\n'.join(summary) + '\n')
+          open('alerts.txt', 'w').write('\n'.join(alerts))
+          open('table.md', 'w').write('\n'.join(summary))
+          print('\n'.join(summary))
+          print('ALERTES:', alerts or 'aucune')
+          EOF
+
+      - name: Ouvrir ou fermer l'alerte
+        if: steps.read.outputs.skip != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create charge-hetzner -R "$REPO" --color D93F0B \
+            --description "Seuil de charge dépassé sur le serveur Hetzner" 2>/dev/null || true
+          open=$(gh issue list -R "$REPO" --label charge-hetzner --state open --json number -q '.[0].number')
+          if [ -s alerts.txt ]; then
+            body="$(printf 'Seuil(s) dépassé(s) sur le serveur Hetzner des applications :\n\n'; sed 's/^/- /' alerts.txt; printf '\n\n'; cat table.md; printf '\n\nDétail : %s\n\n@%s' "$RUN_URL" "$OWNER")"
+            if [ -z "$open" ]; then
+              gh issue create -R "$REPO" --label charge-hetzner \
+                --title "Charge serveur Hetzner : seuil dépassé" --body "$body"
+            fi  # already open: stay quiet (no hourly comment), it closes once back to normal
+            exit 1
+          elif [ -n "$open" ]; then
+            gh issue close "$open" -R "$REPO" --comment "Revenu sous les seuils. $RUN_URL"
+          fi

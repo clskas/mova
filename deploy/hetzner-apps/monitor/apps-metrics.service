@@ -1,0 +1,7 @@
+[Unit]
+Description=Sample load metrics of the apps server
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/apps/monitor/apps-metrics.py sample
+Nice=10

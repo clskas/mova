@@ -109,14 +109,15 @@ export class HubAdminService {
    * Estimated merchant balance per operator and currency, since the first hub payment:
    * completed collections minus completed payouts, every app together (one merchant account).
    * Ignores the dashboard filters on purpose. SerdiPay's payout commission is estimated with
-   * HUB_PAYOUT_FEE_PCT (default 1.7 %, measured on 2026-12-11: Airtel 298 FC on 17 300 FC paid out,
-   * M-Pesa 97 FC on 6 225 FC; collections showed no fee). Operations made outside the hub are not
-   * known here.
+   * HUB_PAYOUT_FEE_PCT (default 1.75 %: B2C rate of the AfriMoMo contract of 2026-07-03, close to the
+   * 2026-12-11 measure — Airtel 298 FC on 17 300 FC paid out, M-Pesa 97 FC on 6 225 FC). The 2.75 % C2B
+   * fee is paid by the customer on top of the price, not taken from the merchant balance.
+   * Operations made outside the hub are not known here.
    */
   payoutFeePct(): number {
     const env = this.config.get<string>('HUB_PAYOUT_FEE_PCT')?.trim();
     const raw = env ? Number(env.replace(',', '.')) : NaN;
-    return Number.isFinite(raw) && raw >= 0 && raw <= 20 ? raw : 1.7;
+    return Number.isFinite(raw) && raw >= 0 && raw <= 20 ? raw : 1.75;
   }
 
   async balance() {

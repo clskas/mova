@@ -554,6 +554,113 @@ describe('PaymentsService', () => {
     );
   });
 
+  describe('succès Mobile Money tardif (annulé dans l’app, PIN saisi quand même)', () => {
+    const failedRide = {
+      id: 'pay-mm',
+      rideId: 'ride-1',
+      userId: 'user-1',
+      amountCdf: 8500,
+      method: PaymentMethod.MPESA,
+      status: 'FAILED',
+      providerRef: 'sp_late',
+      failureReason: 'Paiement Mobile Money annulé par le passager (PIN refusé ou attente stoppée).',
+    };
+    const failedDelivery = {
+      id: 'spay-mm',
+      referenceType: 'DELIVERY',
+      referenceId: 'del-1',
+      userId: 'user-1',
+      amountCdf: 6000,
+      method: PaymentMethod.ORANGE_MONEY,
+      status: 'FAILED',
+      providerRef: 'sp_late_del',
+      failureReason: 'Paiement Mobile Money annulé par le passager (PIN refusé ou attente stoppée).',
+    };
+
+    it('course : passe à payé et verse le chauffeur', async () => {
+      prisma.payment.findFirst.mockResolvedValueOnce(failedRide);
+      const result = await service.completeMobileMoneyFromWebhook('sp_late', 'COMPLETED', undefined, [], 8500);
+      expect(result).toMatchObject({ success: true, kind: 'RIDE', status: 'COMPLETED', lateSuccess: true });
+      expect(prisma.payment.updateMany).toHaveBeenCalledWith({
+        where: { id: 'pay-mm', status: 'FAILED', providerRef: 'sp_late' },
+        data: { status: 'COMPLETED', failureReason: null },
+      });
+      expect(redis.publish).toHaveBeenCalled();
+      expect(driverPayouts.fetchRidePayout).toHaveBeenCalledWith('ride-1');
+    });
+
+    it('course : rien si une nouvelle tentative a déjà pris la main', async () => {
+      prisma.payment.findFirst.mockResolvedValueOnce(failedRide);
+      prisma.payment.updateMany.mockResolvedValueOnce({ count: 0 });
+      const result = await service.completeMobileMoneyFromWebhook('sp_late', 'COMPLETED', undefined, [], 8500);
+      expect(result).toMatchObject({ alreadyFinal: true, status: 'FAILED' });
+      expect(redis.publish).not.toHaveBeenCalled();
+      expect(driverPayouts.fetchRidePayout).not.toHaveBeenCalled();
+    });
+
+    it('course : montant faux → reste échoué', async () => {
+      prisma.payment.findFirst.mockResolvedValueOnce(failedRide);
+      const result = await service.completeMobileMoneyFromWebhook('sp_late', 'COMPLETED', undefined, [], 5000);
+      expect(result).toMatchObject({ alreadyFinal: true, status: 'FAILED' });
+      expect(prisma.payment.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('course : refus pour montant faux jamais repêché', async () => {
+      prisma.payment.findFirst.mockResolvedValueOnce({
+        ...failedRide,
+        failureReason: 'Montant Mobile Money insuffisant (5000 CDF) — tarif course 8500 CDF. Paiement non validé.',
+      });
+      const result = await service.completeMobileMoneyFromWebhook('sp_late', 'COMPLETED');
+      expect(result).toMatchObject({ alreadyFinal: true, status: 'FAILED' });
+      expect(prisma.payment.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('course : un échec répété ne change rien', async () => {
+      prisma.payment.findFirst.mockResolvedValueOnce(failedRide);
+      const result = await service.completeMobileMoneyFromWebhook('sp_late', 'FAILED');
+      expect(result).toMatchObject({ alreadyFinal: true, status: 'FAILED' });
+      expect(prisma.payment.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('livraison toujours active : passe à payé et verse le livreur', async () => {
+      prisma.servicePayment.findFirst.mockResolvedValueOnce(failedDelivery);
+      (global.fetch as jest.Mock).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ userId: 'user-1', amountCdf: 6000, status: 'IN_TRANSIT', referenceType: 'DELIVERY', referenceId: 'del-1' }),
+      });
+      const result = await service.completeMobileMoneyFromWebhook('sp_late_del', 'COMPLETED', undefined, [], 6000);
+      expect(result).toMatchObject({ success: true, kind: 'SERVICE', status: 'COMPLETED', lateSuccess: true });
+      expect(prisma.servicePayment.updateMany).toHaveBeenCalledWith({
+        where: { id: 'spay-mm', status: 'FAILED', providerRef: 'sp_late_del' },
+        data: { status: 'COMPLETED', failureReason: null },
+      });
+      expect(wallet.credit).not.toHaveBeenCalled();
+    });
+
+    it('livraison annulée : rembourse le client sur son portefeuille, pas le livreur', async () => {
+      prisma.servicePayment.findFirst.mockResolvedValueOnce(failedDelivery);
+      (global.fetch as jest.Mock).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ userId: 'user-1', amountCdf: 6000, status: 'CANCELLED', referenceType: 'DELIVERY', referenceId: 'del-1' }),
+      });
+      const result = await service.completeMobileMoneyFromWebhook('sp_late_del', 'COMPLETED', undefined, [], 6000);
+      expect(result).toMatchObject({ success: true, kind: 'SERVICE', status: 'REFUNDED', lateSuccess: true });
+      expect(prisma.servicePayment.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ status: 'REFUNDED' }) }),
+      );
+      expect(wallet.credit).toHaveBeenCalledWith(
+        'user-1',
+        6000,
+        expect.any(String),
+        'MM_LATE_REFUND:DELIVERY:del-1',
+      );
+      expect(redis.publish).not.toHaveBeenCalled();
+      expect(driverPayouts.creditPayout).not.toHaveBeenCalled();
+    });
+  });
+
   it('séquestre wallet : débit immédiat sans verser le livreur', async () => {
     (global.fetch as jest.Mock).mockResolvedValueOnce({
       ok: true,

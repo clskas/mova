@@ -141,6 +141,11 @@ export function mobileMoneyAmountMismatchMessage(
   return `Montant Mobile Money supérieur (${paid} CDF) — ${kind} ${expectedCdf} CDF. Paiement non validé (aucun crédit).`;
 }
 
+/** True when a payment was refused by the amount check (see mobileMoneyAmountMismatchMessage). */
+export function isMobileMoneyAmountMismatchReason(reason?: string | null): boolean {
+  return typeof reason === 'string' && reason.startsWith('Montant Mobile Money ');
+}
+
 export function normalizeOutcome(raw?: string): 'COMPLETED' | 'FAILED' | null {
   if (!raw) return null;
   const s = raw.trim().toUpperCase();

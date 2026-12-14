@@ -35,6 +35,7 @@ import {
   expandProviderRefKeys,
   mobileMoneyAmountDecision,
   mobileMoneyAmountMismatchMessage,
+  isMobileMoneyAmountMismatchReason,
 } from './provider-ref.util';
 
 const MOBILE_MONEY_METHODS = new Set<PaymentMethod>([
@@ -66,6 +67,19 @@ function clientSafePaymentUrl(url?: string | null): string | undefined {
   }
   return undefined;
 }
+
+/** Result of a late Mobile Money success (same shape as the other webhook outcomes). */
+type LateMobileMoneyResult = {
+  success: boolean;
+  kind: 'RIDE' | 'SERVICE';
+  status: PaymentStatus;
+  alreadyFinal?: boolean;
+  lateSuccess?: boolean;
+  rideId?: string;
+  referenceType?: string;
+  referenceId?: string;
+  message?: string;
+};
 
 @Injectable()
 export class PaymentsService {
@@ -2176,6 +2190,9 @@ export class PaymentsService {
       orderBy: { updatedAt: 'desc' },
     });
     if (ridePayment && MOBILE_MONEY_METHODS.has(ridePayment.method)) {
+      if (ridePayment.status === PaymentStatus.FAILED && outcome === 'COMPLETED') {
+        return this.recoverLateRideMobileMoney(ridePayment, confirmedAmountCdf);
+      }
       if (ridePayment.status === PaymentStatus.COMPLETED || ridePayment.status === PaymentStatus.FAILED) {
         return {
           success: true,
@@ -2235,6 +2252,9 @@ export class PaymentsService {
       orderBy: { updatedAt: 'desc' },
     });
     if (servicePayment && MOBILE_MONEY_METHODS.has(servicePayment.method)) {
+      if (servicePayment.status === PaymentStatus.FAILED && outcome === 'COMPLETED') {
+        return this.recoverLateServiceMobileMoney(servicePayment, confirmedAmountCdf);
+      }
       if (servicePayment.status === PaymentStatus.COMPLETED || servicePayment.status === PaymentStatus.FAILED) {
         return {
           success: true,
@@ -2327,6 +2347,128 @@ export class PaymentsService {
 
     this.logger.warn(`Webhook Mobile Money: aucune intention pour providerRef=${refs.join(',')}`);
     return { success: false, message: 'Référence Mobile Money inconnue' };
+  }
+
+  /**
+   * The operator confirms a ride payment that SENGA already marked FAILED — typically the
+   * passenger tapped « Annuler » in the app, then still entered the PIN on the phone. The
+   * money did arrive, so the ride becomes paid and the driver is credited as usual.
+   * Only signed callbacks reach this path (unsigned ones never finalize local payments).
+   * Not recovered: a payment refused by the amount check, or a wrong amount now.
+   */
+  private async recoverLateRideMobileMoney(
+    row: {
+      id: string;
+      rideId: string;
+      userId: string;
+      amountCdf: number;
+      method: PaymentMethod;
+      status: PaymentStatus;
+      providerRef: string | null;
+      failureReason: string | null;
+    },
+    confirmedAmountCdf?: number,
+  ): Promise<LateMobileMoneyResult> {
+    const unchanged: LateMobileMoneyResult = { success: true, kind: 'RIDE', alreadyFinal: true, status: row.status, rideId: row.rideId };
+    if (isMobileMoneyAmountMismatchReason(row.failureReason)) return unchanged;
+    if (this.mobileMoneyAmountMismatchReason('course', row.amountCdf, confirmedAmountCdf, row.rideId)) {
+      return unchanged;
+    }
+    // Same attempt only: a retry since then carries a new providerRef.
+    const claimed = await this.prisma.payment.updateMany({
+      where: { id: row.id, status: PaymentStatus.FAILED, providerRef: row.providerRef },
+      data: { status: PaymentStatus.COMPLETED, failureReason: null },
+    });
+    if (claimed.count !== 1) return unchanged;
+    this.logger.warn(
+      `Late Mobile Money success recovered ride=${row.rideId} amount=${row.amountCdf} (was: ${row.failureReason ?? 'FAILED'})`,
+    );
+    await this.publishPaymentCompleted({
+      rideId: row.rideId,
+      userId: row.userId,
+      amountCdf: row.amountCdf,
+      method: row.method,
+    } as PaymentCompletedPayload);
+    await this.creditDriverAfterRidePayment(row.rideId);
+    return { success: true, kind: 'RIDE', status: PaymentStatus.COMPLETED, rideId: row.rideId, lateSuccess: true };
+  }
+
+  /** Same as recoverLateRideMobileMoney for delivery, rental, moving, carpool seats… */
+  private async recoverLateServiceMobileMoney(
+    row: {
+      id: string;
+      referenceType: string;
+      referenceId: string;
+      userId: string;
+      amountCdf: number;
+      method: PaymentMethod;
+      status: PaymentStatus;
+      providerRef: string | null;
+      failureReason: string | null;
+    },
+    confirmedAmountCdf?: number,
+  ): Promise<LateMobileMoneyResult> {
+    const unchanged: LateMobileMoneyResult = {
+      success: true,
+      kind: 'SERVICE',
+      alreadyFinal: true,
+      status: row.status,
+      referenceType: row.referenceType,
+      referenceId: row.referenceId,
+    };
+    if (isMobileMoneyAmountMismatchReason(row.failureReason)) return unchanged;
+    const label = `${row.referenceType}/${row.referenceId}`;
+    if (this.mobileMoneyAmountMismatchReason('service', row.amountCdf, confirmedAmountCdf, label)) {
+      return unchanged;
+    }
+    // Unreachable ride-service → throw: the callback is answered with an error and retried.
+    const info = await this.fetchServicePaymentInfo(row.referenceType, row.referenceId);
+    if (/CANCEL|REJECT|EXPIRE/i.test(info.status ?? '')) {
+      // The service no longer exists: the money goes back to the customer's SENGA wallet.
+      const refunded = await this.prisma.servicePayment.updateMany({
+        where: { id: row.id, status: PaymentStatus.FAILED, providerRef: row.providerRef },
+        data: {
+          status: PaymentStatus.REFUNDED,
+          failureReason: 'Paiement Mobile Money reçu après annulation — remboursé sur le portefeuille SENGA.',
+        },
+      });
+      if (refunded.count !== 1) return unchanged;
+      await this.walletService.credit(
+        row.userId,
+        row.amountCdf,
+        `Remboursement paiement reçu après annulation — ${row.referenceType} ${row.referenceId.slice(0, 8)}`,
+        `MM_LATE_REFUND:${row.referenceType.toUpperCase()}:${row.referenceId}`,
+      );
+      this.logger.warn(`Late Mobile Money success on cancelled ${label}: ${row.amountCdf} CDF refunded to wallet`);
+      return { ...unchanged, alreadyFinal: false, status: PaymentStatus.REFUNDED, lateSuccess: true };
+    }
+    const claimed = await this.prisma.servicePayment.updateMany({
+      where: { id: row.id, status: PaymentStatus.FAILED, providerRef: row.providerRef },
+      data: { status: PaymentStatus.COMPLETED, failureReason: null },
+    });
+    if (claimed.count !== 1) return unchanged;
+    this.logger.warn(
+      `Late Mobile Money success recovered ${label} amount=${row.amountCdf} (was: ${row.failureReason ?? 'FAILED'})`,
+    );
+    const parentRideId =
+      row.referenceType.toUpperCase() === 'RIDE_SHARE' ? info.parentRideId ?? undefined : undefined;
+    await this.publishPaymentCompleted({
+      referenceType: row.referenceType,
+      referenceId: row.referenceId,
+      rideId: parentRideId,
+      userId: row.userId,
+      amountCdf: row.amountCdf,
+      method: row.method.toString(),
+    });
+    await this.creditDriverAfterServicePayment(row.referenceType, row.referenceId);
+    return {
+      success: true,
+      kind: 'SERVICE',
+      status: PaymentStatus.COMPLETED,
+      referenceType: row.referenceType,
+      referenceId: row.referenceId,
+      lateSuccess: true,
+    };
   }
 
   /**

@@ -13,10 +13,15 @@ export type ElectricityAgentPayMode = 'SALARY' | 'FEE_SHARE';
 /** Avance de caisse confiée à l'agent, ou l'agent avance l'argent et SENGA le rembourse. */
 export type ElectricityCashFloatMode = 'ADVANCE' | 'REIMBURSE';
 
+/** Où l'app affiche la tuile : dans « Livraisons » (défaut) ou directement sur l'accueil. */
+export type ElectricityTilePlacement = 'DELIVERY' | 'HOME';
+
 /** Réglages du courant prépayé (Admin → Courant Enka → Réglages). */
 export type ElectricityConfig = {
   /** Service visible et commandable dans l'app. */
   enabled: boolean;
+  /** Emplacement de la tuile « Sombela nga Courant » dans l'app passager. */
+  tilePlacement: ElectricityTilePlacement;
   providerName: string;
   feeMode: ElectricityFeeMode;
   feeFixedCdf: number;
@@ -40,6 +45,7 @@ export type ElectricityConfig = {
 
 export const ELECTRICITY_DEFAULTS: ElectricityConfig = {
   enabled: false,
+  tilePlacement: 'DELIVERY',
   providerName: 'Enka',
   feeMode: 'FIXED',
   feeFixedCdf: 1000,
@@ -57,6 +63,7 @@ export const ELECTRICITY_DEFAULTS: ElectricityConfig = {
   dailyAdvanceCdf: 0,
 };
 
+const PLACEMENTS: ElectricityTilePlacement[] = ['DELIVERY', 'HOME'];
 const FEE_MODES: ElectricityFeeMode[] = ['FIXED', 'PERCENT', 'FREE'];
 const HOURS_MODES: ElectricityHoursMode[] = ['OPEN_WITH_NOTICE', 'BLOCK_OUTSIDE'];
 const AGENTS_MODES: ElectricityAgentsMode[] = ['MULTIPLE', 'SINGLE'];
@@ -83,6 +90,7 @@ export function mergeElectricity(
     : [...base.openDays];
   return {
     enabled: patch.enabled !== undefined ? patch.enabled === true : base.enabled,
+    tilePlacement: pick(PLACEMENTS, patch.tilePlacement, base.tilePlacement),
     providerName:
       typeof patch.providerName === 'string' && patch.providerName.trim()
         ? patch.providerName.trim().slice(0, 40)

@@ -95,6 +95,7 @@ export class ElectricityService {
     const counterOpen = isElectricityCounterOpen(c);
     return {
       enabled: c.enabled,
+      tilePlacement: c.tilePlacement,
       providerName: c.providerName,
       feeMode: c.feeMode,
       feeFixedCdf: c.feeFixedCdf,

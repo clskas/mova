@@ -140,6 +140,22 @@ export default function CourantEnkaReglagesPage() {
         </label>
       </Card>
 
+      <Card className="p-5 space-y-3">
+        <div>
+          <h2 className="font-semibold text-[#1A1A2E]">Emplacement de la tuile dans l’app</h2>
+          <p className="text-sm text-gray-500">Où le client trouve « Sombela nga Courant ».</p>
+        </div>
+        <SelectInput
+          value={form.tilePlacement}
+          disabled={readOnly}
+          onChange={(v) => set("tilePlacement", v as ElectricitySettings["tilePlacement"])}
+          options={[
+            { value: "DELIVERY", label: "Dans la tuile « Livraisons » (par défaut)" },
+            { value: "HOME", label: "Sur l’accueil, à côté de « Livraisons »" },
+          ]}
+        />
+      </Card>
+
       <Section n={1} title="Frais SENGA par commande" help="Ajoutés au montant du courant, payés par le client.">
         <SelectInput
           value={form.feeMode}

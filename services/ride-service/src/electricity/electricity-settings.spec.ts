@@ -59,6 +59,12 @@ describe('electricity-settings', () => {
     expect(() => validateElectricity({ ...base(), openDays: [] })).toThrow(/jour/);
   });
 
+  it('emplacement de la tuile : Livraisons par défaut, accueil sur demande', () => {
+    expect(base().tilePlacement).toBe('DELIVERY');
+    expect(mergeElectricity(base(), { tilePlacement: 'HOME' }).tilePlacement).toBe('HOME');
+    expect(mergeElectricity(base(), { tilePlacement: 'AILLEURS' as never }).tilePlacement).toBe('DELIVERY');
+  });
+
   it('compteur et code de recharge', () => {
     expect(normalizeMeterNumber(' 0123 4567-890 ')).toBe('01234567890');
     expect(isValidMeterNumber('01234567890')).toBe(true);

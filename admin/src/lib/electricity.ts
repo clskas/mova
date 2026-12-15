@@ -57,6 +57,8 @@ export type ElectricitySummary = {
 
 export type ElectricitySettings = {
   enabled: boolean;
+  /** Tuile dans « Livraisons » (défaut) ou directement sur l'accueil de l'app. */
+  tilePlacement: "DELIVERY" | "HOME";
   providerName: string;
   feeMode: "FIXED" | "PERCENT" | "FREE";
   feeFixedCdf: number;

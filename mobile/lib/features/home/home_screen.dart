@@ -26,6 +26,8 @@ import '../booking/matching_screen.dart';
 import '../booking/tracking_screen.dart';
 import '../carpool/carpool_screen.dart';
 import '../delivery/delivery_hub_screen.dart';
+import '../electricity/electricity_screen.dart';
+import '../../core/config/client_apps_config.dart';
 import '../delivery/food_tracking_screen.dart';
 import '../delivery/parcel_tracking_screen.dart';
 import '../rides/scheduled_ride_screen.dart';
@@ -84,6 +86,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
             for (final e in raw.entries) e.key.toString(): e.value != false,
           };
         }
+        _electricityOnHome = electricityTileOnHome(data);
         if (features is Map && features['sengaPlusVisible'] == false) {
           _sengaPlusVisible = false;
         } else {
@@ -94,6 +97,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
   }
 
   bool _svc(String id) => _serviceFlags[id] != false;
+
+  /// Admin → Sombela nga Courant → Réglages : tuile sur l'accueil (sinon dans Livraisons).
+  bool _electricityOnHome = false;
 
   @override
   void dispose() {
@@ -756,6 +762,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                           title: tr('Livraisons'),
                           subtitle: tr('Repas, colis, express et plus'),
                           onTap: () => _open(context, const DeliveryHubScreen()),
+                          compact: compactCards,
+                        ),
+                      if (_electricityOnHome)
+                        ServiceCard(
+                          icon: Icon(Icons.electric_meter_outlined, color: MovaColors.violet, size: compactCards ? 30 : 34),
+                          iconColor: MovaColors.violet,
+                          title: kElectricityServiceName,
+                          subtitle: tr('Courant prépayé Enka, sans vous déplacer'),
+                          onTap: () => _open(context, const ElectricityScreen()),
                           compact: compactCards,
                         ),
                       if (_svc('scheduled'))

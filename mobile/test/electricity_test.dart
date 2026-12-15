@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mova/core/api/api_client.dart';
+import 'package:mova/core/config/client_apps_config.dart';
 import 'package:mova/core/theme/mova_theme.dart';
 import 'package:mova/features/delivery/delivery_hub_screen.dart';
 import 'package:mova/features/electricity/electricity_screen.dart';
@@ -22,6 +23,13 @@ void main() {
 
   test('the tile carries the name chosen by the owner', () {
     expect(kElectricityServiceName, 'Sombela nga Courant');
+  });
+
+  test('placement: inside Livraisons unless the admin chose the home screen', () {
+    expect(electricityTileOnHome(null), isFalse);
+    expect(electricityTileOnHome({}), isFalse);
+    expect(electricityTileOnHome({'electricity': {'placement': 'DELIVERY'}}), isFalse);
+    expect(electricityTileOnHome({'electricity': {'placement': 'HOME'}}), isTrue);
   });
 
   testWidgets('Livraisons shows the Sombela nga Courant tile and opens its screen', (tester) async {

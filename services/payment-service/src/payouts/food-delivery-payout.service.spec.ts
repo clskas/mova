@@ -18,6 +18,9 @@ describe('FoodDeliveryPayoutService cash', () => {
   const debtLedger = {
     recordDebt: jest.fn().mockResolvedValue({ recorded: true }),
   };
+  const advances = {
+    tryConsume: jest.fn().mockResolvedValue({ used: false, reason: 'no_advance' }),
+  };
 
   let service: FoodDeliveryPayoutService;
 
@@ -28,6 +31,7 @@ describe('FoodDeliveryPayoutService cash', () => {
       wallet as never,
       driverPayouts as never,
       debtLedger as never,
+      advances as never,
     );
     jest.spyOn(global, 'fetch').mockResolvedValue({
       ok: true,
@@ -106,5 +110,29 @@ describe('FoodDeliveryPayoutService cash', () => {
       expect.objectContaining({ referenceType: 'DELIVERY', referenceId: 'del-2', amountCdf: 1400 }),
     );
     expect(wallet.recordPlatformPromoCost).toHaveBeenCalledWith(1400, expect.any(String), 'PROMO_COST:DELIVERY:del-2');
+  });
+
+  it('avance SENGA chez le partenaire (wallet) : rien n’est versé au partenaire', async () => {
+    advances.tryConsume.mockResolvedValueOnce({ used: true, amountCdf: 10500, balanceCdf: 39500 });
+    const result = await service.creditFoodDeliverySettlement('del-1', PaymentMethod.WALLET);
+    expect(advances.tryConsume).toHaveBeenCalledWith('resto-1', 'del-1', 10500);
+    expect(wallet.credit).not.toHaveBeenCalledWith('owner-1', expect.anything(), expect.anything(), expect.anything());
+    expect((result as { restaurants: unknown[] }).restaurants[0]).toMatchObject({ reason: 'paid_from_advance' });
+  });
+
+  it('avance SENGA (espèces) : le livreur reverse la part à SENGA, pas au partenaire', async () => {
+    advances.tryConsume.mockResolvedValueOnce({ used: true, amountCdf: 10500, balanceCdf: 39500 });
+    await service.creditFoodDeliverySettlement('del-1', PaymentMethod.CASH);
+    const shareDebt = debtLedger.recordDebt.mock.calls
+      .map((c) => c[0])
+      .find((d) => d.category === CashDebtCategory.RESTAURANT_SHARE);
+    expect(shareDebt).toMatchObject({ amountCdf: 10500, referenceSuffix: 'ADVANCE:resto-1' });
+    expect(shareDebt.beneficiaryUserId).toBeUndefined();
+  });
+
+  it('part déjà versée sur le wallet : l’avance n’est pas touchée', async () => {
+    prisma.walletTransaction.findFirst.mockResolvedValueOnce({ id: 'tx' });
+    await service.creditFoodDeliverySettlement('del-1', PaymentMethod.WALLET);
+    expect(advances.tryConsume).not.toHaveBeenCalled();
   });
 });

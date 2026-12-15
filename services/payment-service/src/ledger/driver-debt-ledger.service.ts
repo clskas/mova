@@ -13,6 +13,8 @@ export type RecordDebtInput = {
   amountCdf: number;
   description?: string;
   beneficiaryUserId?: string;
+  /** Distingue deux dettes sans bénéficiaire sur la même commande (ex. avance SENGA par partenaire). */
+  referenceSuffix?: string;
 };
 
 /** Stable key of a set of debts (ids + amounts): the same set always gives the same key. */
@@ -38,8 +40,9 @@ export class DriverDebtLedgerService {
     referenceType: string,
     referenceId: string,
     beneficiaryUserId?: string,
+    referenceSuffix?: string,
   ) {
-    const suffix = beneficiaryUserId ? `:${beneficiaryUserId}` : '';
+    const suffix = beneficiaryUserId ? `:${beneficiaryUserId}` : referenceSuffix ? `:${referenceSuffix}` : '';
     return `CASH_DEBT:${category}:${referenceType.toUpperCase()}:${referenceId}${suffix}`;
   }
 
@@ -114,6 +117,7 @@ export class DriverDebtLedgerService {
       input.referenceType,
       input.referenceId,
       input.beneficiaryUserId,
+      input.referenceSuffix,
     );
     const existing = await this.prisma.driverCashDebt.findUnique({ where: { reference } });
     if (existing) return { recorded: false as const, reason: 'already_recorded' as const, debt: existing };

@@ -66,6 +66,10 @@ export enum AdminPermission {
   ELECTRICITY_WRITE = 'electricity:write',
   /** Courant prépayé Enka : frais, limites, horaires, rémunération agent. */
   ELECTRICITY_SETTINGS = 'electricity:settings',
+  /** Avances SENGA chez les partenaires : voir les soldes et l'historique. */
+  PARTNER_ADVANCE_READ = 'partner-advance:read',
+  /** Avances SENGA chez les partenaires : dépôts, corrections, récupérations, réglages. */
+  PARTNER_ADVANCE_WRITE = 'partner-advance:write',
 }
 
 export const ADMIN_PANEL_ROLES: UserRole[] = [
@@ -136,6 +140,8 @@ export const ADMIN_ROLE_PERMISSIONS: Record<UserRole, AdminPermission[]> = {
     AdminPermission.ELECTRICITY_READ,
     AdminPermission.ELECTRICITY_WRITE,
     AdminPermission.ELECTRICITY_SETTINGS,
+    AdminPermission.PARTNER_ADVANCE_READ,
+    AdminPermission.PARTNER_ADVANCE_WRITE,
   ],
   [UserRole.SUPPORT]: [
     AdminPermission.METRICS_READ,
@@ -344,6 +350,16 @@ export const ADMIN_ACCESS_LEVELS: AdminAccessLevel[] = [
     id: 'courant-enka-reglages',
     label: 'Sombela nga Courant — réglages',
     permissions: [AdminPermission.ELECTRICITY_SETTINGS],
+  },
+  {
+    id: 'avances-partenaires',
+    label: 'Avances chez les partenaires — voir les soldes',
+    permissions: [AdminPermission.PARTNER_ADVANCE_READ],
+  },
+  {
+    id: 'avances-partenaires-gestion',
+    label: 'Avances chez les partenaires — enregistrer dépôts et corrections',
+    permissions: [AdminPermission.PARTNER_ADVANCE_READ, AdminPermission.PARTNER_ADVANCE_WRITE],
   },
 ];
 

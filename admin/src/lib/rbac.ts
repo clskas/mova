@@ -36,7 +36,9 @@ export type AdminSection =
   | "privacy"
   | "systeme"
   | "courant-enka"
-  | "courant-enka-reglages";
+  | "courant-enka-reglages"
+  | "avances-partenaires"
+  | "avances-partenaires-gestion";
 
 export const ADMIN_ROLES: AdminRole[] = ["SUPER_ADMIN", "ADMIN", "SUPPORT", "FINANCE", "CONTENT", "CITY_ADMIN"];
 
@@ -87,6 +89,12 @@ export const ACCESS_LEVEL_OPTIONS: { id: string; label: string; sections: AdminS
   { id: "systeme", label: "Système (maintenance, MM, SOS ops)", sections: ["systeme"] },
   { id: "courant-enka", label: "Sombela nga Courant — traiter les commandes (agent Enka)", sections: ["courant-enka"] },
   { id: "courant-enka-reglages", label: "Sombela nga Courant — réglages", sections: ["courant-enka-reglages"] },
+  { id: "avances-partenaires", label: "Avances chez les partenaires — voir les soldes", sections: ["avances-partenaires"] },
+  {
+    id: "avances-partenaires-gestion",
+    label: "Avances chez les partenaires — enregistrer dépôts et corrections",
+    sections: ["avances-partenaires", "avances-partenaires-gestion"],
+  },
 ];
 
 const ALL_SECTIONS: AdminSection[] = [
@@ -125,6 +133,8 @@ const ALL_SECTIONS: AdminSection[] = [
   "systeme",
   "courant-enka",
   "courant-enka-reglages",
+  "avances-partenaires",
+  "avances-partenaires-gestion",
 ];
 
 /** Sections visibles dans le menu par rôle. */
@@ -237,6 +247,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/courant-enka/reglages", label: "Sombela nga Courant — réglages", short: "Réglages courant", section: "courant-enka-reglages" },
   { href: "/courant-enka", label: "Sombela nga Courant", short: "Courant", section: "courant-enka" },
   { href: "/restaurants", label: "Partenaires", short: "Parten.", section: "restaurants" },
+  { href: "/avances-partenaires", label: "Avances chez les partenaires", short: "Avances", section: "avances-partenaires" },
   { href: "/sla-partenaires", label: "SLA partenaires", short: "SLA", section: "sla" },
   { href: "/campagnes", label: "Campagnes promo", short: "Promo", section: "campagnes" },
   { href: "/publicites", label: "Publicités", short: "Pubs", section: "publicites" },

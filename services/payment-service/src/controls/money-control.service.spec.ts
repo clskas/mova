@@ -10,7 +10,7 @@ describe('MoneyControlService', () => {
     driverCashDebt: { findMany: jest.fn() },
     moneyControlRun: { create: jest.fn(async ({ data }) => data), findFirst: jest.fn() },
   };
-  const service = new MoneyControlService(prisma as never);
+  const service = new MoneyControlService(prisma as never, { purchasedForDelivery: jest.fn().mockResolvedValue(0) } as never);
   const prevFetch = global.fetch;
 
   beforeEach(() => {

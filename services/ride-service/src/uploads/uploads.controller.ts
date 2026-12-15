@@ -59,6 +59,12 @@ export class UploadsController {
     return this.uploadsService.uploadElectricityReceipt(dto.imageBase64, dto.mimeType);
   }
 
+  @Post('advance-receipt')
+  @ApiOperation({ summary: 'Téléverser le reçu d’un dépôt chez un partenaire (avance SENGA)' })
+  uploadAdvanceReceipt(@Body() dto: UploadParcelPhotoDto) {
+    return this.uploadsService.uploadAdvanceReceipt(dto.imageBase64, dto.mimeType);
+  }
+
   @Get('parcels/:filename')
   @ApiOperation({ summary: 'Télécharger une photo colis' })
   serveParcelPhoto(@Param('filename') filename: string, @Res() res: Response) {
@@ -87,6 +93,12 @@ export class UploadsController {
   @ApiOperation({ summary: 'Télécharger la photo d’un reçu de courant' })
   serveElectricityReceipt(@Param('filename') filename: string, @Res() res: Response) {
     return this.uploadsService.serveUploadedFile('electricity', filename, res);
+  }
+
+  @Get('advance/:filename')
+  @ApiOperation({ summary: 'Télécharger le reçu d’un dépôt chez un partenaire' })
+  serveAdvanceReceipt(@Param('filename') filename: string, @Res() res: Response) {
+    return this.uploadsService.serveUploadedFile('advance', filename, res);
   }
 
   @Get('kyc/:filename')

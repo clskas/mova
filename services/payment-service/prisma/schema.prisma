@@ -125,12 +125,12 @@ model ServicePayment {
 }
 
 model Wallet {
-  id              String   @id @default(uuid())
-  userId          String   @unique
-  balanceCdf      Int      @default(0)
-  heldBalanceCdf  Int      @default(0)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  balanceCdf     Int      @default(0)
+  heldBalanceCdf Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   transactions WalletTransaction[]
   holds        WalletHold[]
@@ -164,8 +164,8 @@ model WalletTransaction {
   reference   String?
   createdAt   DateTime @default(now())
 
-  @@index([walletId])
   @@unique([reference, type])
+  @@index([walletId])
   @@map("wallet_transactions")
 }
 
@@ -356,4 +356,52 @@ model AutoPayoutSetting {
   updatedAt DateTime @updatedAt
 
   @@map("auto_payout_settings")
+}
+
+/// Argent déposé par SENGA chez un partenaire (restaurant, boutique…) pour y acheter
+/// les produits des commandes : solde virtuel diminué à chaque achat.
+model PartnerAdvance {
+  restaurantId     String   @id
+  restaurantName   String
+  enabled          Boolean  @default(true)
+  balanceCdf       Int      @default(0)
+  /// Alerte quand le solde passe sous ce montant.
+  lowThresholdCdf  Int      @default(50000)
+  /// Solde négatif accepté (SENGA doit alors cette somme au partenaire). 0 = pas de négatif.
+  negativeLimitCdf Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  entries PartnerAdvanceEntry[]
+
+  @@map("partner_advances")
+}
+
+enum PartnerAdvanceEntryKind {
+  DEPOSIT
+  PURCHASE
+  ADJUSTMENT
+  WITHDRAWAL
+}
+
+model PartnerAdvanceEntry {
+  id              String                  @id @default(uuid())
+  restaurantId    String
+  advance         PartnerAdvance          @relation(fields: [restaurantId], references: [restaurantId], onDelete: Cascade)
+  kind            PartnerAdvanceEntryKind
+  /// Signé : + dépôt, − achat ou récupération.
+  amountCdf       Int
+  balanceAfterCdf Int
+  reference       String                  @unique
+  deliveryId      String?
+  method          String?
+  note            String?
+  receiptUrl      String?
+  createdByUserId String?
+  createdByName   String?
+  createdAt       DateTime                @default(now())
+
+  @@index([restaurantId, createdAt])
+  @@index([deliveryId])
+  @@map("partner_advance_entries")
 }

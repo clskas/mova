@@ -89,6 +89,8 @@ describe('ElectricityService', () => {
   /** Statut de paiement renvoyé par payment-service, par commande. */
   let payStatus: Record<string, { isPaid: boolean; paymentStatus: string | null }>;
   let refundOk = true;
+  let smsOk = true;
+  let visionResult: Record<string, unknown> | null = null;
   /** Solde SENGA chez Enka (faux service revendeur). */
   let vendorBalance = 0;
   const vendor = {
@@ -123,6 +125,8 @@ describe('ElectricityService', () => {
     db = memoryPrisma();
     payStatus = {};
     refundOk = true;
+    smsOk = true;
+    visionResult = null;
     vendorBalance = 0;
     Object.values(vendor).forEach((f) => f.mockClear());
     enkaClient.isConnected.mockReset().mockReturnValue(false);
@@ -139,6 +143,10 @@ describe('ElectricityService', () => {
       if (u.includes('/payment-status')) {
         const id = u.split('/').slice(-2)[0];
         return { ok: true, json: async () => payStatus[id] ?? { isPaid: false, paymentStatus: null } };
+      }
+      if (u.includes('/internal/sms')) return { ok: smsOk, json: async () => ({}) };
+      if (u.includes('/internal/ai/vision')) {
+        return { ok: true, json: async () => ({ available: !!visionResult, result: visionResult }) };
       }
       if (u.includes('/refund-to-wallet')) {
         return refundOk
@@ -467,6 +475,57 @@ describe('ElectricityService', () => {
       // L'agent peut toujours la traiter au guichet.
       const done = await service.complete(poor.id, agentA, { rechargeCode: '1234 5678 9012' });
       expect(done.status).toBe('COMPLETED');
+    });
+  });
+
+  describe('SMS du code et lecture du reçu', () => {
+    it('SMS refusé (crédit épuisé) : la commande le signale, le message WhatsApp est prêt, le renvoi réessaie', async () => {
+      smsOk = false;
+      const created = await paidOrder();
+      const done = await service.complete(created.id, agentA, { rechargeCode: '1234 5678 9012' });
+      expect(done.codeSmsSent).toBe(false);
+      expect(done.codeMessage).toContain('Code de recharge : 1234 5678 9012');
+      await expect(service.resendCodeSms(created.id, agentA)).rejects.toThrow(/WhatsApp/);
+      smsOk = true;
+      expect((await service.resendCodeSms(created.id, agentA)).codeSmsSent).toBe(true);
+    });
+
+    it('le renvoi du SMS exige une commande terminée', async () => {
+      const created = await paidOrder();
+      await expect(service.resendCodeSms(created.id, agentA)).rejects.toThrow(/Acheté/);
+    });
+
+    it('lit le code sur la photo et signale un compteur ou un montant différent', async () => {
+      const created = await paidOrder();
+      const photo = '/api/uploads/electricity/recu-1.jpg';
+      visionResult = {
+        isReceipt: true,
+        readable: true,
+        rechargeCode: '1234 5678 9012 3456 7890',
+        meterNumber: '01234567890',
+        amountCdf: 20000,
+        kwh: 40,
+        notes: '',
+      };
+      expect(await service.readReceipt(created.id, photo)).toMatchObject({
+        available: true,
+        rechargeCode: '1234 5678 9012 3456 7890',
+        warnings: [],
+      });
+      visionResult = { ...visionResult, meterNumber: '99999999', amountCdf: 50000 };
+      const res = await service.readReceipt(created.id, photo);
+      expect(res.warnings.join(' ')).toMatch(/compteur/);
+      expect(res.warnings.join(' ')).toMatch(/Montant/);
+    });
+
+    it('code illisible ou IA indisponible : rien n’est pré-rempli', async () => {
+      const created = await paidOrder();
+      const photo = '/api/uploads/electricity/recu-2.jpg';
+      visionResult = { isReceipt: true, readable: false, rechargeCode: null, meterNumber: null, amountCdf: null, kwh: null, notes: '' };
+      expect((await service.readReceipt(created.id, photo)).rechargeCode).toBeNull();
+      visionResult = null;
+      expect(await service.readReceipt(created.id, photo)).toMatchObject({ available: false, rechargeCode: null });
+      await expect(service.readReceipt(created.id, 'https://exemple.com/x.jpg')).rejects.toThrow(/Téléversez/);
     });
   });
 });

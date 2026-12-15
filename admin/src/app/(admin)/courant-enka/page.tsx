@@ -24,6 +24,9 @@ import {
   fetchElectricityOrders,
   fetchElectricitySummary,
   markElectricityImpossible,
+  readElectricityReceipt,
+  resendElectricityCodeSms,
+  whatsappLink,
   releaseElectricityOrder,
   setElectricityReceiptPhoto,
   takeElectricityOrder,
@@ -189,6 +192,7 @@ export default function CourantEnkaPage() {
               onBuy={() => setBuyTarget(o)}
               onImpossible={() => setFailTarget(o)}
               onPhoto={() => setPhotoTarget(o)}
+              onResendSms={() => run(o.id, () => resendElectricityCodeSms(o.id))}
             />
           ))}
         </div>
@@ -318,6 +322,7 @@ function OrderCard({
   onBuy,
   onImpossible,
   onPhoto,
+  onResendSms,
 }: {
   order: ElectricityOrder;
   agentsMode: "MULTIPLE" | "SINGLE";
@@ -330,6 +335,7 @@ function OrderCard({
   onBuy: () => void;
   onImpossible: () => void;
   onPhoto: () => void;
+  onResendSms: () => void;
 }) {
   const takenByOther = agentsMode === "MULTIPLE" && o.status === "IN_PROGRESS" && !o.takenByMe && !isManager;
   const canTake = agentsMode === "MULTIPLE" && o.status === "PAID";
@@ -380,6 +386,31 @@ function OrderCard({
               </span>
             ) : null}
           </div>
+          {o.codeSmsSent === false ? (
+            <div className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 space-y-2">
+              <div>
+                Le SMS n’est pas parti (crédit SMS épuisé ?). Le client a quand même le code dans l’app ; s’il ne l’a pas,
+                envoyez-le par WhatsApp ou renvoyez le SMS.
+              </div>
+              {!readOnly ? (
+                <div className="flex flex-wrap gap-2">
+                  {o.codeMessage ? (
+                    <a
+                      href={whatsappLink(o.phone, o.codeMessage)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-lg bg-emerald-600 px-3 py-1.5 text-white"
+                    >
+                      Envoyer par WhatsApp
+                    </a>
+                  ) : null}
+                  <BtnGhost onClick={onResendSms} disabled={busy}>
+                    Renvoyer le SMS
+                  </BtnGhost>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
           {o.receiptPhotoUrl ? (
             <AuthenticatedMedia url={o.receiptPhotoUrl} alt="Reçu Enka" className="max-h-48 rounded-lg border" />
           ) : null}
@@ -454,23 +485,47 @@ function BuyModal({
   const [code, setCode] = useState("");
   const [source, setSource] = useState<"COUNTER" | "RESELLER">("COUNTER");
   const [file, setFile] = useState<File | null>(null);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
+  const [readInfo, setReadInfo] = useState<{ found: boolean; warnings: string[] } | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     setCode("");
     setFile(null);
+    setPhotoUrl(null);
+    setReadInfo(null);
     setError(null);
     // Portail revendeur proposé par défaut quand le solde SENGA suffit ; sinon le guichet.
     setSource(reseller.enabled && order && reseller.balanceCdf >= order.amountCdf ? "RESELLER" : "COUNTER");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [order?.id]);
   if (!order) return null;
+  /** Photo choisie : envoyée tout de suite, puis le code est lu automatiquement. */
+  const onPhoto = async (picked: File | null) => {
+    setFile(picked);
+    setPhotoUrl(null);
+    setReadInfo(null);
+    if (!picked) return;
+    setReading(true);
+    try {
+      const url = await uploadElectricityReceipt(picked);
+      setPhotoUrl(url);
+      const res = await readElectricityReceipt(order.id, url);
+      if (res.rechargeCode) setCode((current) => (current.trim() ? current : res.rechargeCode!));
+      setReadInfo({ found: !!res.rechargeCode, warnings: res.warnings ?? [] });
+    } catch (e) {
+      setReadInfo({ found: false, warnings: [e instanceof Error ? e.message : "Lecture impossible : saisissez le code."] });
+    } finally {
+      setReading(false);
+    }
+  };
   const submit = async () => {
     setSaving(true);
     setError(null);
     try {
-      const photoUrl = file ? await uploadElectricityReceipt(file) : null;
-      await completeElectricityOrder(order.id, code.trim(), photoUrl, source);
+      const receiptUrl = photoUrl ?? (file ? await uploadElectricityReceipt(file) : null);
+      await completeElectricityOrder(order.id, code.trim(), receiptUrl, source);
       await onDone();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Envoi impossible");
@@ -486,7 +541,7 @@ function BuyModal({
       footer={
         <div className="flex justify-end gap-2">
           <BtnGhost onClick={onClose} disabled={saving}>Annuler</BtnGhost>
-          <BtnSuccess onClick={() => void submit()} disabled={saving || code.trim().length < 4}>
+          <BtnSuccess onClick={() => void submit()} disabled={saving || reading || code.trim().length < 4}>
             {saving ? "Envoi…" : "Envoyer le code au client"}
           </BtnSuccess>
         </div>
@@ -514,11 +569,20 @@ function BuyModal({
             </label>
           </div>
         ) : null}
+        <PhotoPicker label="Photo du reçu : le code est lu automatiquement" onPicked={(f) => void onPhoto(f)} />
+        {reading ? <p className="text-xs text-gray-500">Lecture du code sur la photo…</p> : null}
+        {readInfo ? (
+          <div className={`rounded-lg px-3 py-2 text-xs ${readInfo.warnings.length ? "bg-amber-50 text-amber-900" : "bg-emerald-50 text-emerald-800"}`}>
+            {readInfo.found ? "Code lu sur la photo : comparez-le avec le reçu avant d’envoyer." : null}
+            {readInfo.warnings.map((w) => (
+              <div key={w}>{w}</div>
+            ))}
+          </div>
+        ) : null}
         <label className="block">
           <FieldLabel>Code de recharge (tel qu’il est écrit sur le reçu Enka)</FieldLabel>
           <TextInput value={code} onChange={setCode} inputMode="numeric" placeholder="Ex. 1234 5678 9012 3456 7890" maxLength={80} />
         </label>
-        <PhotoPicker label="Photo du reçu (conseillé)" onPicked={setFile} />
         <p className="text-xs text-gray-500">Le client reçoit le code par notification et par SMS, et la photo dans l’app.</p>
         {error ? <ErrorBanner message={error} /> : null}
       </div>

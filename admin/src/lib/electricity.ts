@@ -33,6 +33,10 @@ export type ElectricityOrder = {
   agentShareCdf: number | null;
   /** Origine du code : guichet, portail revendeur SENGA ou recharge automatique. */
   vendSource: "COUNTER" | "RESELLER" | "API" | null;
+  /** false = le SMS du code n'est pas parti (crédit SMS épuisé…). */
+  codeSmsSent: boolean | null;
+  /** Message prêt à envoyer par WhatsApp. */
+  codeMessage: string | null;
   paidAt: string | null;
   completedAt: string | null;
   refundedAt: string | null;
@@ -160,6 +164,20 @@ export const completeElectricityOrder = (
   });
 export const setElectricityReceiptPhoto = (id: string, receiptPhotoUrl: string) =>
   post<ElectricityOrder>(`/orders/${id}/receipt-photo`, { receiptPhotoUrl });
+export const readElectricityReceipt = (id: string, receiptPhotoUrl: string) =>
+  post<{ available: boolean; rechargeCode: string | null; warnings: string[]; notes?: string | null }>(
+    `/orders/${id}/read-receipt`,
+    { receiptPhotoUrl },
+  );
+export const resendElectricityCodeSms = (id: string) => post<ElectricityOrder>(`/orders/${id}/resend-sms`);
+
+/** Lien WhatsApp vers le client avec le message du code (numéro RDC +243…). */
+export function whatsappLink(phone: string, message: string) {
+  const digits = phone.replace(/\D/g, "");
+  const intl = digits.startsWith("243") ? digits : digits.startsWith("0") ? `243${digits.slice(1)}` : digits;
+  return `https://wa.me/${intl}?text=${encodeURIComponent(message)}`;
+}
+
 export const markElectricityImpossible = (id: string, reason: string) =>
   post<ElectricityOrder>(`/orders/${id}/impossible`, { reason });
 

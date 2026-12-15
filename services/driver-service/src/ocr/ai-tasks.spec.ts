@@ -2,7 +2,7 @@ import { AI_TEXT_TASKS, AI_VISION_TASKS, isAiTextTask, isAiVisionTask } from './
 
 describe('AI tasks', () => {
   it('knows every vision and text task, and nothing else', () => {
-    expect(['RECEIPT', 'MOVING_VOLUME', 'MENU', 'RENTAL_LISTING'].every(isAiVisionTask)).toBe(true);
+    expect(['RECEIPT', 'MOVING_VOLUME', 'MENU', 'RENTAL_LISTING', 'ENKA_RECEIPT'].every(isAiVisionTask)).toBe(true);
     expect(['ANALYTICS_ANSWER', 'DAILY_SUMMARY', 'REPLY_DRAFT', 'TRANSLATE_CONTENT'].every(isAiTextTask)).toBe(true);
     expect(AI_TEXT_TASKS.TRANSLATE_CONTENT.prompt({ texts: { a: 'Poulet mayo' } })).toContain('Poulet mayo');
     expect(AI_TEXT_TASKS.TRANSLATE_CONTENT.prompt({ texts: {}, target: 'sw' })).toContain('swahili');
@@ -18,6 +18,7 @@ describe('AI tasks', () => {
     }
     expect(AI_VISION_TASKS.MENU.uploadCategories).toEqual(['menu']);
     expect(AI_VISION_TASKS.RENTAL_LISTING.uploadCategories).toEqual(['vehicles']);
+    expect(AI_VISION_TASKS.ENKA_RECEIPT.uploadCategories).toEqual(['electricity']);
   });
 
   it('builds prompts from context without throwing', () => {

@@ -1353,6 +1353,8 @@ model ElectricityOrder {
   /// Part des frais versée à l'agent (mode « part des frais »).
   agentShareCdf    Int?
   failureReason    String?
+  /// Le SMS avec le code est-il parti ? false = l'opérateur l'a refusé (crédit SMS épuisé…) : l'agent l'envoie autrement.
+  codeSmsSent      Boolean?
   /// Origine du code : COUNTER (guichet, argent de l'agent), RESELLER (portail revendeur SENGA), API (automatique).
   vendSource       String?
   paidAt           DateTime?

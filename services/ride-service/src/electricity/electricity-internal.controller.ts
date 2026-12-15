@@ -74,6 +74,16 @@ export class ElectricityInternalController {
     );
   }
 
+  @Post('orders/:id/read-receipt')
+  readReceipt(@Param('id') id: string, @Body() dto: ElectricityAgentActionDto) {
+    return this.electricity.readReceipt(id, dto.receiptPhotoUrl ?? '');
+  }
+
+  @Post('orders/:id/resend-sms')
+  async resendSms(@Param('id') id: string, @Body() dto: ElectricityAgentActionDto) {
+    return this.electricity.resendCodeSms(id, await this.agent(dto), dto.override === true);
+  }
+
   @Post('orders/:id/impossible')
   async impossible(@Param('id') id: string, @Body() dto: ElectricityAgentActionDto) {
     return this.electricity.markImpossible(

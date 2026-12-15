@@ -101,6 +101,26 @@ export class ElectricityAdminController {
     });
   }
 
+  @Post('orders/:id/read-receipt')
+  @RequirePermissions(AdminPermission.ELECTRICITY_WRITE)
+  @ApiOperation({ summary: 'Lire le code de recharge sur la photo du reçu (IA, pré-remplissage)' })
+  readReceipt(@Request() req: { user: StaffUser }, @Param('id') id: string, @Body() body: { receiptPhotoUrl?: string }) {
+    return this.admin.electricityRequest(`/orders/${encodeURIComponent(id)}/read-receipt`, {
+      method: 'POST',
+      body: this.agentBody(req.user, { receiptPhotoUrl: String(body?.receiptPhotoUrl ?? '') }),
+    });
+  }
+
+  @Post('orders/:id/resend-sms')
+  @RequirePermissions(AdminPermission.ELECTRICITY_WRITE)
+  @ApiOperation({ summary: 'Renvoyer le SMS du code de recharge' })
+  resendSms(@Request() req: { user: StaffUser }, @Param('id') id: string) {
+    return this.admin.electricityRequest(`/orders/${encodeURIComponent(id)}/resend-sms`, {
+      method: 'POST',
+      body: this.agentBody(req.user),
+    });
+  }
+
   @Post('orders/:id/impossible')
   @RequirePermissions(AdminPermission.ELECTRICITY_WRITE)
   @ApiOperation({ summary: '« Impossible » : remboursement automatique sur le wallet du client' })

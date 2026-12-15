@@ -1061,12 +1061,12 @@ export class InternalController {
     @Param('filename') filename: string,
     @Res() res: Response,
   ) {
-    const allowed = new Set(['parcels', 'menu', 'vehicles', 'moving', 'kyc']);
+    const allowed = new Set(['parcels', 'menu', 'vehicles', 'moving', 'kyc', 'electricity']);
     if (!allowed.has(category)) {
       throw new NotFoundException('Fichier introuvable');
     }
     return this.uploads.serveUploadedFile(
-      category as 'parcels' | 'menu' | 'vehicles' | 'moving' | 'kyc',
+      category as 'parcels' | 'menu' | 'vehicles' | 'moving' | 'kyc' | 'electricity',
       filename,
       res,
     );

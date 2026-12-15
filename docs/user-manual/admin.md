@@ -235,7 +235,8 @@ Utilisateurs → compte staff (rôle Support) → cocher seulement **« Sombela 
 
 1. Ouvrez **Sombela nga Courant**. L'onglet **À traiter** liste les commandes payées, la plus ancienne en premier (un bandeau signale les nouvelles).
 2. Avec plusieurs agents, touchez **Prendre** avant d'aller au guichet : la commande vous est réservée. **Rendre** la remet dans la file.
-3. Achetez le courant (compteur, nom du titulaire et montant sont affichés), puis touchez **Acheté** : saisissez le **code de recharge** tel qu'il est sur le reçu Enka et, si possible, la **photo du reçu**. Le client reçoit le code par notification et SMS.
+3. Achetez le courant (compteur, nom du titulaire et montant sont affichés), puis touchez **Acheté** et prenez la **photo du reçu** : le **code de recharge est lu automatiquement** et pré-rempli (avec une alerte si le compteur ou le montant du reçu ne correspond pas). **Comparez-le avec le reçu** avant d'envoyer ; s'il n'est pas lu, saisissez-le. Le client reçoit le code par notification, dans l'app et par SMS.
+   - **SMS non parti** (crédit SMS épuisé…) : la commande l'indique. Le client a quand même le code dans l'app ; sinon touchez **Envoyer par WhatsApp** (message prêt) ou **Renvoyer le SMS** quand le crédit est rechargé.
 4. Photo oubliée : **Ajouter la photo** sur la commande terminée.
 5. Achat impossible (compteur inconnu…) : **Impossible** + la raison. Le client est **remboursé automatiquement** sur son portefeuille SENGA.
 6. Le **point de caisse du jour** est en haut : commandes achetées au guichet, reste de l'avance de caisse ou montant à rembourser à l'agent.

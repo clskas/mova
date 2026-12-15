@@ -99,6 +99,7 @@ Buy Enka prepaid electricity without going to the counter: you pay in the app, a
 7. Type the code on your meter's keypad.
 
 - **Cancel**: possible as long as the order is not paid.
+- **Chat with the agent**: after payment, this button opens a chat with the SENGA agent (text and photo, for example your meter screen). You get a notification for each reply. The chat stays open 48 h after the order ends, for example if the code does not work.
 - **Purchase impossible** (meter unknown at Enka, for example): you are **refunded automatically** to your SENGA wallet, with the reason.
 - If the service shows "not available yet", SENGA has not opened it in your city yet.
 

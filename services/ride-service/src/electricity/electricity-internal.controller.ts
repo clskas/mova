@@ -4,6 +4,7 @@ import { InternalApiGuard } from '../common/internal-api.guard';
 import { fetchAuthUserBrief } from '../common/internal-lookup.util';
 import type { ElectricityConfig } from './electricity-settings';
 import { ElectricityAgentActionDto, ElectricityVendorMoveDto } from './electricity.dto';
+import { ElectricityChatService } from './electricity-chat.service';
 import { ElectricityService } from './electricity.service';
 
 /** Appelé par admin-service (page « Courant Enka ») et payment-service. */
@@ -11,7 +12,10 @@ import { ElectricityService } from './electricity.service';
 @Controller('internal/electricity')
 @UseGuards(InternalApiGuard)
 export class ElectricityInternalController {
-  constructor(private electricity: ElectricityService) {}
+  constructor(
+    private electricity: ElectricityService,
+    private chat: ElectricityChatService,
+  ) {}
 
   /** Nom de l'agent (affiché au propriétaire et aux collègues). */
   private async agent(dto: ElectricityAgentActionDto) {
@@ -21,12 +25,30 @@ export class ElectricityInternalController {
   }
 
   @Get('orders')
-  list(
+  async list(
     @Query('filter') filter?: string,
     @Query('agentId') agentId?: string,
     @Query('day') day?: string,
   ) {
-    return this.electricity.agentList(filter, { id: agentId ?? '' }, day);
+    const unreadIds = await this.chat.ordersWithUnread();
+    const res = await this.electricity.agentList(filter, { id: agentId ?? '' }, day, unreadIds);
+    const unread = await this.chat.unreadForAgents(res.orders.map((o) => o.id));
+    return {
+      ...res,
+      unreadChats: unreadIds.length,
+      orders: res.orders.map((o) => ({ ...o, unreadMessages: unread.get(o.id) ?? 0 })),
+    };
+  }
+
+  @Get('orders/:id/messages')
+  messages(@Param('id') id: string) {
+    return this.chat.listForAgent(id);
+  }
+
+  @Post('orders/:id/messages')
+  async sendMessage(@Param('id') id: string, @Body() dto: ElectricityAgentActionDto) {
+    const agent = await this.agent(dto);
+    return this.chat.sendFromAgent(id, { id: agent.id, name: agent.name ?? 'Agent SENGA' }, { text: dto.text, photoUrl: dto.photoUrl });
   }
 
   @Get('summary')

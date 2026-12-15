@@ -21,7 +21,9 @@ import {
 import { formatCdf, formatDate } from "@/lib/api";
 import {
   completeElectricityOrder,
+  fetchElectricityChat,
   fetchElectricityOrders,
+  sendElectricityChat,
   fetchElectricitySummary,
   markElectricityImpossible,
   readElectricityReceipt,
@@ -31,6 +33,7 @@ import {
   setElectricityReceiptPhoto,
   takeElectricityOrder,
   uploadElectricityReceipt,
+  type ElectricityChat,
   type ElectricityFilter,
   type ElectricityOrder,
   type ElectricitySummary,
@@ -42,6 +45,7 @@ const TABS: { id: ElectricityFilter; label: string }[] = [
   { id: "mine", label: "Mes commandes" },
   { id: "done", label: "Terminées aujourd’hui" },
   { id: "unpaid", label: "Non payées" },
+  { id: "messages", label: "Messages clients" },
 ];
 
 const IMPOSSIBLE_REASONS = [
@@ -77,6 +81,8 @@ export default function CourantEnkaPage() {
   const [buyTarget, setBuyTarget] = useState<ElectricityOrder | null>(null);
   const [photoTarget, setPhotoTarget] = useState<ElectricityOrder | null>(null);
   const [failTarget, setFailTarget] = useState<ElectricityOrder | null>(null);
+  const [chatTarget, setChatTarget] = useState<ElectricityOrder | null>(null);
+  const [unreadChats, setUnreadChats] = useState(0);
   const [newCount, setNewCount] = useState(0);
   const knownIds = useRef<Set<string> | null>(null);
 
@@ -88,6 +94,7 @@ export default function CourantEnkaPage() {
         setOrders(list.orders);
         setAgentsMode(list.agentsMode);
         setReseller(list.reseller ?? { enabled: false });
+        setUnreadChats(list.unreadChats ?? 0);
         setSummary(sum);
         setError(null);
         if (tab === "open") {
@@ -168,6 +175,9 @@ export default function CourantEnkaPage() {
             }`}
           >
             {t.label}
+            {t.id === "messages" && unreadChats > 0 ? (
+              <span className="ml-2 rounded-full bg-red-500 px-2 py-0.5 text-xs text-white">{unreadChats}</span>
+            ) : null}
           </button>
         ))}
       </div>
@@ -193,6 +203,7 @@ export default function CourantEnkaPage() {
               onImpossible={() => setFailTarget(o)}
               onPhoto={() => setPhotoTarget(o)}
               onResendSms={() => run(o.id, () => resendElectricityCodeSms(o.id))}
+              onChat={() => setChatTarget(o)}
             />
           ))}
         </div>
@@ -205,6 +216,14 @@ export default function CourantEnkaPage() {
         onDone={async () => {
           setBuyTarget(null);
           await load(true);
+        }}
+      />
+      <ChatModal
+        order={chatTarget}
+        readOnly={readOnly}
+        onClose={() => {
+          setChatTarget(null);
+          void load(true);
         }}
       />
       <PhotoModal
@@ -323,6 +342,7 @@ function OrderCard({
   onImpossible,
   onPhoto,
   onResendSms,
+  onChat,
 }: {
   order: ElectricityOrder;
   agentsMode: "MULTIPLE" | "SINGLE";
@@ -336,6 +356,7 @@ function OrderCard({
   onImpossible: () => void;
   onPhoto: () => void;
   onResendSms: () => void;
+  onChat: () => void;
 }) {
   const takenByOther = agentsMode === "MULTIPLE" && o.status === "IN_PROGRESS" && !o.takenByMe && !isManager;
   const canTake = agentsMode === "MULTIPLE" && o.status === "PAID";
@@ -356,6 +377,19 @@ function OrderCard({
         </div>
         <span className={`rounded-full px-3 py-1 text-xs font-medium ${STATUS_COLORS[o.status] ?? ""}`}>{o.statusLabel}</span>
       </div>
+      {o.chatOpen || (o.unreadMessages ?? 0) > 0 ? (
+        <button
+          type="button"
+          onClick={onChat}
+          className={`w-full rounded-lg px-3 py-2 text-left text-sm ${
+            (o.unreadMessages ?? 0) > 0 ? "bg-red-50 font-medium text-red-700" : "bg-indigo-50 text-indigo-700"
+          }`}
+        >
+          {(o.unreadMessages ?? 0) > 0
+            ? `💬 ${o.unreadMessages} message${(o.unreadMessages ?? 0) > 1 ? "s" : ""} du client — répondre`
+            : "💬 Discuter avec le client"}
+        </button>
+      ) : null}
 
       <div className="rounded-xl bg-gray-50 p-3 text-sm space-y-1">
         <div>
@@ -585,6 +619,115 @@ function BuyModal({
         </label>
         <p className="text-xs text-gray-500">Le client reçoit le code par notification et par SMS, et la photo dans l’app.</p>
         {error ? <ErrorBanner message={error} /> : null}
+      </div>
+    </Modal>
+  );
+}
+
+/** Chat avec le client (texte et photos), rafraîchi toutes les 10 s. */
+function ChatModal({ order, readOnly, onClose }: { order: ElectricityOrder | null; readOnly: boolean; onClose: () => void }) {
+  const [chat, setChat] = useState<ElectricityChat | null>(null);
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const orderId = order?.id;
+  useEffect(() => {
+    setChat(null);
+    setText("");
+    setError(null);
+    if (!orderId) return;
+    let alive = true;
+    const refresh = () =>
+      fetchElectricityChat(orderId)
+        .then((c) => alive && setChat(c))
+        .catch((e) => alive && setError(e instanceof Error ? e.message : "Chargement impossible"));
+    void refresh();
+    const timer = setInterval(() => void refresh(), 10_000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [orderId]);
+  if (!order) return null;
+  const send = async (photo?: File | null) => {
+    setSending(true);
+    setError(null);
+    try {
+      const photoUrl = photo ? await uploadElectricityReceipt(photo) : null;
+      setChat(await sendElectricityChat(order.id, text.trim(), photoUrl));
+      setText("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Envoi impossible");
+    } finally {
+      setSending(false);
+    }
+  };
+  return (
+    <Modal open onClose={onClose} title={`Chat — compteur ${order.meterNumber}`}>
+      <div className="space-y-3">
+        <div className="text-xs text-gray-500">
+          Client : {order.holderName} · {order.phone}. Le client voit « Agent SENGA », pas votre nom. Il reçoit une
+          notification à chaque message.
+        </div>
+        <div className="max-h-80 space-y-2 overflow-y-auto rounded-xl bg-gray-50 p-3">
+          {!chat ? (
+            <div className="text-sm text-gray-500">Chargement…</div>
+          ) : chat.messages.length === 0 ? (
+            <div className="text-sm text-gray-500">Aucun message pour l’instant.</div>
+          ) : (
+            chat.messages.map((m) => (
+              <div key={m.id} className={`flex ${m.fromAgent ? "justify-end" : "justify-start"}`}>
+                <div
+                  className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${
+                    m.fromAgent ? "bg-[#6C63FF] text-white" : "bg-white border border-gray-200"
+                  }`}
+                >
+                  <div className="text-[10px] opacity-70">
+                    {m.fromAgent ? m.senderName ?? "Agent" : "Client"} · {formatDate(m.createdAt)}
+                  </div>
+                  {m.photoUrl ? (
+                    <AuthenticatedMedia url={m.photoUrl} alt="Photo" className="my-1 max-h-48 rounded-lg" />
+                  ) : null}
+                  {m.text ? <div className="whitespace-pre-wrap">{m.text}</div> : null}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+        {error ? <div className="text-sm text-red-600">{error}</div> : null}
+        {chat && !chat.open ? (
+          <div className="text-xs text-gray-500">Chat fermé (plus de 48 h après la fin de la commande).</div>
+        ) : !readOnly ? (
+          <div className="space-y-2">
+            <textarea
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              rows={2}
+              maxLength={1000}
+              placeholder="Votre réponse au client…"
+              className="w-full rounded-lg border border-gray-200 p-2 text-sm"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="cursor-pointer text-sm text-[#6C63FF]">
+                📷 Envoyer une photo
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  disabled={sending}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (f) void send(f);
+                  }}
+                />
+              </label>
+              <BtnPrimary onClick={() => void send()} disabled={sending || !text.trim()}>
+                {sending ? "Envoi…" : "Envoyer"}
+              </BtnPrimary>
+            </div>
+          </div>
+        ) : null}
       </div>
     </Modal>
   );

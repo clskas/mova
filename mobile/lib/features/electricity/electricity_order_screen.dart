@@ -12,6 +12,7 @@ import '../../core/theme/mova_colors.dart';
 import '../../core/widgets/mova_screen.dart';
 import '../../core/widgets/mova_widgets.dart';
 import '../booking/payment_screen.dart';
+import 'electricity_chat_screen.dart';
 import 'electricity_screen.dart';
 
 /// Suivi d'une commande de courant : paiement, agent au guichet, code de recharge, reçu.
@@ -189,6 +190,17 @@ class _ElectricityOrderScreenState extends ConsumerState<ElectricityOrderScreen>
             ],
           ),
         ),
+        if (o['chatOpen'] == true) ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.chat_bubble_outline),
+            label: Text(tr('Discuter avec l’agent')),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => ElectricityChatScreen(orderId: widget.orderId)),
+            ),
+          ),
+        ],
         if (_error != null) ...[
           const SizedBox(height: 12),
           MovaErrorBanner(message: _error!),

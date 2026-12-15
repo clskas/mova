@@ -1,7 +1,8 @@
 import { Body, Controller, Get, Param, Post, Request, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { CreateElectricityOrderDto, EstimateElectricityDto } from './electricity.dto';
+import { CreateElectricityOrderDto, ElectricityChatMessageDto, EstimateElectricityDto } from './electricity.dto';
+import { ElectricityChatService } from './electricity-chat.service';
 import { ElectricityService } from './electricity.service';
 
 /** App passager : achat de courant prépayé (Enka). */
@@ -10,7 +11,10 @@ import { ElectricityService } from './electricity.service';
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
 export class ElectricityController {
-  constructor(private electricity: ElectricityService) {}
+  constructor(
+    private electricity: ElectricityService,
+    private chat: ElectricityChatService,
+  ) {}
 
   @Get('config')
   @ApiOperation({ summary: 'Frais, limites et horaires du guichet' })
@@ -40,6 +44,18 @@ export class ElectricityController {
   @ApiOperation({ summary: 'Détail (code de recharge, photo du reçu)' })
   get(@Request() req: { user: { id: string } }, @Param('id') id: string) {
     return this.electricity.getMine(req.user.id, id);
+  }
+
+  @Get('orders/:id/messages')
+  @ApiOperation({ summary: 'Chat avec l’agent SENGA (lecture)' })
+  messages(@Request() req: { user: { id: string } }, @Param('id') id: string) {
+    return this.chat.listForClient(req.user.id, id);
+  }
+
+  @Post('orders/:id/messages')
+  @ApiOperation({ summary: 'Écrire à l’agent SENGA (texte et/ou photo)' })
+  sendMessage(@Request() req: { user: { id: string } }, @Param('id') id: string, @Body() dto: ElectricityChatMessageDto) {
+    return this.chat.sendFromClient(req.user.id, id, dto);
   }
 
   @Post('orders/:id/cancel')

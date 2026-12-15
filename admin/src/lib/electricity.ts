@@ -37,6 +37,10 @@ export type ElectricityOrder = {
   codeSmsSent: boolean | null;
   /** Message prêt à envoyer par WhatsApp. */
   codeMessage: string | null;
+  /** Chat ouvert (du paiement à 48 h après la fin). */
+  chatOpen: boolean;
+  /** Messages du client pas encore lus par un agent. */
+  unreadMessages?: number;
   paidAt: string | null;
   completedAt: string | null;
   refundedAt: string | null;
@@ -44,7 +48,7 @@ export type ElectricityOrder = {
   updatedAt: string;
 };
 
-export type ElectricityFilter = "open" | "mine" | "done" | "unpaid" | "all";
+export type ElectricityFilter = "open" | "mine" | "done" | "unpaid" | "all" | "messages";
 
 export type ElectricitySummary = {
   day: string;
@@ -136,7 +140,12 @@ const BASE = "/api/admin/electricity";
 
 export function fetchElectricityOrders(filter: ElectricityFilter, day?: string) {
   const q = new URLSearchParams({ filter, ...(day ? { day } : {}) });
-  return apiFetch<{ agentsMode: "MULTIPLE" | "SINGLE"; reseller?: ResellerStatus; orders: ElectricityOrder[] }>(
+  return apiFetch<{
+    agentsMode: "MULTIPLE" | "SINGLE";
+    reseller?: ResellerStatus;
+    unreadChats?: number;
+    orders: ElectricityOrder[];
+  }>(
     `${BASE}/orders?${q}`,
   );
 }
@@ -164,6 +173,22 @@ export const completeElectricityOrder = (
   });
 export const setElectricityReceiptPhoto = (id: string, receiptPhotoUrl: string) =>
   post<ElectricityOrder>(`/orders/${id}/receipt-photo`, { receiptPhotoUrl });
+export type ElectricityChatMessage = {
+  id: string;
+  fromAgent: boolean;
+  mine: boolean;
+  senderName: string | null;
+  text: string;
+  photoUrl: string | null;
+  read: boolean;
+  createdAt: string;
+};
+export type ElectricityChat = { open: boolean; messages: ElectricityChatMessage[] };
+
+export const fetchElectricityChat = (id: string) => apiFetch<ElectricityChat>(`${BASE}/orders/${id}/messages`);
+export const sendElectricityChat = (id: string, text: string, photoUrl?: string | null) =>
+  post<ElectricityChat>(`/orders/${id}/messages`, { text, ...(photoUrl ? { photoUrl } : {}) });
+
 export const readElectricityReceipt = (id: string, receiptPhotoUrl: string) =>
   post<{ available: boolean; rechargeCode: string | null; warnings: string[]; notes?: string | null }>(
     `/orders/${id}/read-receipt`,

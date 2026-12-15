@@ -10,6 +10,7 @@ import {
   validatePhoneRdc,
 } from '@mova/shared';
 import { runAiVision } from '../common/ai-vision.util';
+import { electricityChatOpen } from './electricity-chat.service';
 import { fetchServicePaymentStatus, fetchServicePaymentStatuses } from '../common/payment-status.util';
 import { sendPlatformSms } from '../common/sms-notify.util';
 import { PlatformConfigService } from '../platform/platform-config.service';
@@ -257,6 +258,8 @@ export class ElectricityService {
       completedAt: o.completedAt,
       refundedAt: o.refundedAt,
       createdAt: o.createdAt,
+      /** Chat avec l'agent SENGA : du paiement à 48 h après la fin. */
+      chatOpen: electricityChatOpen(o),
     };
   }
 
@@ -403,7 +406,7 @@ export class ElectricityService {
 
   // ─── Agent Enka ────────────────────────────────────────────────────────────
 
-  async agentList(filter: string | undefined, agent: ElectricityAgent, day?: string) {
+  async agentList(filter: string | undefined, agent: ElectricityAgent, day?: string, onlyIds?: string[]) {
     const recentUnpaid = await this.prisma.electricityOrder.findMany({
       where: {
         status: ElectricityOrderStatus.AWAITING_PAYMENT,
@@ -430,6 +433,11 @@ export class ElectricityService {
       }
       case 'unpaid':
         where = { status: ElectricityOrderStatus.AWAITING_PAYMENT };
+        break;
+      case 'messages':
+        // Commandes où le client attend une réponse dans le chat.
+        where = { id: { in: onlyIds ?? [] } };
+        orderBy = { updatedAt: 'desc' };
         break;
       case 'all':
         where = {};

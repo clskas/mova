@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { PaymentMethod, Prisma } from '@prisma/client';
 import { INTERNAL_API_KEY, serviceUrl } from '@mova/shared';
 import { PrismaService } from '../prisma/prisma.service';
+import { PartnerAdvanceService } from '../payouts/partner-advance.service';
 import { planDriverPayout, planFoodSettlement, planRentalOwner } from '../payouts/payout-plan';
 
 /**
@@ -43,7 +44,10 @@ export class MoneyControlService {
   private readonly logger = new Logger(MoneyControlService.name);
   private running = false;
 
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private advances: PartnerAdvanceService,
+  ) {}
 
   async latest() {
     return this.prisma.moneyControlRun.findFirst({ orderBy: { startedAt: 'desc' } });
@@ -287,7 +291,9 @@ export class MoneyControlService {
           cash,
         });
         const restaurantsDue = cash ? 0 : plan.restaurantCredits.reduce((a, b) => a + b, 0);
-        this.push(out, job, 'JOB_SHARE', restaurantsDue, ledger.creditByRef(`DELIVERY_FOOD_RESTAURANT:${job.referenceId}`), 'Part des restaurants différente du calcul.');
+        // Une part payée par l'avance SENGA chez le partenaire compte comme versée.
+        const paidFromAdvance = cash ? 0 : await this.advances.purchasedForDelivery(job.referenceId);
+        this.push(out, job, 'JOB_SHARE', restaurantsDue, ledger.creditByRef(`DELIVERY_FOOD_RESTAURANT:${job.referenceId}`) + paidFromAdvance, 'Part des restaurants différente du calcul.');
         this.push(out, job, 'JOB_SHARE', plan.courierWalletCredit, ledger.creditByRef(`DELIVERY_PAYOUT:${job.referenceId}`), 'Part du livreur différente du calcul.');
         this.push(out, job, 'JOB_SHARE', plan.courierPromoTopUp, ledger.creditByRef(`PROMO_TOPUP:DELIVERY:${job.referenceId}`), 'Compensation promo du livreur différente du calcul.');
         if (cash) {

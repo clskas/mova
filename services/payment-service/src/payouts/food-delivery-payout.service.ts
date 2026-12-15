@@ -6,6 +6,7 @@ import { WalletService } from '../wallet/wallet.service';
 import { DriverPayoutService } from './driver-payout.service';
 import { DriverDebtLedgerService } from '../ledger/driver-debt-ledger.service';
 import { planFoodSettlement } from './payout-plan';
+import { PartnerAdvanceService } from './partner-advance.service';
 
 type FoodSettlement = {
   referenceType: string;
@@ -32,6 +33,7 @@ export class FoodDeliveryPayoutService {
     private wallet: WalletService,
     private driverPayouts: DriverPayoutService,
     private debtLedger: DriverDebtLedgerService,
+    private advances: PartnerAdvanceService,
   ) {}
 
   private restaurantReference(deliveryId: string, restaurantId: string) {
@@ -52,6 +54,12 @@ export class FoodDeliveryPayoutService {
     const reference = this.restaurantReference(deliveryId, restaurantId);
     if (await this.alreadyCredited(reference)) {
       return { credited: false, reason: 'already_credited' as const, reference };
+    }
+
+    // Partenaire déjà payé par l'avance SENGA déposée chez lui : rien à verser.
+    const advance = await this.advances.tryConsume(restaurantId, deliveryId, amount);
+    if (advance.used) {
+      return { credited: false, reason: 'paid_from_advance' as const, amountCdf: amount, advanceBalanceCdf: advance.balanceCdf };
     }
 
     const label = `Vente repas commande ${deliveryId.slice(0, 8)}`;
@@ -119,6 +127,31 @@ export class FoodDeliveryPayoutService {
       // Espèces : le livreur détient le cash (part resto incluse). On n'avance PAS
       // le wallet restaurant — dette RESTAURANT_SHARE, crédit au règlement guichet.
       if (isCash) {
+        // Avance SENGA chez ce partenaire : le produit est déjà payé. Le livreur reverse
+        // quand même cette part (espèces du client) — à SENGA, pas au partenaire.
+        const advance = (await this.alreadyCredited(this.restaurantReference(deliveryId, restaurant.restaurantId)))
+          ? { used: false }
+          : await this.advances.tryConsume(restaurant.restaurantId, deliveryId, restaurant.netCdf);
+        if (advance.used) {
+          if (driverUserId) {
+            await this.debtLedger.recordDebt({
+              driverUserId,
+              referenceType: 'DELIVERY',
+              referenceId: deliveryId,
+              category: CashDebtCategory.RESTAURANT_SHARE,
+              amountCdf: restaurant.netCdf,
+              referenceSuffix: `ADVANCE:${restaurant.restaurantId}`,
+              description: `Part produit payée par l'avance SENGA — à reverser à SENGA, commande ${deliveryId.slice(0, 8)}`,
+            });
+          }
+          restaurantResults.push({
+            credited: false,
+            reason: 'paid_from_advance',
+            amountCdf: Math.round(restaurant.netCdf),
+            restaurantId: restaurant.restaurantId,
+          });
+          continue;
+        }
         if (driverUserId) {
           await this.debtLedger.recordDebt({
             driverUserId,

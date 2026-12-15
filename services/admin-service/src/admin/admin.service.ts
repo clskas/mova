@@ -2604,6 +2604,11 @@ export class AdminService {
     return this.proxy('ride', `/internal/electricity${path}`, init);
   }
 
+  /** Avances SENGA chez les partenaires (payment-service). */
+  partnerAdvanceRequest(path: string, init: RequestInit = { method: 'GET' }) {
+    return this.proxy('payment', `/internal/partner-advances${path}`, init);
+  }
+
     listMovingVehicleCategories() {
     return this.fetchJson('ride', '/internal/moving-vehicle-categories').catch(() => []);
   }

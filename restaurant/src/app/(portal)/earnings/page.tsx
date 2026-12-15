@@ -20,6 +20,7 @@ import {
 import { toUserErrorMessage } from "@/lib/user-messages";
 import { PartnerWithdrawPanel } from "@/components/PartnerWithdrawPanel";
 import { WalletMovementHistory } from "@/components/WalletMovementHistory";
+import { SengaAdvancePanel } from "@/components/SengaAdvancePanel";
 
 export default function EarningsPage() {
   const searchParams = useSearchParams();
@@ -149,6 +150,8 @@ export default function EarningsPage() {
           <WalletMovementHistory refreshKey={walletHistoryRefresh} />
         </>
       )}
+
+      <SengaAdvancePanel />
 
       <section className="rounded-xl border border-gray-100 bg-white p-4 space-y-3">
         <h3 className="font-medium text-sm text-gray-700">Recherche avancée & rapports</h3>

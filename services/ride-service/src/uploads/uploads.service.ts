@@ -17,11 +17,11 @@ import { basename, join, resolve, sep } from 'path';
 import { PrismaService } from '../prisma/prisma.service';
 
 const MAX_BYTES = 5 * 1024 * 1024;
-type UploadCategory = 'parcels' | 'menu' | 'vehicles' | 'moving' | 'kyc' | 'electricity';
+type UploadCategory = 'parcels' | 'menu' | 'vehicles' | 'moving' | 'kyc' | 'electricity' | 'advance';
 
 /** Justificatifs personnels (KYC, reçus de courant) : bucket privé. */
 function isPrivateCategory(category: UploadCategory): boolean {
-  return category === 'kyc' || category === 'electricity';
+  return category === 'kyc' || category === 'electricity' || category === 'advance';
 }
 
 @Injectable()
@@ -117,6 +117,11 @@ export class UploadsService implements OnModuleInit {
 
   async uploadElectricityReceipt(base64: string, mimeType = 'image/jpeg') {
     return this.uploadImage('electricity', base64, mimeType);
+  }
+
+  /** Reçu signé d'un dépôt d'argent chez un partenaire (avance SENGA). */
+  async uploadAdvanceReceipt(base64: string, mimeType = 'image/jpeg') {
+    return this.uploadImage('advance', base64, mimeType);
   }
 
   private mimeForFilename(filename: string, fallback?: string): string {

@@ -208,6 +208,12 @@ export class RestaurantPortalController {
     return this.portal.getEarnings(req.user.id);
   }
 
+  @Get('advance')
+  @ApiOperation({ summary: 'Avance déposée par SENGA chez ce partenaire : solde et mouvements' })
+  advance(@Request() req: { user: { id: string } }, @Query('month') month?: string) {
+    return this.portal.getAdvance(req.user.id, month);
+  }
+
   @Get('earnings/report')
   @ApiOperation({ summary: 'Rapport financier filtré (JSON)' })
   earningsReport(

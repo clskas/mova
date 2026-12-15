@@ -85,6 +85,40 @@ export class RestaurantPortalService {
     return { buffer, filename };
   }
 
+  /**
+   * Avance SENGA chez ce partenaire (payment-service). Le partenaire voit le même solde
+   * que SENGA ; rien n'est renvoyé s'il n'a pas d'avance.
+   */
+  async getAdvance(ownerUserId: string, month?: string) {
+    const restaurant = await this.getRestaurantForOwner(ownerUserId);
+    const q = month && /^\d{4}-\d{2}$/.test(month) ? `?month=${month}` : '';
+    try {
+      const res = await fetch(serviceUrl('payment', `/internal/partner-advances/${restaurant.id}${q}`), {
+        headers: { 'x-internal-api-key': INTERNAL_API_KEY },
+      });
+      if (!res.ok) return { account: null, entries: [], month: null };
+      const data = (await res.json()) as {
+        account: { enabled: boolean; balanceCdf: number; lowThresholdCdf: number; low: boolean; owedToPartnerCdf: number } | null;
+        month: unknown;
+        entries: Array<Record<string, unknown>>;
+      };
+      if (!data.account) return { account: null, entries: [], month: null };
+      return {
+        account: {
+          enabled: data.account.enabled,
+          balanceCdf: data.account.balanceCdf,
+          low: data.account.low,
+          owedToPartnerCdf: data.account.owedToPartnerCdf,
+        },
+        month: data.month,
+        // Pas les noms du staff SENGA côté partenaire.
+        entries: data.entries.map(({ createdByName: _n, ...e }) => e),
+      };
+    } catch {
+      return { account: null, entries: [], month: null };
+    }
+  }
+
   async getRestaurantForOwner(ownerUserId: string, entityId?: string | null) {
     const id = entityId?.trim() || getPartnerEntityId();
     if (id) {

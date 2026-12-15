@@ -74,6 +74,15 @@ Disponible pour supermarché, pharmacie et boutique.
 
 - **Commandes** : préparer, suivre, accepter.
 - **Paramètres** : localisation du magasin, disponibilité. Les livraisons sont toujours assurées par les livreurs SENGA (pas de flotte partenaire).
-- **Revenus** : encaissements en CDF.
+- **Revenus** : encaissements en CDF. Si SENGA a déposé une **avance** chez vous, le bloc **Avance SENGA chez vous** y apparaît (voir ci-dessous).
 
 Vous êtes payé à l’enlèvement. Le livreur SENGA est payé après le PIN client.
+
+## Avance SENGA
+
+Pour certains partenaires, SENGA dépose de l'argent à l'avance pour payer ses commandes.
+
+- Dans **Revenus**, le bloc **Avance SENGA chez vous** affiche le **solde** restant, les dépôts et les commandes déduites du mois, et l'historique (bouton **Imprimer le relevé**).
+- Chaque commande livrée est payée sur ce solde (au prix partenaire) : elle n'arrive pas sur votre portefeuille SENGA, vous avez déjà reçu l'argent.
+- Quand le solde est épuisé (au-delà de la limite fixée par SENGA), vos commandes sont de nouveau payées normalement.
+- Le bloc n'apparaît pas si SENGA n'a pas d'avance chez vous.

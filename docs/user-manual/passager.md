@@ -111,6 +111,22 @@ Sur **Taxi** (voiture uniquement, pas moto), activez le bascule **Partagé (Pool
 6. Indiquez l’adresse de livraison et commandez.
 7. Suivez la livraison en temps réel (position + trace du trajet).
 
+## 5.1 Sombela nga Courant (courant prépayé Enka)
+
+Achetez du courant prépayé Enka sans aller au guichet : vous payez dans l'app, un agent SENGA achète le courant pour vous et vous recevez le code de recharge.
+
+1. Appuyez sur **Livraisons**, puis **Sombela nga Courant** (selon le réglage de SENGA, la tuile peut aussi être directement sur l'accueil).
+2. Saisissez le **numéro du compteur** (tel qu'il est écrit sur votre compteur ou votre carte), le **nom du titulaire** et le **téléphone** qui recevra le code par SMS.
+3. Indiquez le **montant de courant** en FC (entre le minimum et le maximum affichés). L'app affiche les frais SENGA et le **total à payer**.
+4. Appuyez sur **Payer** : portefeuille SENGA ou Mobile Money.
+5. Un agent SENGA achète votre courant. Si le guichet Enka est fermé, la commande est traitée à l'ouverture (l'app vous prévient avant de payer).
+6. Vous recevez le **code de recharge** par notification et par SMS ; il reste visible dans **Mes commandes de courant** (bouton **Copier le code**), avec la **photo du reçu** si l'agent l'a envoyée.
+7. Tapez le code sur le clavier de votre compteur.
+
+- **Annuler** : possible tant que la commande n'est pas payée.
+- **Achat impossible** (compteur inconnu chez Enka, par exemple) : vous êtes **remboursé automatiquement** sur votre portefeuille SENGA, avec la raison.
+- Si le service affiche « pas encore disponible », SENGA ne l'a pas encore ouvert dans votre ville.
+
 ## 6. Courses & commissions
 
 1. Appuyez sur **Courses & commissions**.

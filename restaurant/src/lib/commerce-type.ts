@@ -193,6 +193,15 @@ export function commerceHelpChapters(type: CommerceType) {
         "Dans Paramètres, indiquez si vous acceptez les commandes.",
       ],
     },
+    {
+      title: "Avance SENGA (si SENGA a déposé de l'argent chez vous)",
+      steps: [
+        "Ouvrez Revenus : le bloc « Avance SENGA chez vous » affiche le solde restant, les dépôts et les commandes déduites du mois.",
+        "Chaque commande livrée est payée sur ce solde, au prix partenaire : elle n'arrive pas sur votre portefeuille, l'argent vous a déjà été remis.",
+        "Quand le solde est épuisé, vos commandes sont de nouveau payées normalement.",
+        "Bouton « Imprimer le relevé » : relevé du mois. Sans avance SENGA, le bloc n'apparaît pas.",
+      ],
+    },
   ];
 }
 

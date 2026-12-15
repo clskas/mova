@@ -54,6 +54,8 @@ Source technique : `admin/src/lib/rbac.ts`.
 | **Abonnements** | Offres abonnement passagers |
 | **Portefeuille** | Soldes et opérations wallet |
 | **Communes** | Zones de service par ville |
+| **Sombela nga Courant** | Commandes de courant prépayé Enka à traiter par l'agent ; réglages du service ; solde SENGA chez Enka (voir ci-dessous) |
+| **Avances chez les partenaires** | Argent déposé par SENGA chez certains partenaires et déduit à chaque commande (voir ci-dessous) |
 
 ## Suivi GPS (traces de route)
 
@@ -220,3 +222,56 @@ Cinq interrupteurs, tous désactivés au départ :
 - **Protéger l'argent** : détection de fraude (suspension facultative), contrôle nocturne des recharges non créditées, panne d'opérateur Mobile Money (avertissement dans l'app + alerte).
 - **Moins de travail** : dédommagement automatique, ticket sur mauvaise note (Alertes staff), relance des dossiers chauffeurs, paiement hebdomadaire des chauffeurs volontaires (vers leur propre numéro seulement), relevés mensuels, rappel d'entretien.
 - Tout est **désactivé** au départ ; les options qui coûtent de l'argent sont signalées.
+
+## Sombela nga Courant (courant prépayé Enka)
+
+Le client paie son courant dans l'app ; un agent SENGA l'achète et lui envoie le code de recharge.
+
+### Créer un agent
+
+Utilisateurs → compte staff (rôle Support) → cocher seulement **« Sombela nga Courant — traiter les commandes (agent Enka) »**.
+
+### Traiter les commandes (agent)
+
+1. Ouvrez **Sombela nga Courant**. L'onglet **À traiter** liste les commandes payées, la plus ancienne en premier (un bandeau signale les nouvelles).
+2. Avec plusieurs agents, touchez **Prendre** avant d'aller au guichet : la commande vous est réservée. **Rendre** la remet dans la file.
+3. Achetez le courant (compteur, nom du titulaire et montant sont affichés), puis touchez **Acheté** : saisissez le **code de recharge** tel qu'il est sur le reçu Enka et, si possible, la **photo du reçu**. Le client reçoit le code par notification et SMS.
+4. Photo oubliée : **Ajouter la photo** sur la commande terminée.
+5. Achat impossible (compteur inconnu…) : **Impossible** + la raison. Le client est **remboursé automatiquement** sur son portefeuille SENGA.
+6. Le **point de caisse du jour** est en haut : commandes achetées au guichet, reste de l'avance de caisse ou montant à rembourser à l'agent.
+
+### Réglages (droit « Sombela nga Courant — réglages »)
+
+**Courant Enka → Réglages** :
+
+- **Service ouvert aux clients** (fermé par défaut) et **emplacement de la tuile** : dans « Livraisons » (défaut) ou sur l'accueil.
+- **1. Frais SENGA** : montant fixe, pourcentage ou gratuit (un exemple de prix s'affiche).
+- **2. Montant** minimum et maximum.
+- **3. Horaires du guichet** (jours, heures) et ce qui se passe hors horaires : accepter (traité à l'ouverture) ou refuser.
+- **4. Agents** : plusieurs (chacun prend sa commande) ou un seul.
+- **5. Rémunération de l'agent** : salaire hors app, ou part des frais versée sur son portefeuille.
+- **6. Argent pour acheter** : avance de caisse confiée chaque jour, ou l'agent avance et SENGA rembourse.
+- **7. Recharge par SENGA (compte revendeur Enka)** : voir ci-dessous. Le droit « réglages » permet aussi de traiter une commande prise par un autre agent.
+
+### Recharge par SENGA (après l'accord avec Enka)
+
+Désactivée par défaut : tant qu'elle est éteinte, les agents achètent au guichet comme d'habitude.
+
+- **Solde SENGA chez Enka** (droit « Sombela nga Courant — solde SENGA chez Enka ») : enregistrez chaque **achat de crédit** fait chez Enka (montant, note, photo du reçu) ; faites une **correction** (motif obligatoire) pour coller au relevé Enka. Le solde, l'alerte de seuil et le **relevé du mois** (imprimable) sont sur cette page.
+- **Mode portail revendeur** : l'agent génère le code sur le portail Enka de SENGA. En envoyant le code, il choisit **Portail revendeur SENGA** (proposé quand le solde suffit) ou **Guichet Enka**. Les ventes du portail sont déduites du solde et ne comptent pas dans le point de caisse de l'agent.
+- **Mode automatique** : le code est demandé à Enka sans agent, dès le paiement. Il ne fonctionne qu'une fois la connexion Enka branchée (la page Réglages l'indique). Si le solde ne suffit pas ou si Enka ne répond pas, la commande revient aux agents.
+- Un solde **négatif** signale un écart : comparez avec le relevé Enka et corrigez.
+
+## Avances chez les partenaires
+
+SENGA dépose de l'argent chez certains partenaires (restaurants, magasins). Chaque commande livrée de ce partenaire est payée sur ce solde au lieu d'être versée sur son portefeuille. Les autres partenaires sont payés normalement.
+
+Droits : **« Avances chez les partenaires — voir les soldes »** (lecture) et **« — enregistrer dépôts et corrections »** (gestion).
+
+1. **Avances chez les partenaires → Ouvrir une avance** : choisissez le partenaire, le **seuil d'alerte** et la **limite négative** (jusqu'où une commande est encore payée sur l'avance quand le solde est épuisé ; au-delà, le partenaire est payé normalement).
+2. **Dépôt** : montant, moyen (espèces, Mobile Money, virement…), note et photo du reçu signé. Un double clic n'enregistre qu'une fois.
+3. Chaque commande retire le **prix partenaire** du solde. En espèces, le livreur rapporte l'argent à SENGA au lieu de le donner au partenaire.
+4. **Reprise** (argent récupéré, plafonnée au solde) et **correction** (motif obligatoire).
+5. La liste montre le solde de chaque partenaire, ceux sous le seuil et ce que SENGA doit aux partenaires en négatif. Le détail donne le **relevé du mois** imprimable.
+6. Décochez **Activée** pour mettre une avance en pause : le partenaire est payé normalement et le solde reste intact.
+7. Le partenaire voit son solde et son relevé dans son portail (**Revenus**).

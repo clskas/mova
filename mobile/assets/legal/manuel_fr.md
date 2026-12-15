@@ -44,15 +44,41 @@ Les services **Wallet SENGA** et **Historique** sont en bas de la grille. Vous y
 7. Sous la carte, utilisez les **filtres POI** (Marchés, Hôpitaux, Universités, Pharmacies) pour afficher les points d'intérêt à proximité.
 8. L'autocomplétion de destination inclut les **lieux SENGA** (marchés, hôpitaux, etc.) en plus des communes.
 
+**Paiement par votre entreprise** : si votre entreprise a un compte SENGA et vous a ajouté, choisissez « Payé par … » au paiement de la course : rien n'est débité de votre portefeuille.
+
+**Sécurité pendant la course** : si votre course reste arrêtée longtemps ou fait un grand détour, SENGA vous envoie « Tout va bien ? ». En cas de danger, appuyez sur **SOS**.
+
+**Noter le chauffeur** : en plus des étoiles, vous pouvez noter la propreté, la conduite, la ponctualité et l'amabilité (facultatif).
+
+**Parrainage** : Profil → Parrainage. Partagez votre code ou votre **lien d'invitation** (bouton Partager) ; quand votre proche termine sa première course ou livraison, vous recevez tous les deux un crédit sur votre portefeuille (quand SENGA ouvre le parrainage). Celui qui ouvre le lien voit votre code ; sur Android, le code est déjà rempli à l'inscription après l'installation ; sur iPhone et sur le site, il le saisit dans « J'ai un code de parrainage » à l'inscription. On peut aussi saisir le code plus tard dans Profil → Parrainage, dans les premiers jours après l'inscription.
+
+**Attente du chauffeur** : quand votre chauffeur est arrivé, les **5 premières minutes d'attente sont gratuites** (vous recevez un SMS). Au-delà, chaque minute est ajoutée au prix de la course, au tarif par minute de la gamme, avec un plafond (20 minutes facturées au plus). Soyez prêt quand le chauffeur arrive !
+
+**Forte demande** : quand beaucoup de passagers cherchent un chauffeur au même endroit et que peu de chauffeurs sont libres, le prix peut augmenter (par exemple +20 % ou +40 %). L'app affiche **« Forte demande »** avec le pourcentage **avant** que vous commandiez : vous pouvez attendre quelques minutes ou choisir une autre gamme.
+
+**Frais d'annulation (taxi / moto-taxi)** : annuler après le délai gratuit suivant l'acceptation, ou être absent quand le chauffeur est arrivé, entraîne des frais (affichés au moment d'annuler). Ils sont **prélevés sur votre portefeuille** et versés au chauffeur. Si votre solde ne suffit pas, ils seront prélevés avant votre prochaine course : rechargez du montant indiqué.
+
+**Commander à la voix** : sur l'écran Taxi, appuyez sur le micro (« Commander à la voix ») et dites par exemple « une moto pour Limete, 7e rue » ou « une voiture de Gombe au marché central ». SENGA remplit le départ (votre position si vous ne le dites pas), la destination et la gamme ; si plusieurs lieux correspondent, choisissez le bon. Vérifiez le trajet et le prix, puis confirmez : rien n'est commandé sans votre confirmation. Fonctionne en français ; autorisez le micro la première fois.
+
+**Autres commandes vocales** (micro en haut de l'écran) :
+- sur l'accueil : **« taxi »**, **« livraison »**, **« colis »**, **« repas »**, **« planifier »**, **« covoiturage »**, **« location »**, **« déménagement »**, **« wallet »**, **« historique »**, **« ma course »** (ouvre la course ou la livraison en cours) ;
+- pendant la recherche d'un chauffeur : **« annuler »** ;
+- pendant la course : **« appeler »** (le chauffeur), **« partager »**, **« SOS »**, **« annuler »**, **« payer »**, **« j'ai payé »** (espèces) ;
+- pendant une livraison ou une commande repas : **« annuler »**, **« payer »**, **« j'ai payé »**, **« colis reçu »**.
+
+Annuler, déclarer un paiement en espèces ou confirmer une réception demande **toujours une confirmation** : l'application pose la question à voix haute et vous répondez « oui » ou « non » (ou vous touchez le bouton). Les mots sont reconnus par votre téléphone : votre voix n'est ni enregistrée ni envoyée au chauffeur. Parlez dans la langue de l'application : français, anglais ou swahili (le lingala n'est pas reconnu par les téléphones : quelques mots courants comme « nafuti » ou « longola » peuvent marcher, sinon parlez français). **Micro automatique** : le micro s'ouvre aussi tout seul quelques secondes (l'icône devient rouge) sur l'écran de commande, quand votre chauffeur arrive, à la fin de la course, et quand votre livraison arrive ou est livrée : parlez sans toucher l'écran. Il ne s'ouvre que si vous avez déjà autorisé le micro, et se ferme de lui-même. Pour le couper : **Mon profil → Micro automatique**.
+
+**Course non réglée** : si vous partez sans payer dans l'app, SENGA vous le rappelle (5 min, puis 2 h avec un SMS). Payez la course, ou indiquez **« J'ai payé en espèces »** si vous avez payé le chauffeur. Le chauffeur peut aussi confirmer avoir reçu les espèces. Sans réponse après 24 h, un litige est ouvert et les nouvelles commandes sont bloquées jusqu'au règlement.
+
 ## 2.1 Course Partagée (Pool)
 
 Sur **Taxi** (voiture uniquement, pas moto), activez le bascule **Partagé (Pool)** avant de confirmer.
 
 1. Estimez le prix : le tarif Pool est **réduit** par rapport à une course exclusive (ordre de grandeur −35 %).
 2. Confirmez : SENGA cherche un véhicule qui peut accepter plusieurs passagers sur des trajets compatibles.
-3. Vous pouvez **rejoindre** une course déjà en cours si un siège est libre — le suivi s’ouvre directement si un chauffeur est déjà assigné.
+3. Vous pouvez **rejoindre** une course déjà en cours si un siège est libre — le suivi s’ouvre directement si un chauffeur est déjà assigné. Le détour est mesuré **par la route** (2,5 km au plus) et une course déjà commencée n'accepte un nouveau passager que s'il est sur le chemin : les passagers à bord ne font pas de grand détour.
 4. Après votre dépose, payez **votre place** (portefeuille, Mobile Money ou espèces) — pas le total de tous les passagers.
-5. Des détours sont possibles pour prendre / déposer d’autres passagers.
+5. De petits détours sont possibles pour prendre / déposer d’autres passagers ; le chauffeur suit l'ordre d'arrêts le plus court.
 
 > **Différence avec le Covoiturage** : le Pool est une course taxi **à la demande**. Le **Covoiturage** (menu dédié) reste un trajet **planifié** type BlaBlaCar (places sur un trajet publié à l’avance).
 
@@ -62,8 +88,9 @@ Sur **Taxi** (voiture uniquement, pas moto), activez le bascule **Partagé (Pool
 2. Renseignez l'adresse d'enlèvement et de livraison.
 3. Sélectionnez la catégorie de poids (documents, petit, moyen, grand).
 4. Ajoutez une photo (optionnel).
-5. Estimez, confirmez, puis suivez votre colis.
-6. Sur l'écran de suivi, la **trace GPS** (ligne sur la carte) montre le parcours du livreur.
+5. Appuyez sur **Estimer le prix** : l'application propose le véhicule adapté à votre colis (moto pour les documents et petits colis, voiture pour un colis moyen, tripoteur pour un gros colis, camionnette ou camion pour les très gros), marqué **Recommandé**, avec le prix de chaque véhicule. Vous pouvez choisir un autre véhicule de la liste ; un véhicule trop petit pour le colis n'est pas proposé.
+6. Confirmez, puis suivez votre colis. Seuls les livreurs ayant le véhicule choisi reçoivent la demande.
+7. Sur l'écran de suivi, la **trace GPS** (ligne sur la carte) montre le parcours du livreur.
 
 ## 4. Réservation planifiée
 
@@ -86,6 +113,22 @@ Sur **Taxi** (voiture uniquement, pas moto), activez le bascule **Partagé (Pool
 6. Indiquez l’adresse de livraison et commandez.
 7. Suivez la livraison en temps réel (position + trace du trajet).
 
+## 5.1 Sombela nga Courant (courant prépayé Enka)
+
+Achetez du courant prépayé Enka sans aller au guichet : vous payez dans l'app, un agent SENGA achète le courant pour vous et vous recevez le code de recharge.
+
+1. Appuyez sur **Livraisons**, puis **Sombela nga Courant** (selon le réglage de SENGA, la tuile peut aussi être directement sur l'accueil).
+2. Saisissez le **numéro du compteur** (tel qu'il est écrit sur votre compteur ou votre carte), le **nom du titulaire** et le **téléphone** qui recevra le code par SMS.
+3. Indiquez le **montant de courant** en FC (entre le minimum et le maximum affichés). L'app affiche les frais SENGA et le **total à payer**.
+4. Appuyez sur **Payer** : portefeuille SENGA ou Mobile Money.
+5. Un agent SENGA achète votre courant. Si le guichet Enka est fermé, la commande est traitée à l'ouverture (l'app vous prévient avant de payer).
+6. Vous recevez le **code de recharge** par notification et par SMS ; il reste visible dans **Mes commandes de courant** (bouton **Copier le code**), avec la **photo du reçu** si l'agent l'a envoyée.
+7. Tapez le code sur le clavier de votre compteur.
+
+- **Annuler** : possible tant que la commande n'est pas payée.
+- **Achat impossible** (compteur inconnu chez Enka, par exemple) : vous êtes **remboursé automatiquement** sur votre portefeuille SENGA, avec la raison.
+- Si le service affiche « pas encore disponible », SENGA ne l'a pas encore ouvert dans votre ville.
+
 ## 6. Courses & commissions
 
 1. Appuyez sur **Courses & commissions**.
@@ -105,6 +148,8 @@ Sur **Taxi** (voiture uniquement, pas moto), activez le bascule **Partagé (Pool
 3. **Réserver** : sélectionnez un trajet, choisissez le nombre de places et confirmez. Vous voyez le récapitulatif conducteur et pouvez contacter le conducteur (téléphone masqué).
 4. **Mes réservations** : consultez vos trajets réservés. Annulez avant le départ si besoin.
 5. **Détail trajet** : carte du parcours, timeline (Publié → Places réservées → En route → Terminé).
+6. **Paiement** : vous payez votre place après le trajet. Si le conducteur vous a marqué **Absent**, vous n'avez rien à payer. S'il ne vous a pas confirmé **Monté** et que vous n'étiez pas dans le trajet, appuyez sur **« Je n'ai pas voyagé »** : rien à payer.
+7. Une place impayée (hors espèces en attente) bloque les nouvelles réservations de covoiturage jusqu'au paiement.
 
 > La publication de trajets est réservée aux **chauffeurs SENGA** (app Chauffeur, KYC approuvé). Ce n’est **pas** le Pool taxi (section 2.1).
 
@@ -131,6 +176,7 @@ Sur **Taxi** (voiture uniquement, pas moto), activez le bascule **Partagé (Pool
 5. Vérifiez le prix (trajet + frais fixes + volume × engin) et confirmez.
 6. Les chauffeurs **utilitaire ou camion** assez grands sont prévenus ; le **premier qui accepte** prend votre déménagement. Vous êtes notifié dès qu'un chauffeur est assigné.
 7. Vous pouvez **annuler** tant que le déménagement n'a pas commencé. À la fin, payez depuis l'app ou en espèces.
+8. **Volume réel** : sur place, le chauffeur indique le volume constaté. S'il dépasse de plus de 10 % ce que vous avez déclaré, le prix est ajusté au volume réel et vous recevez un SMS avec le nouveau prix ; vous pouvez encore annuler sans frais avant le départ.
 
 ## 11. Wallet SENGA
 
@@ -142,7 +188,8 @@ Carte en **dernière ligne** de l'accueil (ou icône portefeuille dans la barre 
 - **Après une course en espèces**, vous pouvez **commander une nouvelle course** même si le chauffeur n’a pas encore confirmé. Le paiement reste en attente jusqu’à **Cash reçu**, votre déclaration **« J’ai payé en espèces »**, ou une **clôture automatique sous 24 h**.
 - Le bouton **J’ai payé en espèces** est sur l’écran de paiement espèces, sur le **suivi** tant que le paiement est en attente, et dans la fenêtre de **litige** si le chauffeur ou le livreur a cliqué **Cash non reçu**. Cette déclaration n’efface pas le litige : le chauffeur doit encore confirmer **J’ai reçu les espèces**, ou vous payez autrement, ou le support clôture le dossier.
 - Si le chauffeur signale **Cash non reçu**, un **litige** s’ouvre : vous ne pourrez plus commander tant que le litige n’est pas résolu (confirmation chauffeur, paiement alternatif, ou support SENGA).
-- Les changements de statut de course (acceptée, chauffeur arrivé, en cours, terminée) et les rappels de course planifiée arrivent par **notification de l’application**. Aucun SMS opérateur n’est envoyé pour ces messages.
+- Les changements de statut de course (acceptée, chauffeur arrivé, en cours, terminée, annulée) et les rappels de course planifiée arrivent par **notification de l’application**. Aucun SMS opérateur n’est envoyé pour ces messages.
+- **Annonces vocales** : quand l'application est ouverte, une voix annonce aussi chaque étape de votre course ou livraison (« Votre chauffeur vous attend au point de prise en charge », « Votre livraison arrive bientôt »…). La voix parle français, anglais ou swahili selon la langue de l'application (en lingala, elle parle français). Pour la couper : **Mon profil → Annonces vocales**. Montez le volume du téléphone pour l'entendre.
 
 ## 12. Historique
 
@@ -181,7 +228,7 @@ La trace se construit au fur et à mesure du déplacement. En cas de faible rés
 
 ## 16. Mises à jour de l'application
 
-Quand une nouvelle version est disponible pour votre téléphone, un **bandeau « Mettre à jour »** s'affiche en haut de l'app. Appuyez dessus pour installer la mise à jour depuis la boutique d'applications de votre téléphone. Les nouvelles versions sont parfois proposées progressivement : il est normal qu'un proche la reçoive avant vous.
+Quand une nouvelle version est disponible pour votre téléphone, un **bandeau « Mettre à jour »** s'affiche en haut de l'app. Appuyez dessus pour installer la mise à jour depuis le Play Store ou l'App Store. Les nouvelles versions sont parfois proposées progressivement : il est normal qu'un proche la reçoive avant vous.
 
 ## Paiements acceptés
 

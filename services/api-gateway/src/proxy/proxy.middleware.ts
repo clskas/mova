@@ -23,6 +23,7 @@ const ROUTES: Record<string, keyof typeof SERVICE_PORTS> = {
   '/api/services': 'ride',
   '/api/carpool': 'ride',
   '/api/errands': 'ride',
+  '/api/electricity': 'ride',
   '/api/rental': 'ride',
   '/api/history': 'ride',
   '/api/express': 'ride',

@@ -34,7 +34,9 @@ export type AdminSection =
   | "contacts"
   | "cgu"
   | "privacy"
-  | "systeme";
+  | "systeme"
+  | "courant-enka"
+  | "courant-enka-reglages";
 
 export const ADMIN_ROLES: AdminRole[] = ["SUPER_ADMIN", "ADMIN", "SUPPORT", "FINANCE", "CONTENT", "CITY_ADMIN"];
 
@@ -83,6 +85,8 @@ export const ACCESS_LEVEL_OPTIONS: { id: string; label: string; sections: AdminS
   { id: "cgu", label: "CGU", sections: ["cgu"] },
   { id: "privacy", label: "Politique de confidentialité", sections: ["privacy"] },
   { id: "systeme", label: "Système (maintenance, MM, SOS ops)", sections: ["systeme"] },
+  { id: "courant-enka", label: "Sombela nga Courant — traiter les commandes (agent Enka)", sections: ["courant-enka"] },
+  { id: "courant-enka-reglages", label: "Sombela nga Courant — réglages", sections: ["courant-enka-reglages"] },
 ];
 
 const ALL_SECTIONS: AdminSection[] = [
@@ -119,6 +123,8 @@ const ALL_SECTIONS: AdminSection[] = [
   "cgu",
   "privacy",
   "systeme",
+  "courant-enka",
+  "courant-enka-reglages",
 ];
 
 /** Sections visibles dans le menu par rôle. */
@@ -173,7 +179,7 @@ const ROLE_SECTIONS: Record<AdminRole, AdminSection[]> = {
 const ROLE_WRITE: Record<AdminRole, AdminSection[]> = {
   SUPER_ADMIN: ALL_SECTIONS,
   ADMIN: ALL_SECTIONS.filter((s) => s !== "portefeuille" && s !== "systeme" && s !== "privacy"),
-  SUPPORT: ["inbox", "kyc", "litiges", "courses", "livraisons", "planifiees", "locations", "demenagements", "covoiturage", "alertes-staff"],
+  SUPPORT: ["inbox", "kyc", "litiges", "courses", "livraisons", "planifiees", "locations", "demenagements", "covoiturage", "alertes-staff", "courant-enka"],
   FINANCE: ["tarifs", "regles", "abonnements", "promos", "campagnes", "portefeuille", "pnl"],
   CONTENT: ["restaurants", "sla", "campagnes", "locations", "publicites"],
   CITY_ADMIN: [
@@ -228,6 +234,8 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/maintenance", label: "Mode maintenance", short: "Maint.", section: "systeme" },
   { href: "/courses", label: "Courses", short: "Courses", section: "courses" },
   { href: "/livraisons", label: "Livraisons", short: "Livr.", section: "livraisons" },
+  { href: "/courant-enka/reglages", label: "Sombela nga Courant — réglages", short: "Réglages courant", section: "courant-enka-reglages" },
+  { href: "/courant-enka", label: "Sombela nga Courant", short: "Courant", section: "courant-enka" },
   { href: "/restaurants", label: "Partenaires", short: "Parten.", section: "restaurants" },
   { href: "/sla-partenaires", label: "SLA partenaires", short: "SLA", section: "sla" },
   { href: "/campagnes", label: "Campagnes promo", short: "Promo", section: "campagnes" },

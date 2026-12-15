@@ -838,4 +838,84 @@ describe('PaymentsService', () => {
     const result = await service.findDriverPendingCashRide('driver-1');
     expect(result).toMatchObject({ pendingCash: false });
   });
+
+  describe('courant prépayé (ELECTRICITY)', () => {
+    const paymentInfo = (overrides: Record<string, unknown> = {}) => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        userId: 'user-1',
+        amountCdf: 21000,
+        paymentReady: true,
+        status: 'AWAITING_PAYMENT',
+        referenceType: 'ELECTRICITY',
+        referenceId: 'elec-1',
+        cashAllowed: false,
+        driverId: null,
+        ...overrides,
+      }),
+    });
+
+    it('refuse les espèces', async () => {
+      global.fetch = jest.fn().mockResolvedValue(paymentInfo()) as jest.Mock;
+      await expect(
+        service.payService('ELECTRICITY', 'elec-1', 'user-1', PaymentMethod.CASH),
+      ).rejects.toMatchObject({ response: { message: expect.stringMatching(/prépayé/i) } });
+      expect(prisma.servicePayment.upsert).not.toHaveBeenCalled();
+    });
+
+    it('wallet : débit immédiat du total, aucun versement chauffeur', async () => {
+      global.fetch = jest.fn().mockImplementation(async (url: string) =>
+        String(url).includes('/payout')
+          ? { ok: true, status: 200, json: async () => ({ driverId: null, driverNetCdf: 0 }) }
+          : paymentInfo(),
+      ) as jest.Mock;
+      const res = await service.payService('ELECTRICITY', 'elec-1', 'user-1', PaymentMethod.WALLET);
+      expect(res.success).toBe(true);
+      expect(wallet.consumeHoldOrDebit).toHaveBeenCalledWith('user-1', 21000, 'ELECTRICITY', 'elec-1', expect.any(String));
+      expect(redis.publish).toHaveBeenCalled();
+      expect(driverPayouts.creditPayout).not.toHaveBeenCalled();
+    });
+
+    it('impossible : rembourse le total sur le portefeuille (référence idempotente)', async () => {
+      prisma.servicePayment.findUnique.mockResolvedValue({
+        id: 'sp-e1',
+        referenceType: 'ELECTRICITY',
+        referenceId: 'elec-1',
+        userId: 'user-1',
+        amountCdf: 21000,
+        method: PaymentMethod.AIRTEL_MONEY,
+        status: 'COMPLETED',
+      });
+      const res = await service.refundServiceToWallet('ELECTRICITY', 'elec-1', 'Compteur inconnu');
+      expect(res).toMatchObject({ success: true, refunded: true, amountCdf: 21000 });
+      expect(wallet.credit).toHaveBeenCalledWith('user-1', 21000, 'Compteur inconnu', 'SERVICE_REFUND:ELECTRICITY:elec-1');
+      expect(prisma.servicePayment.updateMany).toHaveBeenCalledWith({
+        where: { id: 'sp-e1', status: 'COMPLETED' },
+        data: { status: 'REFUNDED', failureReason: 'Compteur inconnu' },
+      });
+    });
+
+    it('déjà remboursé : aucun second crédit', async () => {
+      prisma.servicePayment.findUnique.mockResolvedValue({
+        id: 'sp-e1', userId: 'user-1', amountCdf: 21000, method: PaymentMethod.WALLET, status: 'REFUNDED',
+      });
+      const res = await service.refundServiceToWallet('ELECTRICITY', 'elec-1', 'x');
+      expect(res).toMatchObject({ already: true });
+      expect(wallet.credit).not.toHaveBeenCalled();
+    });
+
+    it('paiement Mobile Money non confirmé : rien à rembourser', async () => {
+      prisma.servicePayment.findUnique.mockResolvedValue({
+        id: 'sp-e1', userId: 'user-1', amountCdf: 21000, method: PaymentMethod.MPESA, status: 'PENDING',
+      });
+      await expect(service.refundServiceToWallet('ELECTRICITY', 'elec-1', 'x')).rejects.toBeInstanceOf(MovaHttpException);
+      expect(wallet.credit).not.toHaveBeenCalled();
+    });
+
+    it('refuse le remboursement wallet pour un autre type de service', async () => {
+      await expect(service.refundServiceToWallet('DELIVERY', 'del-1', 'x')).rejects.toBeInstanceOf(MovaHttpException);
+      expect(wallet.credit).not.toHaveBeenCalled();
+    });
+  });
 });

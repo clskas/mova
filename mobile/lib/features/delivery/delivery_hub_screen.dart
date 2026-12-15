@@ -1,8 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/api/api_client.dart';
+import '../../core/config/client_apps_config.dart';
+import '../../core/error/result.dart';
 
 import '../../core/theme/mova_colors.dart';
 import '../../core/widgets/mova_screen.dart';
 import '../../core/widgets/mova_service_icons.dart';
+import '../electricity/electricity_screen.dart';
 import '../errands/errand_screen.dart';
 import '../home/service_card.dart';
 import 'express_delivery_screen.dart';
@@ -11,8 +17,27 @@ import 'parcel_delivery_screen.dart';
 import '../../core/i18n/i18n.dart';
 
 /// Hub regroupant tous les types de livraison SENGA.
-class DeliveryHubScreen extends StatelessWidget {
+class DeliveryHubScreen extends ConsumerStatefulWidget {
   const DeliveryHubScreen({super.key});
+
+  @override
+  ConsumerState<DeliveryHubScreen> createState() => _DeliveryHubScreenState();
+}
+
+class _DeliveryHubScreenState extends ConsumerState<DeliveryHubScreen> {
+  /// « Sombela nga Courant » est ici par défaut ; l'admin peut la mettre sur l'accueil.
+  bool _electricityHere = true;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.read(apiClientProvider).get('/public/client-config').then((result) {
+      if (!mounted) return;
+      if (result case Success(:final data)) {
+        setState(() => _electricityHere = !electricityTileOnHome(data));
+      }
+    });
+  }
 
   void _open(BuildContext context, Widget screen) {
     Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
@@ -74,11 +99,16 @@ class DeliveryHubScreen extends StatelessWidget {
                   const SizedBox(height: spacing),
                   gridRow([
                     ServiceCard(
-                      icon: const Icon(Icons.bolt_outlined, color: MovaColors.orange, size: 28),
+                      icon: const Icon(
+                        Icons.bolt_outlined,
+                        color: MovaColors.orange,
+                        size: 28,
+                      ),
                       iconColor: MovaColors.orange,
                       title: tr('Livraison express'),
                       subtitle: tr('Envoi urgent en moins de 45 min'),
-                      onTap: () => _open(context, const ExpressDeliveryScreen()),
+                      onTap: () =>
+                          _open(context, const ExpressDeliveryScreen()),
                     ),
                     ServiceCard(
                       icon: MovaServiceIcon.errand(color: MovaColors.orange),
@@ -88,6 +118,24 @@ class DeliveryHubScreen extends StatelessWidget {
                       onTap: () => _open(context, const ErrandScreen()),
                     ),
                   ]),
+                  if (_electricityHere) ...[
+                    const SizedBox(height: spacing),
+                    gridRow([
+                      ServiceCard(
+                        icon: const Icon(
+                          Icons.electric_meter_outlined,
+                          color: MovaColors.violet,
+                          size: 28,
+                        ),
+                        iconColor: MovaColors.violet,
+                        title: kElectricityServiceName,
+                        subtitle: tr(
+                          'Courant prépayé Enka, sans vous déplacer',
+                        ),
+                        onTap: () => _open(context, const ElectricityScreen()),
+                      ),
+                    ]),
+                  ],
                 ],
               );
             },

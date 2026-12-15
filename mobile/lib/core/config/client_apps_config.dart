@@ -27,6 +27,13 @@ bool passengerServiceVisible(Object? services, String id) {
   return true;
 }
 
+/// « Sombela nga Courant » sur l'accueil ? Non par défaut : la tuile reste dans « Livraisons ».
+bool electricityTileOnHome(Object? clientConfig) {
+  if (clientConfig is! Map) return false;
+  final e = clientConfig['electricity'];
+  return e is Map && e['placement'] == 'HOME';
+}
+
 /// Admin switch « nombre de passagers » (courses voiture). Off unless explicitly true.
 bool passengerCountFeatureEnabled(Object? features) =>
     features is Map && features['passengerCountEnabled'] == true;

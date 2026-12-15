@@ -786,10 +786,12 @@ export class NotificationsService implements OnModuleInit {
   }
 
   async onServiceStatusUpdated(payload: ServiceStatusUpdatedPayload) {
-    const body = this.serviceStatusMessage(payload);
+    const body = payload.message?.trim() || this.serviceStatusMessage(payload);
     if (!body) return;
     const title =
-      payload.serviceType === 'RENTAL'
+      payload.serviceType === 'ELECTRICITY'
+        ? 'Sombela nga Courant'
+        : payload.serviceType === 'RENTAL'
         ? 'Mise à jour location'
         : payload.serviceType === 'MOVING'
           ? 'Mise à jour déménagement'
@@ -797,6 +799,15 @@ export class NotificationsService implements OnModuleInit {
             ? 'Mise à jour courses & commissions'
             : 'Mise à jour course planifiée';
     await this.create(payload.userId, title, body, 'SERVICE_STATUS', payload);
+    if (payload.serviceType === 'ELECTRICITY') {
+      // Code de recharge / remboursement : le client doit le voir tout de suite sur son téléphone.
+      await this.pushToUsersAnyFlavor([payload.userId], title, body, {
+        type: 'SERVICE_STATUS',
+        serviceType: 'ELECTRICITY',
+        referenceId: payload.referenceId,
+        status: payload.status,
+      });
+    }
   }
 
   private serviceStatusMessage(payload: ServiceStatusUpdatedPayload): string | null {

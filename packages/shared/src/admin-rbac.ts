@@ -60,6 +60,12 @@ export enum AdminPermission {
   /** SuperAdmin-only: maintenance mode + MM operator visibility. */
   SYSTEM_READ = 'system:read',
   SYSTEM_WRITE = 'system:write',
+  /** Courant prépayé Enka : voir les commandes (agent Enka). */
+  ELECTRICITY_READ = 'electricity:read',
+  /** Courant prépayé Enka : traiter les commandes (acheté / impossible). */
+  ELECTRICITY_WRITE = 'electricity:write',
+  /** Courant prépayé Enka : frais, limites, horaires, rémunération agent. */
+  ELECTRICITY_SETTINGS = 'electricity:settings',
 }
 
 export const ADMIN_PANEL_ROLES: UserRole[] = [
@@ -127,6 +133,9 @@ export const ADMIN_ROLE_PERMISSIONS: Record<UserRole, AdminPermission[]> = {
     AdminPermission.CONTACTS_WRITE,
     AdminPermission.CGU_READ,
     AdminPermission.CGU_WRITE,
+    AdminPermission.ELECTRICITY_READ,
+    AdminPermission.ELECTRICITY_WRITE,
+    AdminPermission.ELECTRICITY_SETTINGS,
   ],
   [UserRole.SUPPORT]: [
     AdminPermission.METRICS_READ,
@@ -325,6 +334,16 @@ export const ADMIN_ACCESS_LEVELS: AdminAccessLevel[] = [
     id: 'systeme',
     label: 'Système (maintenance, MM, SOS ops)',
     permissions: [AdminPermission.SYSTEM_READ, AdminPermission.SYSTEM_WRITE],
+  },
+  {
+    id: 'courant-enka',
+    label: 'Sombela nga Courant — traiter les commandes (agent Enka)',
+    permissions: [AdminPermission.ELECTRICITY_READ, AdminPermission.ELECTRICITY_WRITE],
+  },
+  {
+    id: 'courant-enka-reglages',
+    label: 'Sombela nga Courant — réglages',
+    permissions: [AdminPermission.ELECTRICITY_SETTINGS],
   },
 ];
 

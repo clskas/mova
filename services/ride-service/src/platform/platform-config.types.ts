@@ -1,3 +1,4 @@
+import { ELECTRICITY_DEFAULTS, type ElectricityConfig } from '../electricity/electricity-settings';
 import { DEFAULT_AUTOMATIONS, MARKET_RDC, normalizeDocumentTypeList, type AutomationsConfig } from '@mova/shared';
 
 export type DriverOpsConfig = {
@@ -79,6 +80,8 @@ export type PlatformConfigOverrides = {
   cashPayment?: Partial<CashPaymentConfig>;
   unpaidFollowup?: Partial<UnpaidFollowupConfig>;
   identityVerification?: Partial<IdentityVerificationConfig>;
+  /** Courant prépayé Enka (Admin → Courant Enka → Réglages). */
+  electricity?: Partial<ElectricityConfig>;
   /** Automations (super admin): raw, normalised on read. */
   automations?: Record<string, unknown>;
 };
@@ -139,6 +142,7 @@ export type MergedPlatformConfig = {
   cashPayment: CashPaymentConfig;
   unpaidFollowup: UnpaidFollowupConfig;
   identityVerification: IdentityVerificationConfig;
+  electricity: ElectricityConfig;
   automations: AutomationsConfig;
 };
 
@@ -187,6 +191,7 @@ export const PLATFORM_CONFIG_DEFAULTS: MergedPlatformConfig = {
   },
   unpaidFollowup: { ...UNPAID_FOLLOWUP_DEFAULTS },
   identityVerification: { smileIdInApp: false },
+  electricity: { ...ELECTRICITY_DEFAULTS, openDays: [...ELECTRICITY_DEFAULTS.openDays] },
   automations: DEFAULT_AUTOMATIONS,
 };
 

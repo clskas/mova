@@ -16,6 +16,7 @@ import {
   LocationsIcon,
   MetricsIcon,
   MovingIcon,
+  ElectricityIcon,
   PricingIcon,
   RestaurantsIcon,
   RidesIcon,
@@ -78,6 +79,8 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   "/locations": LocationsIcon,
   "/catalogue-location": LocationsIcon,
   "/demenagements": MovingIcon,
+  "/courant-enka": ElectricityIcon,
+  "/courant-enka/reglages": ElectricityIcon,
   "/covoiturage": CarpoolIcon,
   "/compte": AccountIcon,
 };

@@ -2599,7 +2599,12 @@ export class AdminService {
     return this.proxy('ride', `/internal/surcharges/${type}`, { method: 'PATCH', body: JSON.stringify(body) });
   }
 
-  listMovingVehicleCategories() {
+  /** Courant prépayé (Enka) : relais vers ride-service /internal/electricity/*. */
+  electricityRequest(path: string, init: RequestInit = { method: 'GET' }) {
+    return this.proxy('ride', `/internal/electricity${path}`, init);
+  }
+
+    listMovingVehicleCategories() {
     return this.fetchJson('ride', '/internal/moving-vehicle-categories').catch(() => []);
   }
 

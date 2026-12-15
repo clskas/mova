@@ -152,10 +152,12 @@ export interface ServiceAssignedPayload {
 }
 
 export interface ServiceStatusUpdatedPayload {
-  serviceType: 'RENTAL' | 'MOVING' | 'SCHEDULED' | 'ERRAND';
+  serviceType: 'RENTAL' | 'MOVING' | 'SCHEDULED' | 'ERRAND' | 'ELECTRICITY';
   referenceId: string;
   userId: string;
   status: string;
+  /** Texte prêt à afficher (ex. code de recharge Enka) — prioritaire sur le message par défaut. */
+  message?: string;
 }
 
 export type RentalBookingEventKind = 'NEW_BOOKING' | 'CONFIRMED' | 'CANCELLED' | 'LOGISTICS_ASSIGNED';

@@ -2,6 +2,7 @@ import { HttpStatus, Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@
 import { MovaErrorCode, MovaHttpException, normalizeAutomations } from '@mova/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { startSettingsRefresh } from './settings-refresh';
+import { mergeElectricity, validateElectricity } from '../electricity/electricity-settings';
 import {
   MergedPlatformConfig,
   PLATFORM_CONFIG_DEFAULTS,
@@ -35,6 +36,7 @@ function mergeConfig(overrides: PlatformConfigOverrides): MergedPlatformConfig {
     unpaidFollowup: mergeUnpaidFollowup(d.unpaidFollowup, o.unpaidFollowup),
     automations: normalizeAutomations(o.automations, d.automations),
     identityVerification: mergeIdentityVerification(d.identityVerification, o.identityVerification),
+    electricity: mergeElectricity(d.electricity, o.electricity),
   };
 }
 
@@ -196,6 +198,9 @@ export class PlatformConfigService implements OnModuleInit, OnModuleDestroy {
             patch.identityVerification,
           )
         : this.overrides.identityVerification,
+      electricity: patch.electricity
+        ? mergeElectricity(mergeElectricity(PLATFORM_CONFIG_DEFAULTS.electricity, this.overrides.electricity), patch.electricity)
+        : this.overrides.electricity,
     };
     this.validate(next);
     const row = await this.prisma.platformConfig.update({
@@ -209,6 +214,7 @@ export class PlatformConfigService implements OnModuleInit, OnModuleDestroy {
 
   private validate(o: PlatformConfigOverrides) {
     const m = mergeConfig(o);
+    validateElectricity(m.electricity);
     if (m.interCity.baseSurchargeCdf < 0 || m.interCity.perKmSurchargeCdf < 0) {
       throw new MovaHttpException(MovaErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, 'Majoration inter-ville invalide.');
     }

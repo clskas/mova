@@ -10,6 +10,7 @@ import { DeliveriesModule } from './deliveries/deliveries.module';
 import { ServicesCatalogModule } from './services-catalog/services-catalog.module';
 import { CarpoolModule } from './carpool/carpool.module';
 import { ErrandsModule } from './errands/errands.module';
+import { ElectricityModule } from './electricity/electricity.module';
 import { RentalModule } from './rental/rental.module';
 import { GeoModule } from './geo/geo.module';
 import { RatingsModule } from './ratings/ratings.module';
@@ -34,7 +35,7 @@ import { LegalDocumentsModule } from './legal-documents/legal-documents.module';
 
 import { ContentTranslationModule } from './content-translation/content-translation.module';
 @Module({ controllers: [IntegrationsInternalController], imports: [
-    TextBookingModule,ConfigModule.forRoot({ isGlobal: true }), RedisModule, PrismaModule, PlatformConfigModule, HealthModule, AuthModule, RidesModule, DeliveriesModule, ServicesCatalogModule, CarpoolModule, ErrandsModule, RentalModule, GeoModule, RatingsModule, MatchingModule, WebsocketModule, InternalModule, HistoryModule, MovingModule, ExpressModule, UploadsModule, RestaurantModule, RentalPartnerModule, TrackingModule, PublicModule, PromoModule, BillingModule, PublicitesModule, CompanyContactsModule, LegalDocumentsModule, ContentTranslationModule] })
+    TextBookingModule,ConfigModule.forRoot({ isGlobal: true }), RedisModule, PrismaModule, PlatformConfigModule, HealthModule, AuthModule, RidesModule, DeliveriesModule, ServicesCatalogModule, CarpoolModule, ErrandsModule, ElectricityModule, RentalModule, GeoModule, RatingsModule, MatchingModule, WebsocketModule, InternalModule, HistoryModule, MovingModule, ExpressModule, UploadsModule, RestaurantModule, RentalPartnerModule, TrackingModule, PublicModule, PromoModule, BillingModule, PublicitesModule, CompanyContactsModule, LegalDocumentsModule, ContentTranslationModule] })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
     consumer.apply(RequestIdMiddleware).forRoutes({ path: '*', method: RequestMethod.ALL });

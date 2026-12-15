@@ -1,0 +1,377 @@
+import { ElectricityOrder } from '@prisma/client';
+import { MOVA_EVENTS } from '@mova/shared';
+import { ELECTRICITY_DEFAULTS, ElectricityConfig } from './electricity-settings';
+import { ElectricityService, kinshasaDayBounds } from './electricity.service';
+
+type Row = ElectricityOrder;
+
+/** Petite base en mémoire : assez pour les transitions de statut (updateMany conditionnel). */
+function memoryPrisma() {
+  const rows = new Map<string, Row>();
+  let seq = 0;
+  const matches = (row: Row, where: Record<string, unknown>) =>
+    Object.entries(where).every(([k, v]) => {
+      const val = (row as Record<string, unknown>)[k];
+      if (v && typeof v === 'object' && 'in' in (v as object)) return (v as { in: unknown[] }).in.includes(val);
+      if (v && typeof v === 'object' && 'gte' in (v as object)) return true;
+      return val === v;
+    });
+  const electricityOrder = {
+    create: jest.fn(async ({ data }: { data: Partial<Row> }) => {
+      const now = new Date();
+      const row = {
+        id: `elec-${++seq}`,
+        provider: 'ENKA',
+        status: 'AWAITING_PAYMENT',
+        outsideHours: false,
+        agentUserId: null,
+        agentName: null,
+        takenAt: null,
+        rechargeCode: null,
+        receiptPhotoUrl: null,
+        agentShareCdf: null,
+        failureReason: null,
+        paidAt: null,
+        completedAt: null,
+        refundedAt: null,
+        cancelledAt: null,
+        createdAt: now,
+        updatedAt: now,
+        ...data,
+      } as Row;
+      rows.set(row.id, row);
+      return row;
+    }),
+    findUnique: jest.fn(async ({ where }: { where: { id: string } }) => rows.get(where.id) ?? null),
+    findUniqueOrThrow: jest.fn(async ({ where }: { where: { id: string } }) => rows.get(where.id)!),
+    findMany: jest.fn(async ({ where }: { where?: Record<string, unknown> }) =>
+      [...rows.values()].filter((r) => {
+        if (!where) return true;
+        const { id, ...rest } = where as { id?: { in: string[] } };
+        if (id && !id.in.includes(r.id)) return false;
+        return matches(r, rest);
+      }),
+    ),
+    count: jest.fn(async ({ where }: { where: Record<string, unknown> }) =>
+      [...rows.values()].filter((r) => matches(r, where)).length,
+    ),
+    updateMany: jest.fn(async ({ where, data }: { where: Record<string, unknown>; data: Partial<Row> }) => {
+      let count = 0;
+      for (const r of rows.values()) {
+        if (matches(r, where)) {
+          Object.assign(r, data, { updatedAt: new Date() });
+          count++;
+        }
+      }
+      return { count };
+    }),
+    update: jest.fn(async ({ where, data }: { where: { id: string }; data: Partial<Row> }) => {
+      const r = rows.get(where.id)!;
+      Object.assign(r, data);
+      return r;
+    }),
+  };
+  return { prisma: { electricityOrder }, rows };
+}
+
+describe('ElectricityService', () => {
+  let cfg: ElectricityConfig;
+  let db: ReturnType<typeof memoryPrisma>;
+  let service: ElectricityService;
+  const redis = { publish: jest.fn().mockResolvedValue(undefined) };
+  const platformConfig = {
+    get: () => ({ electricity: cfg }),
+    update: jest.fn(async (patch: { electricity: Partial<ElectricityConfig> }) => {
+      cfg = { ...cfg, ...patch.electricity };
+    }),
+  };
+  let fetchMock: jest.Mock;
+  /** Statut de paiement renvoyé par payment-service, par commande. */
+  let payStatus: Record<string, { isPaid: boolean; paymentStatus: string | null }>;
+  let refundOk = true;
+
+  const agentA = { id: 'agent-a', name: 'Agent A' };
+  const agentB = { id: 'agent-b', name: 'Agent B' };
+  const order = {
+    amountCdf: 20000,
+    meterNumber: '0123 4567 890',
+    holderName: 'Jean Mukendi',
+    phone: '0812345678',
+  };
+
+  const calls = (part: string) => fetchMock.mock.calls.filter(([url]) => String(url).includes(part));
+
+  beforeEach(() => {
+    jest.useFakeTimers({ now: new Date('2026-12-14T09:00:00Z') }); // lundi 10 h à Kinshasa
+    cfg = { ...ELECTRICITY_DEFAULTS, enabled: true };
+    db = memoryPrisma();
+    payStatus = {};
+    refundOk = true;
+    redis.publish.mockClear();
+    fetchMock = jest.fn(async (url: string, init?: { body?: string }) => {
+      const u = String(url);
+      if (u.includes('/internal/services/payment-status')) {
+        const ids = JSON.parse(init?.body ?? '{}').referenceIds as string[];
+        const out: Record<string, unknown> = {};
+        for (const id of ids) out[id] = payStatus[id] ?? { isPaid: false, paymentStatus: null };
+        return { ok: true, json: async () => out };
+      }
+      if (u.includes('/payment-status')) {
+        const id = u.split('/').slice(-2)[0];
+        return { ok: true, json: async () => payStatus[id] ?? { isPaid: false, paymentStatus: null } };
+      }
+      if (u.includes('/refund-to-wallet')) {
+        return refundOk
+          ? { ok: true, json: async () => ({ success: true, refunded: true }) }
+          : { ok: false, json: async () => ({ message: 'Service de paiement indisponible' }) };
+      }
+      return { ok: true, json: async () => ({}) };
+    });
+    global.fetch = fetchMock as never;
+    service = new ElectricityService(db.prisma as never, redis as never, platformConfig as never);
+  });
+
+  afterEach(() => jest.useRealTimers());
+
+  async function paidOrder() {
+    const created = await service.create('user-1', order);
+    payStatus[created.id] = { isPaid: true, paymentStatus: 'COMPLETED' };
+    await service.onPaymentCompleted(created.id);
+    return created;
+  }
+
+  describe('client', () => {
+    it('crée une commande : compteur nettoyé, frais et total', async () => {
+      const res = await service.create('user-1', order);
+      expect(res).toMatchObject({
+        status: 'AWAITING_PAYMENT',
+        meterNumber: '01234567890',
+        phone: '+243812345678',
+        amountCdf: 20000,
+        feeCdf: 1000,
+        totalCdf: 21000,
+        paymentReady: true,
+        outsideHours: false,
+      });
+    });
+
+    it('refuse si le service est désactivé', async () => {
+      cfg.enabled = false;
+      await expect(service.create('user-1', order)).rejects.toThrow(/pas disponible/);
+    });
+
+    it('refuse un montant hors limites et un compteur invalide', async () => {
+      await expect(service.create('user-1', { ...order, amountCdf: 1000 })).rejects.toThrow(/minimum/);
+      await expect(service.create('user-1', { ...order, meterNumber: 'ABC' })).rejects.toThrow(/compteur/);
+      await expect(service.create('user-1', { ...order, phone: '12' })).rejects.toThrow(/téléphone/);
+    });
+
+    it('hors horaires : accepte avec avertissement, ou refuse selon le réglage', async () => {
+      jest.setSystemTime(new Date('2026-12-13T10:00:00Z')); // dimanche
+      const res = await service.create('user-1', order);
+      expect(res.outsideHours).toBe(true);
+      expect(res.notice).toMatch(/traitée à l’ouverture/);
+      cfg.hoursMode = 'BLOCK_OUTSIDE';
+      await expect(service.create('user-1', order)).rejects.toThrow(/fermé/);
+    });
+
+    it('limite les commandes non payées', async () => {
+      for (let i = 0; i < 3; i++) await service.create('user-1', order);
+      await expect(service.create('user-1', order)).rejects.toThrow(/non payées/);
+    });
+
+    it('annulation : possible avant paiement, refusée si un paiement est en cours', async () => {
+      const a = await service.create('user-1', order);
+      expect((await service.cancelMine('user-1', a.id)).status).toBe('CANCELLED');
+      const b = await service.create('user-1', order);
+      payStatus[b.id] = { isPaid: false, paymentStatus: 'PENDING' };
+      await expect(service.cancelMine('user-1', b.id)).rejects.toThrow(/en cours/);
+      await expect(service.cancelMine('user-2', b.id)).rejects.toThrow(/introuvable/);
+    });
+
+    it('le code de recharge n’apparaît qu’une fois la commande terminée', async () => {
+      const created = await paidOrder();
+      expect((await service.getMine('user-1', created.id)).rechargeCode).toBeNull();
+      await service.complete(created.id, agentA, { rechargeCode: '1234 5678 9012' });
+      expect((await service.getMine('user-1', created.id)).rechargeCode).toBe('1234 5678 9012');
+    });
+
+    it('infos de paiement : total, prépayé (pas d’espèces), sans chauffeur', async () => {
+      const created = await service.create('user-1', order);
+      expect(await service.paymentInfo(created.id)).toMatchObject({
+        amountCdf: 21000,
+        paymentReady: true,
+        cashAllowed: false,
+        driverId: null,
+        userId: 'user-1',
+      });
+    });
+  });
+
+  describe('paiement', () => {
+    it('payment.completed → commande payée, visible par les agents', async () => {
+      const created = await paidOrder();
+      expect(db.rows.get(created.id)?.status).toBe('PAID');
+      const list = await service.agentList(undefined, agentA);
+      expect(list.orders.map((o) => o.id)).toContain(created.id);
+    });
+
+    it('événement manqué : la liste agent rattrape les commandes payées', async () => {
+      const created = await service.create('user-1', order);
+      payStatus[created.id] = { isPaid: true, paymentStatus: 'COMPLETED' };
+      const list = await service.agentList(undefined, agentA);
+      expect(list.orders.find((o) => o.id === created.id)?.status).toBe('PAID');
+    });
+
+    it('paiement arrivé après annulation → remboursé sur le wallet', async () => {
+      const created = await service.create('user-1', order);
+      await service.cancelMine('user-1', created.id);
+      await service.onPaymentCompleted(created.id);
+      expect(calls('/refund-to-wallet')).toHaveLength(1);
+      expect(db.rows.get(created.id)?.status).toBe('CANCELLED');
+    });
+  });
+
+  describe('agent', () => {
+    it('plusieurs agents : une commande prise est réservée à son agent', async () => {
+      const created = await paidOrder();
+      await service.take(created.id, agentA);
+      await expect(service.take(created.id, agentB)).rejects.toThrow(/Agent A/);
+      await expect(service.complete(created.id, agentB, { rechargeCode: '12345678' })).rejects.toThrow(/Agent A/);
+      // Avec le droit « réglages », on peut quand même la traiter.
+      const done = await service.complete(created.id, agentB, { rechargeCode: '12345678' }, true);
+      expect(done.status).toBe('COMPLETED');
+      expect(done.agentUserId).toBe('agent-a');
+    });
+
+    it('un seul agent : pas de réservation', async () => {
+      cfg.agentsMode = 'SINGLE';
+      const created = await paidOrder();
+      await service.take(created.id, agentA);
+      const done = await service.complete(created.id, agentB, { rechargeCode: '12345678' });
+      expect(done.status).toBe('COMPLETED');
+    });
+
+    it('rendre une commande la remet dans la file', async () => {
+      const created = await paidOrder();
+      await service.take(created.id, agentA);
+      await expect(service.release(created.id, agentB)).rejects.toThrow(/Agent A/);
+      expect((await service.release(created.id, agentA)).status).toBe('PAID');
+    });
+
+    it('« Acheté » : code + photo envoyés au client (notification + SMS)', async () => {
+      const created = await paidOrder();
+      const done = await service.complete(created.id, agentA, {
+        rechargeCode: ' 1234 5678  9012 ',
+        receiptPhotoUrl: '/api/uploads/electricity/abc.jpg',
+      });
+      expect(done).toMatchObject({
+        status: 'COMPLETED',
+        rechargeCode: '1234 5678 9012',
+        receiptPhotoUrl: '/api/uploads/electricity/abc.jpg',
+        agentUserId: 'agent-a',
+        agentShareCdf: 0,
+      });
+      expect(redis.publish).toHaveBeenCalledWith(
+        MOVA_EVENTS.SERVICE_STATUS_UPDATED,
+        expect.objectContaining({ serviceType: 'ELECTRICITY', userId: 'user-1', message: expect.stringContaining('1234 5678 9012') }),
+      );
+      const sms = calls('/internal/sms');
+      expect(sms).toHaveLength(1);
+      expect(JSON.parse(sms[0][1].body)).toMatchObject({ phone: '+243812345678', text: expect.stringContaining('1234 5678 9012') });
+      await expect(service.complete(created.id, agentA, { rechargeCode: '99999999' })).rejects.toThrow(/déjà traitée/);
+    });
+
+    it('refuse un code vide ou une photo venue d’ailleurs', async () => {
+      const created = await paidOrder();
+      await expect(service.complete(created.id, agentA, { rechargeCode: '' })).rejects.toThrow(/code de recharge/);
+      await expect(
+        service.complete(created.id, agentA, { rechargeCode: '12345678', receiptPhotoUrl: 'http://x/y.jpg' }),
+      ).rejects.toThrow(/Photo/);
+    });
+
+    it('part des frais versée à l’agent (une fois)', async () => {
+      cfg.agentPayMode = 'FEE_SHARE';
+      cfg.agentSharePercent = 50;
+      const created = await paidOrder();
+      const done = await service.complete(created.id, agentA, { rechargeCode: '12345678' });
+      expect(done.agentShareCdf).toBe(500);
+      const bonus = calls('/internal/wallets/agent-a/platform-bonus');
+      expect(bonus).toHaveLength(1);
+      expect(JSON.parse(bonus[0][1].body)).toMatchObject({
+        amountCdf: 500,
+        reference: `ELECTRICITY_AGENT_SHARE:${created.id}`,
+      });
+    });
+
+    it('photo du reçu ajoutée après coup', async () => {
+      const created = await paidOrder();
+      await expect(service.setReceiptPhoto(created.id, agentA, '/api/uploads/electricity/r.jpg')).rejects.toThrow(/Acheté/);
+      await service.complete(created.id, agentA, { rechargeCode: '12345678' });
+      const res = await service.setReceiptPhoto(created.id, agentA, '/api/uploads/electricity/r.jpg');
+      expect(res.receiptPhotoUrl).toBe('/api/uploads/electricity/r.jpg');
+    });
+
+    it('« Impossible » : remboursement wallet automatique + message au client', async () => {
+      const created = await paidOrder();
+      const res = await service.markImpossible(created.id, agentA, 'Compteur inconnu chez Enka');
+      expect(res.status).toBe('REFUNDED');
+      expect(res.failureReason).toBe('Compteur inconnu chez Enka');
+      expect(calls('/refund-to-wallet')).toHaveLength(1);
+      expect(redis.publish).toHaveBeenCalledWith(
+        MOVA_EVENTS.SERVICE_STATUS_UPDATED,
+        expect.objectContaining({ status: 'REFUNDED', message: expect.stringMatching(/remboursés/) }),
+      );
+      // Rejoué : rien de plus.
+      await service.markImpossible(created.id, agentA, 'Compteur inconnu chez Enka');
+      expect(calls('/refund-to-wallet')).toHaveLength(1);
+    });
+
+    it('remboursement en échec : reste « en cours » et peut être relancé', async () => {
+      const created = await paidOrder();
+      refundOk = false;
+      await expect(service.markImpossible(created.id, agentA, 'Guichet fermé')).rejects.toThrow(/indisponible/);
+      expect(db.rows.get(created.id)?.status).toBe('REFUND_PENDING');
+      await expect(service.complete(created.id, agentA, { rechargeCode: '12345678' })).rejects.toThrow(/non disponible/);
+      refundOk = true;
+      expect((await service.markImpossible(created.id, agentA, 'Guichet fermé')).status).toBe('REFUNDED');
+    });
+
+    it('impossible de rembourser une commande non payée', async () => {
+      const created = await service.create('user-1', order);
+      await expect(service.markImpossible(created.id, agentA, 'Compteur inconnu')).rejects.toThrow(/non remboursable/);
+      expect(calls('/refund-to-wallet')).toHaveLength(0);
+    });
+  });
+
+  describe('point de caisse', () => {
+    it('avance de caisse : reste théorique ; remboursement : dû à l’agent', async () => {
+      cfg.dailyAdvanceCdf = 100_000;
+      const a = await paidOrder();
+      await service.complete(a.id, agentA, { rechargeCode: '12345678' });
+      db.prisma.electricityOrder.findMany.mockImplementationOnce(async () => [
+        { amountCdf: 20000, feeCdf: 1000, agentShareCdf: 0, agentUserId: 'agent-a', agentName: 'Agent A' },
+      ] as never);
+      const sum = await service.daySummary();
+      expect(sum).toMatchObject({ completedCount: 1, boughtCdf: 20000, feesCdf: 1000, advanceLeftCdf: 80_000, owedToAgentCdf: null });
+      cfg.cashFloatMode = 'REIMBURSE';
+      db.prisma.electricityOrder.findMany.mockImplementationOnce(async () => [
+        { amountCdf: 20000, feeCdf: 1000, agentShareCdf: 0, agentUserId: 'agent-a', agentName: 'Agent A' },
+      ] as never);
+      expect(await service.daySummary()).toMatchObject({ owedToAgentCdf: 20000, advanceLeftCdf: null });
+    });
+
+    it('journée de Kinshasa (UTC+1)', () => {
+      const { start, end, day } = kinshasaDayBounds('2026-12-14');
+      expect(day).toBe('2026-12-14');
+      expect(start.toISOString()).toBe('2026-12-13T23:00:00.000Z');
+      expect(end.toISOString()).toBe('2026-12-14T23:00:00.000Z');
+    });
+
+    it('réglages : enregistrés via la config plateforme', async () => {
+      const res = await service.updateSettings({ feeMode: 'PERCENT', feePercent: 3 });
+      expect(platformConfig.update).toHaveBeenCalledWith({ electricity: { feeMode: 'PERCENT', feePercent: 3 } });
+      expect(res.settings.feeMode).toBe('PERCENT');
+    });
+  });
+});

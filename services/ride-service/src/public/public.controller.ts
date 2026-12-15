@@ -64,6 +64,11 @@ export class PublicController {
     return {
       ...this.clientAppsConfig.getPublic(),
       mmDegraded,
+      // « Sombela nga Courant » : dans la tuile Livraisons (défaut) ou sur l'accueil.
+      electricity: {
+        enabled: this.platformConfig.get().electricity.enabled,
+        placement: this.platformConfig.get().electricity.tilePlacement,
+      },
       growth: {
         priceOffer: a.priceOffer,
         tips: a.tips,

@@ -1,0 +1,86 @@
+import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { ApiExcludeController } from '@nestjs/swagger';
+import { InternalApiGuard } from '../common/internal-api.guard';
+import { fetchAuthUserBrief } from '../common/internal-lookup.util';
+import type { ElectricityConfig } from './electricity-settings';
+import { ElectricityAgentActionDto } from './electricity.dto';
+import { ElectricityService } from './electricity.service';
+
+/** Appelé par admin-service (page « Courant Enka ») et payment-service. */
+@ApiExcludeController()
+@Controller('internal/electricity')
+@UseGuards(InternalApiGuard)
+export class ElectricityInternalController {
+  constructor(private electricity: ElectricityService) {}
+
+  /** Nom de l'agent (affiché au propriétaire et aux collègues). */
+  private async agent(dto: ElectricityAgentActionDto) {
+    if (dto.agentName?.trim()) return { id: dto.agentId, name: dto.agentName.trim() };
+    const brief = await fetchAuthUserBrief(dto.agentId).catch(() => null);
+    return { id: dto.agentId, name: brief?.name ?? brief?.phone ?? null };
+  }
+
+  @Get('orders')
+  list(
+    @Query('filter') filter?: string,
+    @Query('agentId') agentId?: string,
+    @Query('day') day?: string,
+  ) {
+    return this.electricity.agentList(filter, { id: agentId ?? '' }, day);
+  }
+
+  @Get('summary')
+  summary(@Query('day') day?: string) {
+    return this.electricity.daySummary(day);
+  }
+
+  @Get('settings')
+  settings() {
+    return this.electricity.getSettings();
+  }
+
+  @Patch('settings')
+  updateSettings(@Body() body: Partial<ElectricityConfig>) {
+    return this.electricity.updateSettings(body ?? {});
+  }
+
+  @Post('orders/:id/take')
+  async take(@Param('id') id: string, @Body() dto: ElectricityAgentActionDto) {
+    return this.electricity.take(id, await this.agent(dto));
+  }
+
+  @Post('orders/:id/release')
+  async release(@Param('id') id: string, @Body() dto: ElectricityAgentActionDto) {
+    return this.electricity.release(id, await this.agent(dto), dto.override === true);
+  }
+
+  @Post('orders/:id/complete')
+  async complete(@Param('id') id: string, @Body() dto: ElectricityAgentActionDto) {
+    return this.electricity.complete(
+      id,
+      await this.agent(dto),
+      { rechargeCode: dto.rechargeCode ?? '', receiptPhotoUrl: dto.receiptPhotoUrl },
+      dto.override === true,
+    );
+  }
+
+  @Post('orders/:id/receipt-photo')
+  async receiptPhoto(@Param('id') id: string, @Body() dto: ElectricityAgentActionDto) {
+    return this.electricity.setReceiptPhoto(
+      id,
+      await this.agent(dto),
+      dto.receiptPhotoUrl ?? '',
+      dto.override === true,
+    );
+  }
+
+  @Post('orders/:id/impossible')
+  async impossible(@Param('id') id: string, @Body() dto: ElectricityAgentActionDto) {
+    return this.electricity.markImpossible(
+      id,
+      await this.agent(dto),
+      dto.reason ?? '',
+      dto.override === true,
+    );
+  }
+}

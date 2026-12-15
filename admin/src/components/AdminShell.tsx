@@ -81,6 +81,7 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   "/demenagements": MovingIcon,
   "/courant-enka": ElectricityIcon,
   "/courant-enka/reglages": ElectricityIcon,
+  "/courant-enka/solde": WalletIcon,
   "/avances-partenaires": WalletIcon,
   "/covoiturage": CarpoolIcon,
   "/compte": AccountIcon,

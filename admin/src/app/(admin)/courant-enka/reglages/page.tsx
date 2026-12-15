@@ -22,7 +22,8 @@ type NumKey =
   | "openHour"
   | "closeHour"
   | "agentSharePercent"
-  | "dailyAdvanceCdf";
+  | "dailyAdvanceCdf"
+  | "resellerLowThresholdCdf";
 const NUM_KEYS: NumKey[] = [
   "feeFixedCdf",
   "feePercent",
@@ -32,6 +33,7 @@ const NUM_KEYS: NumKey[] = [
   "closeHour",
   "agentSharePercent",
   "dailyAdvanceCdf",
+  "resellerLowThresholdCdf",
 ];
 
 function Section({ n, title, help, children }: { n: number; title: string; help: string; children: React.ReactNode }) {
@@ -54,12 +56,14 @@ export default function CourantEnkaReglagesPage() {
   const [form, setForm] = useState<ElectricitySettings | null>(null);
   const [nums, setNums] = useState<Record<NumKey, string>>({} as Record<NumKey, string>);
   const [hoursLabel, setHoursLabel] = useState("");
+  const [vendorConnected, setVendorConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const apply = (res: { settings: ElectricitySettings; hoursLabel: string }) => {
+  const apply = (res: { settings: ElectricitySettings; hoursLabel: string; vendorConnected?: boolean }) => {
     setForm(res.settings);
+    setVendorConnected(res.vendorConnected === true);
     setHoursLabel(res.hoursLabel);
     setNums(Object.fromEntries(NUM_KEYS.map((k) => [k, String(res.settings[k])])) as Record<NumKey, string>);
   };
@@ -260,6 +264,49 @@ export default function CourantEnkaReglagesPage() {
           ]}
         />
         {form.cashFloatMode === "ADVANCE" ? numField("dailyAdvanceCdf", "Avance confiée chaque jour", "FC") : null}
+      </Section>
+
+      <Section
+        n={7}
+        title="Recharge par SENGA (compte revendeur Enka)"
+        help="À activer seulement quand l’accord avec Enka est signé. Désactivé : rien ne change, les agents achètent au guichet."
+      >
+        <label className="flex items-center gap-3">
+          <input
+            type="checkbox"
+            className="h-5 w-5"
+            checked={form.resellerEnabled}
+            disabled={readOnly}
+            onChange={(e) => set("resellerEnabled", e.target.checked)}
+          />
+          <span>
+            <span className="font-semibold">Activer la recharge depuis le solde SENGA chez Enka</span>
+            <span className="block text-sm text-gray-500">
+              Chaque code généré pour un client est déduit du solde. Si le solde ne suffit pas, l’agent repasse au guichet.
+            </span>
+          </span>
+        </label>
+        <FieldLabel>Comment le code est généré</FieldLabel>
+        <SelectInput
+          value={form.resellerMode}
+          disabled={readOnly}
+          onChange={(v) => set("resellerMode", v as ElectricitySettings["resellerMode"])}
+          options={[
+            { value: "PORTAL", label: "L’agent génère le code sur le portail revendeur Enka" },
+            { value: "API", label: "Automatique : le code est demandé à Enka sans agent" },
+          ]}
+        />
+        {form.resellerMode === "API" ? (
+          <p className={`text-sm ${vendorConnected ? "text-emerald-700" : "text-amber-700"}`}>
+            {vendorConnected
+              ? "Connexion Enka branchée : les commandes payées reçoivent leur code automatiquement."
+              : "Connexion Enka pas encore branchée (il faut la documentation technique d’Enka). En attendant, les commandes restent traitées par les agents."}
+          </p>
+        ) : null}
+        {numField("resellerLowThresholdCdf", "Alerte quand le solde passe sous", "FC")}
+        <Link href="/courant-enka/solde" className="text-sm text-[#6C63FF] hover:underline">
+          Voir le solde et enregistrer un achat de crédit
+        </Link>
       </Section>
 
       {error ? <ErrorBanner message={error} /> : null}

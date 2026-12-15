@@ -3,7 +3,7 @@ import { ApiExcludeController } from '@nestjs/swagger';
 import { InternalApiGuard } from '../common/internal-api.guard';
 import { fetchAuthUserBrief } from '../common/internal-lookup.util';
 import type { ElectricityConfig } from './electricity-settings';
-import { ElectricityAgentActionDto } from './electricity.dto';
+import { ElectricityAgentActionDto, ElectricityVendorMoveDto } from './electricity.dto';
 import { ElectricityService } from './electricity.service';
 
 /** Appelé par admin-service (page « Courant Enka ») et payment-service. */
@@ -59,7 +59,7 @@ export class ElectricityInternalController {
     return this.electricity.complete(
       id,
       await this.agent(dto),
-      { rechargeCode: dto.rechargeCode ?? '', receiptPhotoUrl: dto.receiptPhotoUrl },
+      { rechargeCode: dto.rechargeCode ?? '', receiptPhotoUrl: dto.receiptPhotoUrl, source: dto.source },
       dto.override === true,
     );
   }
@@ -81,6 +81,29 @@ export class ElectricityInternalController {
       await this.agent(dto),
       dto.reason ?? '',
       dto.override === true,
+    );
+  }
+
+  // ─── Solde SENGA chez Enka (compte revendeur) ──────────────────────────────
+
+  @Get('vendor')
+  vendor(@Query('month') month?: string, @Query('take') take?: string) {
+    return this.electricity.vendorStatement({ month, take: take ? Number(take) : undefined });
+  }
+
+  @Post('vendor/topup')
+  async vendorTopup(@Body() dto: ElectricityVendorMoveDto) {
+    const res = await this.electricity.vendorTopup(dto, { userId: dto.actorUserId, name: dto.actorName });
+    // Du crédit vient d'arriver : les commandes en attente peuvent partir en automatique.
+    void this.electricity.retryAutoVendPending().catch(() => undefined);
+    return res;
+  }
+
+  @Post('vendor/adjust')
+  vendorAdjust(@Body() dto: ElectricityVendorMoveDto) {
+    return this.electricity.vendorAdjust(
+      { amountCdf: dto.amountCdf, note: dto.note ?? '', requestId: dto.requestId },
+      { userId: dto.actorUserId, name: dto.actorName },
     );
   }
 }

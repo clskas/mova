@@ -75,13 +75,14 @@ export class ElectricityAdminController {
   complete(
     @Request() req: { user: StaffUser },
     @Param('id') id: string,
-    @Body() body: { rechargeCode?: string; receiptPhotoUrl?: string },
+    @Body() body: { rechargeCode?: string; receiptPhotoUrl?: string; source?: string },
   ) {
     return this.admin.electricityRequest(`/orders/${encodeURIComponent(id)}/complete`, {
       method: 'POST',
       body: this.agentBody(req.user, {
         rechargeCode: String(body?.rechargeCode ?? ''),
         receiptPhotoUrl: body?.receiptPhotoUrl ? String(body.receiptPhotoUrl) : undefined,
+        source: body?.source === 'RESELLER' ? 'RESELLER' : 'COUNTER',
       }),
     });
   }
@@ -122,5 +123,55 @@ export class ElectricityAdminController {
   @ApiOperation({ summary: 'Modifier les réglages' })
   updateSettings(@Body() body: Record<string, unknown>) {
     return this.admin.electricityRequest('/settings', { method: 'PATCH', body: JSON.stringify(body ?? {}) });
+  }
+
+  // ─── Solde SENGA chez Enka (compte revendeur) ──────────────────────────────
+
+  @Get('vendor')
+  @RequirePermissions(AdminPermission.ELECTRICITY_VENDOR, AdminPermission.ELECTRICITY_SETTINGS)
+  @ApiOperation({ summary: 'Solde SENGA chez Enka + relevé du mois' })
+  vendor(@Query('month') month?: string) {
+    const q = month && /^\d{4}-\d{2}$/.test(month) ? `?month=${month}` : '';
+    return this.admin.electricityRequest(`/vendor${q}`);
+  }
+
+  @Post('vendor/topup')
+  @RequirePermissions(AdminPermission.ELECTRICITY_VENDOR)
+  @ApiOperation({ summary: 'Enregistrer un achat de crédit revendeur auprès d’Enka' })
+  async vendorTopup(
+    @Request() req: { user: StaffUser },
+    @Body() body: { amountCdf?: number; note?: string; receiptUrl?: string; requestId?: string },
+  ) {
+    return this.admin.electricityRequest('/vendor/topup', {
+      method: 'POST',
+      body: JSON.stringify(await this.vendorBody(req.user, body)),
+    });
+  }
+
+  @Post('vendor/adjust')
+  @RequirePermissions(AdminPermission.ELECTRICITY_VENDOR)
+  @ApiOperation({ summary: 'Corriger le solde SENGA chez Enka (motif obligatoire)' })
+  async vendorAdjust(
+    @Request() req: { user: StaffUser },
+    @Body() body: { amountCdf?: number; note?: string; requestId?: string },
+  ) {
+    return this.admin.electricityRequest('/vendor/adjust', {
+      method: 'POST',
+      body: JSON.stringify(await this.vendorBody(req.user, body)),
+    });
+  }
+
+  private async vendorBody(
+    user: StaffUser,
+    body: { amountCdf?: number; note?: string; receiptUrl?: string; requestId?: string },
+  ) {
+    return {
+      amountCdf: Math.round(Number(body?.amountCdf)),
+      note: body?.note ? String(body.note).slice(0, 500) : undefined,
+      receiptUrl: body?.receiptUrl ? String(body.receiptUrl).slice(0, 500) : undefined,
+      requestId: body?.requestId ? String(body.requestId).slice(0, 64) : undefined,
+      actorUserId: user.id,
+      actorName: (await this.admin.actorDisplayName(user.id ?? '').catch(() => null)) ?? undefined,
+    };
   }
 }

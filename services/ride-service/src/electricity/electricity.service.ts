@@ -27,8 +27,16 @@ import {
   normalizeRechargeCode,
 } from './electricity-settings';
 import { ELECTRICITY_REFERENCE_TYPE, creditAgentShare, refundServiceToWallet } from './electricity-payment.util';
+import { ElectricityVendorService } from './electricity-vendor.service';
+import { EnkaVendorClient } from './enka-vendor.client';
 
 export type ElectricityAgent = { id: string; name?: string | null };
+
+/** Origine du code de recharge. */
+export type ElectricityVendSource = 'COUNTER' | 'RESELLER' | 'API';
+
+/** « Agent » utilisé pour les recharges faites par la connexion Enka. */
+const AUTO_AGENT: ElectricityAgent = { id: 'system:enka-auto', name: 'Recharge automatique' };
 
 export type CreateElectricityOrderInput = {
   amountCdf: number;
@@ -81,6 +89,8 @@ export class ElectricityService {
     private prisma: PrismaService,
     private redis: RedisService,
     private platformConfig: PlatformConfigService,
+    private vendor: ElectricityVendorService,
+    private enkaClient: EnkaVendorClient,
   ) {}
 
   config(): ElectricityConfig {
@@ -290,7 +300,88 @@ export class ElectricityService {
       where: { id, status: ElectricityOrderStatus.AWAITING_PAYMENT },
       data: { status: ElectricityOrderStatus.PAID, paidAt: new Date() },
     });
-    if (res.count === 1) this.logger.log(`Electricity order ${id} paid`);
+    if (res.count === 1) {
+      this.logger.log(`Electricity order ${id} paid`);
+      void this.tryAutoVend(id).catch((e) => this.logger.warn(`auto vend ${id}: ${(e as Error).message}`));
+    }
+  }
+
+  /** La recharge automatique (mode « API ») est-elle utilisable maintenant ? */
+  private autoVendReady(c = this.config()) {
+    return c.resellerEnabled && c.resellerMode === 'API' && this.enkaClient.isConnected();
+  }
+
+  /**
+   * Mode automatique : le code est demandé à Enka et payé sur le solde SENGA.
+   * Au moindre problème (solde insuffisant, connexion en panne), la commande revient
+   * dans la file des agents, comme aujourd'hui.
+   */
+  async tryAutoVend(id: string): Promise<boolean> {
+    const c = this.config();
+    if (!this.autoVendReady(c)) return false;
+    const claimed = await this.prisma.electricityOrder.updateMany({
+      where: { id, status: ElectricityOrderStatus.PAID, agentUserId: null },
+      data: {
+        status: ElectricityOrderStatus.IN_PROGRESS,
+        agentUserId: AUTO_AGENT.id,
+        agentName: AUTO_AGENT.name,
+        takenAt: new Date(),
+      },
+    });
+    if (claimed.count !== 1) return false;
+    const order = await this.loadForAgent(id);
+    const backToAgents = () =>
+      this.prisma.electricityOrder.updateMany({
+        where: { id, status: ElectricityOrderStatus.IN_PROGRESS, agentUserId: AUTO_AGENT.id },
+        data: { status: ElectricityOrderStatus.PAID, agentUserId: null, agentName: null, takenAt: null },
+      });
+
+    const reserve = await this.vendor.reserveSale(c.providerName, id, order.amountCdf, c.resellerLowThresholdCdf);
+    if (!reserve.reserved) {
+      this.logger.warn(`auto vend ${id}: solde revendeur insuffisant (${reserve.balanceCdf} FC) → agents`);
+      await backToAgents();
+      return false;
+    }
+    let rechargeCode: string;
+    try {
+      const result = await this.enkaClient.vend({
+        orderId: id,
+        meterNumber: order.meterNumber,
+        amountCdf: order.amountCdf,
+        phone: order.phone,
+      });
+      rechargeCode = normalizeRechargeCode(result.rechargeCode);
+      if (!isValidRechargeCode(rechargeCode)) throw new Error('code de recharge invalide renvoyé par Enka');
+    } catch (e) {
+      const why = (e as Error).message;
+      this.logger.warn(`auto vend ${id}: ${why} → agents`);
+      await this.vendor.reverseSale(c.providerName, id, `Échec recharge automatique : ${why}`);
+      await backToAgents();
+      return false;
+    }
+    const done = await this.prisma.electricityOrder.updateMany({
+      where: { id, status: ElectricityOrderStatus.IN_PROGRESS, agentUserId: AUTO_AGENT.id },
+      data: {
+        status: ElectricityOrderStatus.COMPLETED,
+        rechargeCode,
+        vendSource: 'API',
+        agentShareCdf: 0,
+        completedAt: new Date(),
+      },
+    });
+    if (done.count !== 1) {
+      // Ne devrait pas arriver (la commande était réservée) : le code est payé, on le signale.
+      this.logger.error(`auto vend ${id}: code obtenu mais commande modifiée entre-temps`);
+      return false;
+    }
+    const completed = await this.loadForAgent(id);
+    await this.notifyClient(
+      completed,
+      `Votre courant ${c.providerName} est prêt. Code de recharge : ${rechargeCode}.`,
+      `SENGA: courant ${c.providerName} ${formatCdf(completed.amountCdf)} pour le compteur ${completed.meterNumber}. ` +
+        `Code de recharge : ${rechargeCode}`,
+    );
+    return true;
   }
 
   /** Les commandes en attente de paiement peuvent avoir été payées entre-temps (événement manqué). */
@@ -350,6 +441,7 @@ export class ElectricityService {
     const rows = await this.prisma.electricityOrder.findMany({ where, orderBy, take: 200 });
     return {
       agentsMode: this.config().agentsMode,
+      reseller: await this.resellerStatus(),
       orders: rows.map((o) => this.formatForAgent(o, agent)),
     };
   }
@@ -366,6 +458,7 @@ export class ElectricityService {
       takenAt: o.takenAt,
       takenByMe: !!agent && o.agentUserId === agent.id,
       agentShareCdf: o.agentShareCdf,
+      vendSource: o.vendSource,
       updatedAt: o.updatedAt,
     };
   }
@@ -426,9 +519,12 @@ export class ElectricityService {
   async complete(
     id: string,
     agent: ElectricityAgent,
-    input: { rechargeCode: string; receiptPhotoUrl?: string | null },
+    input: { rechargeCode: string; receiptPhotoUrl?: string | null; source?: string | null },
     override = false,
   ) {
+    const c = this.config();
+    // Sans accord revendeur actif, tout code vient du guichet (circuit actuel).
+    const vendSource: ElectricityVendSource = c.resellerEnabled && input.source === 'RESELLER' ? 'RESELLER' : 'COUNTER';
     const rechargeCode = normalizeRechargeCode(input.rechargeCode);
     if (!isValidRechargeCode(rechargeCode)) {
       fail('Saisissez le code de recharge tel qu’il figure sur le reçu Enka.');
@@ -454,6 +550,7 @@ export class ElectricityService {
         receiptPhotoUrl,
         completedAt: new Date(),
         agentShareCdf: shareCdf,
+        vendSource,
         ...(keepAgent
           ? {}
           : { agentUserId: agent.id, agentName: agent.name ?? null, takenAt: order.takenAt ?? new Date() }),
@@ -462,6 +559,12 @@ export class ElectricityService {
     if (res.count !== 1) fail('Commande déjà traitée par un autre agent.', HttpStatus.CONFLICT);
     const done = await this.loadForAgent(id);
 
+    if (vendSource === 'RESELLER') {
+      // Idempotent (une vente par commande) ; une erreur ici n'empêche pas d'envoyer le code payé.
+      await this.vendor
+        .recordSale(c.providerName, id, done.amountCdf, { userId: agent.id, name: agent.name }, c.resellerLowThresholdCdf)
+        .catch((e) => this.logger.error(`vendor sale ${id}: ${(e as Error).message}`));
+    }
     if (shareCdf > 0 && done.agentUserId) {
       await creditAgentShare(done.agentUserId, shareCdf, id).catch((e) =>
         this.logger.warn(`agent share ${id}: ${(e as Error).message}`),
@@ -566,14 +669,25 @@ export class ElectricityService {
     const [completed, refunded, open] = await Promise.all([
       this.prisma.electricityOrder.findMany({
         where: { status: ElectricityOrderStatus.COMPLETED, completedAt: { gte: start, lt: end } },
-        select: { amountCdf: true, feeCdf: true, agentShareCdf: true, agentUserId: true, agentName: true },
+        select: {
+          amountCdf: true,
+          feeCdf: true,
+          agentShareCdf: true,
+          agentUserId: true,
+          agentName: true,
+          vendSource: true,
+        },
       }),
       this.prisma.electricityOrder.count({
         where: { status: ElectricityOrderStatus.REFUNDED, refundedAt: { gte: start, lt: end } },
       }),
       this.prisma.electricityOrder.count({ where: { status: { in: OPEN_STATUSES } } }),
     ]);
-    const boughtCdf = completed.reduce((s, o) => s + o.amountCdf, 0);
+    // Seuls les achats au guichet sortent de la caisse de l'agent ; le reste est payé sur le solde SENGA chez Enka.
+    const atCounter = completed.filter((o) => !o.vendSource || o.vendSource === 'COUNTER');
+    const fromReseller = completed.filter((o) => o.vendSource === 'RESELLER' || o.vendSource === 'API');
+    const boughtCdf = atCounter.reduce((s, o) => s + o.amountCdf, 0);
+    const resellerSoldCdf = fromReseller.reduce((s, o) => s + o.amountCdf, 0);
     const feesCdf = completed.reduce((s, o) => s + o.feeCdf, 0);
     const agentSharesCdf = completed.reduce((s, o) => s + (o.agentShareCdf ?? 0), 0);
     const perAgent = new Map<string, { agentUserId: string; agentName: string | null; count: number; boughtCdf: number }>();
@@ -581,7 +695,7 @@ export class ElectricityService {
       const id = o.agentUserId ?? 'inconnu';
       const row = perAgent.get(id) ?? { agentUserId: id, agentName: o.agentName, count: 0, boughtCdf: 0 };
       row.count += 1;
-      row.boughtCdf += o.amountCdf;
+      if (!o.vendSource || o.vendSource === 'COUNTER') row.boughtCdf += o.amountCdf;
       perAgent.set(id, row);
     }
     return {
@@ -592,6 +706,8 @@ export class ElectricityService {
       boughtCdf,
       feesCdf,
       agentSharesCdf,
+      resellerSoldCdf,
+      resellerCount: fromReseller.length,
       cashFloatMode: c.cashFloatMode,
       dailyAdvanceCdf: c.dailyAdvanceCdf,
       /** Avance : reste théorique en caisse. Remboursement : ce que SENGA doit à l'agent. */
@@ -606,7 +722,63 @@ export class ElectricityService {
       settings: this.config(),
       hoursLabel: electricityHoursLabel(this.config()),
       counterOpen: isElectricityCounterOpen(this.config()),
+      vendorConnected: this.enkaClient.isConnected(),
     };
+  }
+
+  // ─── Recharge par SENGA (compte revendeur Enka) ────────────────────────────
+
+  /** Ce que l'agent voit en haut de sa file : faut-il utiliser le portail revendeur ? */
+  async resellerStatus() {
+    const c = this.config();
+    if (!c.resellerEnabled) return { enabled: false as const };
+    const balanceCdf = await this.vendor.balance(c.providerName);
+    return {
+      enabled: true as const,
+      mode: c.resellerMode,
+      autoConnected: this.enkaClient.isConnected(),
+      balanceCdf,
+      lowThresholdCdf: c.resellerLowThresholdCdf,
+      low: balanceCdf < c.resellerLowThresholdCdf,
+    };
+  }
+
+  async vendorStatement(query?: { month?: string; take?: number }) {
+    const c = this.config();
+    return {
+      ...(await this.vendor.statement(c.providerName, c.resellerLowThresholdCdf, query)),
+      resellerEnabled: c.resellerEnabled,
+      resellerMode: c.resellerMode,
+      autoConnected: this.enkaClient.isConnected(),
+    };
+  }
+
+  vendorTopup(
+    input: { amountCdf: number; note?: string; receiptUrl?: string; requestId?: string },
+    actor: { userId?: string | null; name?: string | null },
+  ) {
+    return this.vendor.topup(this.config().providerName, input, actor);
+  }
+
+  vendorAdjust(
+    input: { amountCdf: number; note: string; requestId?: string },
+    actor: { userId?: string | null; name?: string | null },
+  ) {
+    return this.vendor.adjust(this.config().providerName, input, actor);
+  }
+
+  /** Après un achat de crédit : relance la recharge automatique des commandes payées en attente. */
+  async retryAutoVendPending(limit = 20) {
+    if (!this.autoVendReady()) return { tried: 0, done: 0 };
+    const rows = await this.prisma.electricityOrder.findMany({
+      where: { status: ElectricityOrderStatus.PAID, agentUserId: null },
+      orderBy: { paidAt: 'asc' },
+      take: limit,
+      select: { id: true },
+    });
+    let done = 0;
+    for (const r of rows) if (await this.tryAutoVend(r.id).catch(() => false)) done += 1;
+    return { tried: rows.length, done };
   }
 
   async updateSettings(patch: Partial<ElectricityConfig>) {

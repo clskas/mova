@@ -89,6 +89,22 @@ describe('ElectricityService', () => {
   /** Statut de paiement renvoyé par payment-service, par commande. */
   let payStatus: Record<string, { isPaid: boolean; paymentStatus: string | null }>;
   let refundOk = true;
+  /** Solde SENGA chez Enka (faux service revendeur). */
+  let vendorBalance = 0;
+  const vendor = {
+    balance: jest.fn(async () => vendorBalance),
+    recordSale: jest.fn(async (_p: string, _id: string, amount: number) => {
+      vendorBalance -= amount;
+      return { balanceCdf: vendorBalance, entryId: 'e', duplicate: false };
+    }),
+    reserveSale: jest.fn(async (_p: string, _id: string, amount: number) => {
+      if (vendorBalance < amount) return { reserved: false, duplicate: false, balanceCdf: vendorBalance };
+      vendorBalance -= amount;
+      return { reserved: true, duplicate: false, balanceCdf: vendorBalance };
+    }),
+    reverseSale: jest.fn(async () => ({ reversed: true })),
+  };
+  const enkaClient = { isConnected: jest.fn(() => false), vend: jest.fn() };
 
   const agentA = { id: 'agent-a', name: 'Agent A' };
   const agentB = { id: 'agent-b', name: 'Agent B' };
@@ -107,6 +123,10 @@ describe('ElectricityService', () => {
     db = memoryPrisma();
     payStatus = {};
     refundOk = true;
+    vendorBalance = 0;
+    Object.values(vendor).forEach((f) => f.mockClear());
+    enkaClient.isConnected.mockReset().mockReturnValue(false);
+    enkaClient.vend.mockReset();
     redis.publish.mockClear();
     fetchMock = jest.fn(async (url: string, init?: { body?: string }) => {
       const u = String(url);
@@ -128,7 +148,13 @@ describe('ElectricityService', () => {
       return { ok: true, json: async () => ({}) };
     });
     global.fetch = fetchMock as never;
-    service = new ElectricityService(db.prisma as never, redis as never, platformConfig as never);
+    service = new ElectricityService(
+      db.prisma as never,
+      redis as never,
+      platformConfig as never,
+      vendor as never,
+      enkaClient as never,
+    );
   });
 
   afterEach(() => jest.useRealTimers());
@@ -372,6 +398,75 @@ describe('ElectricityService', () => {
       const res = await service.updateSettings({ feeMode: 'PERCENT', feePercent: 3 });
       expect(platformConfig.update).toHaveBeenCalledWith({ electricity: { feeMode: 'PERCENT', feePercent: 3 } });
       expect(res.settings.feeMode).toBe('PERCENT');
+    });
+  });
+
+  describe('recharge par SENGA (compte revendeur Enka)', () => {
+    it('désactivée : le code vient toujours du guichet, le solde n’est pas touché', async () => {
+      const created = await paidOrder();
+      const done = await service.complete(created.id, agentA, { rechargeCode: '1111 2222 3333', source: 'RESELLER' });
+      expect(done.vendSource).toBe('COUNTER');
+      expect(vendor.recordSale).not.toHaveBeenCalled();
+      expect((await service.agentList('open', agentA)).reseller).toEqual({ enabled: false });
+    });
+
+    it('mode portail : la vente est déduite du solde et sort du point de caisse de l’agent', async () => {
+      cfg.resellerEnabled = true;
+      vendorBalance = 100_000;
+      const a = await paidOrder();
+      const b = await paidOrder();
+      await service.complete(a.id, agentA, { rechargeCode: '1111 2222 3333', source: 'RESELLER' });
+      await service.complete(b.id, agentA, { rechargeCode: '4444 5555 6666' });
+      expect(vendor.recordSale).toHaveBeenCalledTimes(1);
+      expect(vendorBalance).toBe(80_000);
+      const list = await service.agentList('open', agentA);
+      expect(list.reseller).toMatchObject({ enabled: true, mode: 'PORTAL', balanceCdf: 80_000 });
+      const sum = await service.daySummary();
+      expect(sum).toMatchObject({ boughtCdf: 20_000, resellerSoldCdf: 20_000, resellerCount: 1 });
+    });
+
+    it('mode automatique sans connexion Enka : rien ne change, la commande reste aux agents', async () => {
+      cfg.resellerEnabled = true;
+      cfg.resellerMode = 'API';
+      vendorBalance = 100_000;
+      const created = await paidOrder();
+      expect(db.rows.get(created.id)?.status).toBe('PAID');
+      expect(vendor.reserveSale).not.toHaveBeenCalled();
+    });
+
+    it('mode automatique connecté : code obtenu, client prévenu, solde débité', async () => {
+      cfg.resellerEnabled = true;
+      cfg.resellerMode = 'API';
+      vendorBalance = 100_000;
+      enkaClient.isConnected.mockReturnValue(true);
+      enkaClient.vend.mockResolvedValue({ rechargeCode: '9999 8888 7777' });
+      const created = await service.create('user-1', order);
+      payStatus[created.id] = { isPaid: true, paymentStatus: 'COMPLETED' };
+      await service.onPaymentCompleted(created.id);
+      await jest.runAllTimersAsync();
+      const row = db.rows.get(created.id)!;
+      expect(row).toMatchObject({ status: 'COMPLETED', vendSource: 'API', rechargeCode: '9999 8888 7777' });
+      expect(vendorBalance).toBe(80_000);
+      expect(redis.publish).toHaveBeenCalled();
+    });
+
+    it('mode automatique : solde insuffisant ou panne Enka → retour aux agents, montant rendu', async () => {
+      cfg.resellerEnabled = true;
+      cfg.resellerMode = 'API';
+      enkaClient.isConnected.mockReturnValue(true);
+      vendorBalance = 5_000;
+      const poor = await paidOrder();
+      expect(await service.tryAutoVend(poor.id)).toBe(false);
+      expect(db.rows.get(poor.id)).toMatchObject({ status: 'PAID', agentUserId: null });
+
+      vendorBalance = 100_000;
+      enkaClient.vend.mockRejectedValue(new Error('délai dépassé'));
+      expect(await service.tryAutoVend(poor.id)).toBe(false);
+      expect(vendor.reverseSale).toHaveBeenCalledWith('Enka', poor.id, expect.stringMatching(/délai dépassé/));
+      expect(db.rows.get(poor.id)).toMatchObject({ status: 'PAID', agentUserId: null });
+      // L'agent peut toujours la traiter au guichet.
+      const done = await service.complete(poor.id, agentA, { rechargeCode: '1234 5678 9012' });
+      expect(done.status).toBe('COMPLETED');
     });
   });
 });

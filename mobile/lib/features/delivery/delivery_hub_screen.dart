@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/mova_colors.dart';
 import '../../core/widgets/mova_screen.dart';
 import '../../core/widgets/mova_service_icons.dart';
+import '../electricity/electricity_screen.dart';
 import '../errands/errand_screen.dart';
 import '../home/service_card.dart';
 import 'express_delivery_screen.dart';
@@ -86,6 +87,16 @@ class DeliveryHubScreen extends StatelessWidget {
                       title: tr('Courses & commissions'),
                       subtitle: tr('Achats et courses pour vous'),
                       onTap: () => _open(context, const ErrandScreen()),
+                    ),
+                  ]),
+                  const SizedBox(height: spacing),
+                  gridRow([
+                    ServiceCard(
+                      icon: const Icon(Icons.electric_meter_outlined, color: MovaColors.violet, size: 28),
+                      iconColor: MovaColors.violet,
+                      title: kElectricityServiceName,
+                      subtitle: tr('Courant prépayé Enka, sans vous déplacer'),
+                      onTap: () => _open(context, const ElectricityScreen()),
                     ),
                   ]),
                 ],

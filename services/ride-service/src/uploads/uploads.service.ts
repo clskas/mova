@@ -17,7 +17,12 @@ import { join } from 'path';
 import { PrismaService } from '../prisma/prisma.service';
 
 const MAX_BYTES = 5 * 1024 * 1024;
-type UploadCategory = 'parcels' | 'menu' | 'vehicles' | 'moving' | 'kyc';
+type UploadCategory = 'parcels' | 'menu' | 'vehicles' | 'moving' | 'kyc' | 'electricity';
+
+/** Justificatifs personnels (KYC, reçus de courant) : bucket privé. */
+function isPrivateCategory(category: UploadCategory): boolean {
+  return category === 'kyc' || category === 'electricity';
+}
 
 @Injectable()
 export class UploadsService implements OnModuleInit {
@@ -110,6 +115,10 @@ export class UploadsService implements OnModuleInit {
     return this.uploadImage('kyc', base64, mimeType);
   }
 
+  async uploadElectricityReceipt(base64: string, mimeType = 'image/jpeg') {
+    return this.uploadImage('electricity', base64, mimeType);
+  }
+
   private mimeForFilename(filename: string, fallback?: string): string {
     const ext = filename.split('.').pop()?.toLowerCase();
     if (ext === 'png') return 'image/png';
@@ -145,7 +154,7 @@ export class UploadsService implements OnModuleInit {
     }
 
     if (isSupabaseStorageConfigured(this.get)) {
-      const bucket = category === 'kyc' ? supabaseKycBucket(this.get) : supabaseUploadsBucket(this.get);
+      const bucket = isPrivateCategory(category) ? supabaseKycBucket(this.get) : supabaseUploadsBucket(this.get);
       const objectPath = `${category}/${safe}`;
       const downloaded = await supabaseDownloadObject(this.get, { bucket, objectPath });
       if (downloaded.success && downloaded.body) {
@@ -189,7 +198,7 @@ export class UploadsService implements OnModuleInit {
     let cloudinaryMockUrl = photoUrl;
 
     if (isSupabaseStorageConfigured(this.get)) {
-      bucket = category === 'kyc' ? supabaseKycBucket(this.get) : supabaseUploadsBucket(this.get);
+      bucket = isPrivateCategory(category) ? supabaseKycBucket(this.get) : supabaseUploadsBucket(this.get);
       const result = await supabaseUploadObject(this.get, {
         bucket,
         objectPath,
@@ -289,7 +298,7 @@ export class UploadsService implements OnModuleInit {
     mimeType: string,
   ): Promise<boolean> {
     if (!isSupabaseStorageConfigured(this.get)) return false;
-    const bucket = category === 'kyc' ? supabaseKycBucket(this.get) : supabaseUploadsBucket(this.get);
+    const bucket = isPrivateCategory(category) ? supabaseKycBucket(this.get) : supabaseUploadsBucket(this.get);
     const objectPath = `${category}/${filename}`;
     const result = await supabaseUploadObject(this.get, {
       bucket,

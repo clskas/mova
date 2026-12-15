@@ -1,0 +1,615 @@
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { ElectricityOrder, ElectricityOrderStatus, Prisma } from '@prisma/client';
+import {
+  MOVA_EVENTS,
+  MovaErrorCode,
+  MovaHttpException,
+  RedisService,
+  formatCdf,
+  normalizePhoneRdc,
+  validatePhoneRdc,
+} from '@mova/shared';
+import { fetchServicePaymentStatus, fetchServicePaymentStatuses } from '../common/payment-status.util';
+import { sendPlatformSms } from '../common/sms-notify.util';
+import { PlatformConfigService } from '../platform/platform-config.service';
+import { PrismaService } from '../prisma/prisma.service';
+import {
+  ElectricityConfig,
+  electricityAgentShareCdf,
+  electricityAmountError,
+  electricityFeeCdf,
+  electricityHoursLabel,
+  isElectricityCounterOpen,
+  isValidMeterNumber,
+  isValidRechargeCode,
+  mergeElectricity,
+  normalizeMeterNumber,
+  normalizeRechargeCode,
+} from './electricity-settings';
+import { ELECTRICITY_REFERENCE_TYPE, creditAgentShare, refundServiceToWallet } from './electricity-payment.util';
+
+export type ElectricityAgent = { id: string; name?: string | null };
+
+export type CreateElectricityOrderInput = {
+  amountCdf: number;
+  meterNumber: string;
+  holderName: string;
+  phone: string;
+};
+
+/** Commandes qu'un agent doit encore traiter. */
+const OPEN_STATUSES: ElectricityOrderStatus[] = [
+  ElectricityOrderStatus.PAID,
+  ElectricityOrderStatus.IN_PROGRESS,
+  ElectricityOrderStatus.REFUND_PENDING,
+];
+
+const STATUS_LABELS: Record<ElectricityOrderStatus, string> = {
+  AWAITING_PAYMENT: 'En attente de paiement',
+  PAID: 'Payée — en attente de l’agent',
+  IN_PROGRESS: 'Agent au guichet',
+  COMPLETED: 'Code de recharge envoyé',
+  REFUND_PENDING: 'Remboursement en cours',
+  REFUNDED: 'Remboursée sur le portefeuille',
+  CANCELLED: 'Annulée',
+};
+
+/** Au plus N commandes non payées en même temps par client (anti-spam). */
+const MAX_UNPAID_PER_USER = 3;
+/** Kinshasa = UTC+1, sans heure d'été. */
+const KINSHASA_OFFSET_MS = 60 * 60 * 1000;
+
+function fail(message: string, status = HttpStatus.BAD_REQUEST): never {
+  throw new MovaHttpException(MovaErrorCode.VALIDATION_ERROR, status, message);
+}
+
+/** Bornes UTC d'une journée de Kinshasa (YYYY-MM-DD, défaut : aujourd'hui). */
+export function kinshasaDayBounds(day?: string, now = new Date()): { start: Date; end: Date; day: string } {
+  const key =
+    day && /^\d{4}-\d{2}-\d{2}$/.test(day)
+      ? day
+      : new Date(now.getTime() + KINSHASA_OFFSET_MS).toISOString().slice(0, 10);
+  const start = new Date(new Date(`${key}T00:00:00.000Z`).getTime() - KINSHASA_OFFSET_MS);
+  return { start, end: new Date(start.getTime() + 24 * 60 * 60 * 1000), day: key };
+}
+
+@Injectable()
+export class ElectricityService {
+  private readonly logger = new Logger(ElectricityService.name);
+
+  constructor(
+    private prisma: PrismaService,
+    private redis: RedisService,
+    private platformConfig: PlatformConfigService,
+  ) {}
+
+  config(): ElectricityConfig {
+    return mergeElectricity(this.platformConfig.get().electricity);
+  }
+
+  // ─── Client ────────────────────────────────────────────────────────────────
+
+  /** Ce que l'app affiche avant la commande. */
+  publicConfig() {
+    const c = this.config();
+    const counterOpen = isElectricityCounterOpen(c);
+    return {
+      enabled: c.enabled,
+      providerName: c.providerName,
+      feeMode: c.feeMode,
+      feeFixedCdf: c.feeFixedCdf,
+      feePercent: c.feePercent,
+      minAmountCdf: c.minAmountCdf,
+      maxAmountCdf: c.maxAmountCdf,
+      hoursMode: c.hoursMode,
+      hoursLabel: electricityHoursLabel(c),
+      counterOpen,
+      notice: this.hoursNotice(c, counterOpen),
+    };
+  }
+
+  private hoursNotice(c: ElectricityConfig, counterOpen: boolean): string | null {
+    if (counterOpen) return null;
+    const hours = electricityHoursLabel(c);
+    return c.hoursMode === 'BLOCK_OUTSIDE'
+      ? `Le guichet ${c.providerName} est fermé. Commandes possibles ${hours}.`
+      : `Le guichet ${c.providerName} est fermé : votre commande sera traitée à l’ouverture (${hours}).`;
+  }
+
+  estimate(amountCdf: number) {
+    const c = this.config();
+    const amount = Math.round(Number(amountCdf));
+    const error = electricityAmountError(c, amount);
+    if (error) fail(error);
+    const feeCdf = electricityFeeCdf(c, amount);
+    const counterOpen = isElectricityCounterOpen(c);
+    return {
+      amountCdf: amount,
+      feeCdf,
+      totalCdf: amount + feeCdf,
+      formattedTotal: formatCdf(amount + feeCdf),
+      counterOpen,
+      notice: this.hoursNotice(c, counterOpen),
+    };
+  }
+
+  async create(userId: string, input: CreateElectricityOrderInput) {
+    const c = this.config();
+    if (!c.enabled) fail(`L’achat de courant ${c.providerName} n’est pas disponible pour le moment.`);
+    const amountCdf = Math.round(Number(input.amountCdf));
+    const amountError = electricityAmountError(c, amountCdf);
+    if (amountError) fail(amountError);
+    const meterNumber = normalizeMeterNumber(input.meterNumber);
+    if (!isValidMeterNumber(meterNumber)) {
+      fail('Numéro de compteur invalide : 6 à 20 chiffres, tel qu’il est écrit sur votre compteur ou votre carte.');
+    }
+    const holderName = String(input.holderName ?? '').trim().replace(/\s+/g, ' ');
+    if (holderName.length < 2 || holderName.length > 80) fail('Indiquez le nom du titulaire du compteur.');
+    const phone = normalizePhoneRdc(String(input.phone ?? ''));
+    if (!validatePhoneRdc(phone)) fail('Numéro de téléphone invalide (ex. 0812345678).');
+
+    const counterOpen = isElectricityCounterOpen(c);
+    if (!counterOpen && c.hoursMode === 'BLOCK_OUTSIDE') {
+      fail(this.hoursNotice(c, false) ?? 'Guichet fermé.');
+    }
+    const unpaid = await this.prisma.electricityOrder.count({
+      where: {
+        userId,
+        status: ElectricityOrderStatus.AWAITING_PAYMENT,
+        createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+      },
+    });
+    if (unpaid >= MAX_UNPAID_PER_USER) {
+      fail('Vous avez déjà des commandes de courant non payées : payez-les ou annulez-les d’abord.');
+    }
+
+    const feeCdf = electricityFeeCdf(c, amountCdf);
+    const order = await this.prisma.electricityOrder.create({
+      data: {
+        userId,
+        provider: c.providerName.toUpperCase(),
+        meterNumber,
+        holderName,
+        phone,
+        amountCdf,
+        feeCdf,
+        totalCdf: amountCdf + feeCdf,
+        outsideHours: !counterOpen,
+      },
+    });
+    return { ...this.formatForClient(order), notice: this.hoursNotice(c, counterOpen) };
+  }
+
+  async listMine(userId: string) {
+    const rows = await this.prisma.electricityOrder.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+    });
+    const synced = await this.syncPaid(rows);
+    return synced.map((o) => this.formatForClient(o));
+  }
+
+  async getMine(userId: string, id: string) {
+    const order = await this.prisma.electricityOrder.findUnique({ where: { id } });
+    if (!order || order.userId !== userId) fail('Commande introuvable.', HttpStatus.NOT_FOUND);
+    const [synced] = await this.syncPaid([order]);
+    return this.formatForClient(synced);
+  }
+
+  /** Annulation par le client : seulement avant paiement. */
+  async cancelMine(userId: string, id: string) {
+    const order = await this.prisma.electricityOrder.findUnique({ where: { id } });
+    if (!order || order.userId !== userId) fail('Commande introuvable.', HttpStatus.NOT_FOUND);
+    if (order.status === ElectricityOrderStatus.CANCELLED) return this.formatForClient(order);
+    if (order.status !== ElectricityOrderStatus.AWAITING_PAYMENT) {
+      fail('Commande déjà payée : elle ne peut plus être annulée. L’agent la traite ou vous rembourse.');
+    }
+    const pay = await fetchServicePaymentStatus(ELECTRICITY_REFERENCE_TYPE, id);
+    if (pay.isPaid) {
+      await this.markPaid(id);
+      fail('Le paiement vient d’être reçu : la commande ne peut plus être annulée.');
+    }
+    if ((pay.paymentStatus ?? '').toUpperCase() === 'PENDING') {
+      fail('Un paiement Mobile Money est en cours : attendez sa fin avant d’annuler.');
+    }
+    await this.prisma.electricityOrder.updateMany({
+      where: { id, status: ElectricityOrderStatus.AWAITING_PAYMENT },
+      data: { status: ElectricityOrderStatus.CANCELLED, cancelledAt: new Date() },
+    });
+    const updated = await this.prisma.electricityOrder.findUniqueOrThrow({ where: { id } });
+    return this.formatForClient(updated);
+  }
+
+  formatForClient(o: ElectricityOrder) {
+    return {
+      id: o.id,
+      provider: o.provider,
+      status: o.status,
+      statusLabel: STATUS_LABELS[o.status],
+      meterNumber: o.meterNumber,
+      holderName: o.holderName,
+      phone: o.phone,
+      amountCdf: o.amountCdf,
+      feeCdf: o.feeCdf,
+      totalCdf: o.totalCdf,
+      paymentReady: o.status === ElectricityOrderStatus.AWAITING_PAYMENT,
+      outsideHours: o.outsideHours,
+      rechargeCode: o.status === ElectricityOrderStatus.COMPLETED ? o.rechargeCode : null,
+      receiptPhotoUrl: o.status === ElectricityOrderStatus.COMPLETED ? o.receiptPhotoUrl : null,
+      failureReason:
+        o.status === ElectricityOrderStatus.REFUNDED || o.status === ElectricityOrderStatus.REFUND_PENDING
+          ? o.failureReason
+          : null,
+      paidAt: o.paidAt,
+      completedAt: o.completedAt,
+      refundedAt: o.refundedAt,
+      createdAt: o.createdAt,
+    };
+  }
+
+  // ─── Paiement ──────────────────────────────────────────────────────────────
+
+  /** Utilisé par payment-service (GET /internal/services/ELECTRICITY/:id/payment-info). */
+  async paymentInfo(id: string) {
+    const o = await this.prisma.electricityOrder.findUnique({ where: { id } });
+    if (!o) throw new MovaHttpException(MovaErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND);
+    return {
+      referenceType: ELECTRICITY_REFERENCE_TYPE,
+      referenceId: o.id,
+      userId: o.userId,
+      amountCdf: o.totalCdf,
+      status: o.status,
+      paymentReady: o.status === ElectricityOrderStatus.AWAITING_PAYMENT,
+      driverId: null,
+      title: `Sombela nga Courant (${this.config().providerName}) — compteur ${o.meterNumber}`,
+      // Prépayé : l'agent achète au guichet avec l'argent déjà encaissé.
+      cashAllowed: false,
+    };
+  }
+
+  /** Paiement confirmé (événement payment.completed ou vérification à la lecture). */
+  async onPaymentCompleted(id: string) {
+    const order = await this.prisma.electricityOrder.findUnique({ where: { id } });
+    if (!order) return;
+    if (order.status === ElectricityOrderStatus.AWAITING_PAYMENT) {
+      await this.markPaid(id);
+      return;
+    }
+    if (order.status === ElectricityOrderStatus.CANCELLED) {
+      // Paiement arrivé après une annulation : l'argent retourne sur le wallet SENGA.
+      await refundServiceToWallet(id, 'Paiement reçu après annulation — courant prépayé').catch((e) =>
+        this.logger.warn(`late payment refund ${id}: ${(e as Error).message}`),
+      );
+    }
+  }
+
+  private async markPaid(id: string) {
+    const res = await this.prisma.electricityOrder.updateMany({
+      where: { id, status: ElectricityOrderStatus.AWAITING_PAYMENT },
+      data: { status: ElectricityOrderStatus.PAID, paidAt: new Date() },
+    });
+    if (res.count === 1) this.logger.log(`Electricity order ${id} paid`);
+  }
+
+  /** Les commandes en attente de paiement peuvent avoir été payées entre-temps (événement manqué). */
+  private async syncPaid(orders: ElectricityOrder[]): Promise<ElectricityOrder[]> {
+    const pending = orders.filter((o) => o.status === ElectricityOrderStatus.AWAITING_PAYMENT);
+    if (pending.length === 0) return orders;
+    const statuses = await fetchServicePaymentStatuses(
+      ELECTRICITY_REFERENCE_TYPE,
+      pending.map((o) => o.id),
+    );
+    const paidIds = pending.filter((o) => statuses[o.id]?.isPaid).map((o) => o.id);
+    if (paidIds.length === 0) return orders;
+    await Promise.all(paidIds.map((id) => this.markPaid(id)));
+    const fresh = await this.prisma.electricityOrder.findMany({ where: { id: { in: paidIds } } });
+    const byId = new Map(fresh.map((o) => [o.id, o]));
+    return orders.map((o) => byId.get(o.id) ?? o);
+  }
+
+  // ─── Agent Enka ────────────────────────────────────────────────────────────
+
+  async agentList(filter: string | undefined, agent: ElectricityAgent, day?: string) {
+    const recentUnpaid = await this.prisma.electricityOrder.findMany({
+      where: {
+        status: ElectricityOrderStatus.AWAITING_PAYMENT,
+        createdAt: { gte: new Date(Date.now() - 48 * 60 * 60 * 1000) },
+      },
+      take: 200,
+    });
+    await this.syncPaid(recentUnpaid);
+
+    let where: Prisma.ElectricityOrderWhereInput;
+    let orderBy: Prisma.ElectricityOrderOrderByWithRelationInput = { createdAt: 'desc' };
+    switch (filter) {
+      case 'mine':
+        where = { agentUserId: agent.id, status: { in: OPEN_STATUSES } };
+        orderBy = { paidAt: 'asc' };
+        break;
+      case 'done': {
+        const { start, end } = kinshasaDayBounds(day);
+        where = {
+          status: { in: [ElectricityOrderStatus.COMPLETED, ElectricityOrderStatus.REFUNDED] },
+          updatedAt: { gte: start, lt: end },
+        };
+        break;
+      }
+      case 'unpaid':
+        where = { status: ElectricityOrderStatus.AWAITING_PAYMENT };
+        break;
+      case 'all':
+        where = {};
+        break;
+      default:
+        // File d'attente : la plus ancienne commande payée en premier.
+        where = { status: { in: OPEN_STATUSES } };
+        orderBy = { paidAt: 'asc' };
+    }
+    const rows = await this.prisma.electricityOrder.findMany({ where, orderBy, take: 200 });
+    return {
+      agentsMode: this.config().agentsMode,
+      orders: rows.map((o) => this.formatForAgent(o, agent)),
+    };
+  }
+
+  formatForAgent(o: ElectricityOrder, agent?: ElectricityAgent) {
+    return {
+      ...this.formatForClient(o),
+      userId: o.userId,
+      rechargeCode: o.rechargeCode,
+      receiptPhotoUrl: o.receiptPhotoUrl,
+      failureReason: o.failureReason,
+      agentUserId: o.agentUserId,
+      agentName: o.agentName,
+      takenAt: o.takenAt,
+      takenByMe: !!agent && o.agentUserId === agent.id,
+      agentShareCdf: o.agentShareCdf,
+      updatedAt: o.updatedAt,
+    };
+  }
+
+  private async loadForAgent(id: string) {
+    const order = await this.prisma.electricityOrder.findUnique({ where: { id } });
+    if (!order) fail('Commande introuvable.', HttpStatus.NOT_FOUND);
+    return order;
+  }
+
+  /** En mode « plusieurs agents », une commande prise par un collègue lui reste réservée. */
+  private assertNotOtherAgent(order: ElectricityOrder, agent: ElectricityAgent, override: boolean) {
+    if (override || this.config().agentsMode === 'SINGLE') return;
+    if (order.agentUserId && order.agentUserId !== agent.id) {
+      fail(`Cette commande est déjà prise par ${order.agentName ?? 'un autre agent'}.`, HttpStatus.CONFLICT);
+    }
+  }
+
+  async take(id: string, agent: ElectricityAgent) {
+    const order = await this.loadForAgent(id);
+    if (order.status === ElectricityOrderStatus.IN_PROGRESS && order.agentUserId === agent.id) {
+      return this.formatForAgent(order, agent);
+    }
+    if (order.status !== ElectricityOrderStatus.PAID) {
+      if (order.status === ElectricityOrderStatus.IN_PROGRESS) {
+        fail(`Cette commande est déjà prise par ${order.agentName ?? 'un autre agent'}.`, HttpStatus.CONFLICT);
+      }
+      fail(`Commande non disponible (${STATUS_LABELS[order.status]}).`, HttpStatus.CONFLICT);
+    }
+    const res = await this.prisma.electricityOrder.updateMany({
+      where: { id, status: ElectricityOrderStatus.PAID },
+      data: {
+        status: ElectricityOrderStatus.IN_PROGRESS,
+        agentUserId: agent.id,
+        agentName: agent.name ?? null,
+        takenAt: new Date(),
+      },
+    });
+    if (res.count !== 1) fail('Un autre agent vient de prendre cette commande.', HttpStatus.CONFLICT);
+    return this.formatForAgent(await this.loadForAgent(id), agent);
+  }
+
+  /** Rendre une commande prise (elle retourne dans la file). */
+  async release(id: string, agent: ElectricityAgent, override = false) {
+    const order = await this.loadForAgent(id);
+    if (order.status !== ElectricityOrderStatus.IN_PROGRESS) return this.formatForAgent(order, agent);
+    if (!override && order.agentUserId !== agent.id) {
+      fail(`Seul ${order.agentName ?? 'l’agent qui l’a prise'} peut rendre cette commande.`, HttpStatus.CONFLICT);
+    }
+    await this.prisma.electricityOrder.updateMany({
+      where: { id, status: ElectricityOrderStatus.IN_PROGRESS },
+      data: { status: ElectricityOrderStatus.PAID, agentUserId: null, agentName: null, takenAt: null },
+    });
+    return this.formatForAgent(await this.loadForAgent(id), agent);
+  }
+
+  /** « Acheté » : le code de recharge (et la photo de la facture) part au client. */
+  async complete(
+    id: string,
+    agent: ElectricityAgent,
+    input: { rechargeCode: string; receiptPhotoUrl?: string | null },
+    override = false,
+  ) {
+    const rechargeCode = normalizeRechargeCode(input.rechargeCode);
+    if (!isValidRechargeCode(rechargeCode)) {
+      fail('Saisissez le code de recharge tel qu’il figure sur le reçu Enka.');
+    }
+    const receiptPhotoUrl = this.cleanPhotoUrl(input.receiptPhotoUrl);
+    const order = await this.loadForAgent(id);
+    if (order.status === ElectricityOrderStatus.COMPLETED) fail('Commande déjà traitée.', HttpStatus.CONFLICT);
+    if (order.status !== ElectricityOrderStatus.PAID && order.status !== ElectricityOrderStatus.IN_PROGRESS) {
+      fail(`Commande non disponible (${STATUS_LABELS[order.status]}).`, HttpStatus.CONFLICT);
+    }
+    this.assertNotOtherAgent(order, agent, override);
+
+    const shareCdf = electricityAgentShareCdf(this.config(), order.feeCdf);
+    const keepAgent = override && order.agentUserId && order.agentUserId !== agent.id;
+    const res = await this.prisma.electricityOrder.updateMany({
+      where: {
+        id,
+        status: { in: [ElectricityOrderStatus.PAID, ElectricityOrderStatus.IN_PROGRESS] },
+      },
+      data: {
+        status: ElectricityOrderStatus.COMPLETED,
+        rechargeCode,
+        receiptPhotoUrl,
+        completedAt: new Date(),
+        agentShareCdf: shareCdf,
+        ...(keepAgent
+          ? {}
+          : { agentUserId: agent.id, agentName: agent.name ?? null, takenAt: order.takenAt ?? new Date() }),
+      },
+    });
+    if (res.count !== 1) fail('Commande déjà traitée par un autre agent.', HttpStatus.CONFLICT);
+    const done = await this.loadForAgent(id);
+
+    if (shareCdf > 0 && done.agentUserId) {
+      await creditAgentShare(done.agentUserId, shareCdf, id).catch((e) =>
+        this.logger.warn(`agent share ${id}: ${(e as Error).message}`),
+      );
+    }
+    await this.notifyClient(
+      done,
+      `Votre courant ${this.config().providerName} est prêt. Code de recharge : ${rechargeCode}` +
+        (receiptPhotoUrl ? ' — photo du reçu dans l’app.' : '.'),
+      `SENGA: courant ${this.config().providerName} ${formatCdf(done.amountCdf)} pour le compteur ${done.meterNumber}. ` +
+        `Code de recharge : ${rechargeCode}`,
+    );
+    return this.formatForAgent(done, agent);
+  }
+
+  /** Ajouter / remplacer la photo de la facture après coup. */
+  async setReceiptPhoto(id: string, agent: ElectricityAgent, url: string, override = false) {
+    const receiptPhotoUrl = this.cleanPhotoUrl(url);
+    if (!receiptPhotoUrl) fail('Photo manquante.');
+    const order = await this.loadForAgent(id);
+    if (order.status !== ElectricityOrderStatus.COMPLETED) {
+      fail('Envoyez d’abord le code de recharge (bouton « Acheté »).');
+    }
+    this.assertNotOtherAgent(order, agent, override);
+    const updated = await this.prisma.electricityOrder.update({
+      where: { id },
+      data: { receiptPhotoUrl },
+    });
+    await this.notifyClient(
+      updated,
+      `La photo du reçu ${this.config().providerName} de votre commande de courant est disponible dans l’app.`,
+    );
+    return this.formatForAgent(updated, agent);
+  }
+
+  /** « Impossible » : remboursement automatique sur le wallet SENGA du client. */
+  async markImpossible(id: string, agent: ElectricityAgent, reason: string, override = false) {
+    const why = String(reason ?? '').trim().replace(/\s+/g, ' ').slice(0, 200);
+    if (why.length < 3) fail('Indiquez pourquoi l’achat est impossible (ex. compteur inconnu chez Enka).');
+    const order = await this.loadForAgent(id);
+    if (order.status === ElectricityOrderStatus.REFUNDED) return this.formatForAgent(order, agent);
+    const allowed: ElectricityOrderStatus[] = [...OPEN_STATUSES];
+    if (!allowed.includes(order.status)) {
+      fail(`Commande non remboursable (${STATUS_LABELS[order.status]}).`, HttpStatus.CONFLICT);
+    }
+    this.assertNotOtherAgent(order, agent, override);
+
+    const keepAgent = order.agentUserId && order.agentUserId !== agent.id;
+    const claimed = await this.prisma.electricityOrder.updateMany({
+      where: { id, status: { in: OPEN_STATUSES } },
+      data: {
+        status: ElectricityOrderStatus.REFUND_PENDING,
+        failureReason: why,
+        ...(keepAgent ? {} : { agentUserId: agent.id, agentName: agent.name ?? null }),
+      },
+    });
+    if (claimed.count !== 1) fail('Commande déjà traitée par un autre agent.', HttpStatus.CONFLICT);
+
+    // Idempotent : si l'appel échoue, la commande reste « remboursement en cours » et l'agent réessaie.
+    await refundServiceToWallet(id, `Remboursement courant prépayé — ${why}`);
+    await this.prisma.electricityOrder.updateMany({
+      where: { id, status: ElectricityOrderStatus.REFUND_PENDING },
+      data: { status: ElectricityOrderStatus.REFUNDED, refundedAt: new Date() },
+    });
+    const done = await this.loadForAgent(id);
+    await this.notifyClient(
+      done,
+      `Achat de courant impossible (${why}). ${formatCdf(done.totalCdf)} ont été remboursés sur votre portefeuille SENGA.`,
+      `SENGA: achat de courant impossible pour le compteur ${done.meterNumber} (${why}). ` +
+        `${formatCdf(done.totalCdf)} remboursés sur votre portefeuille SENGA.`,
+    );
+    return this.formatForAgent(done, agent);
+  }
+
+  private cleanPhotoUrl(url?: string | null): string | null {
+    const v = String(url ?? '').trim();
+    if (!v) return null;
+    if (!/^\/api\/uploads\/electricity\/[a-zA-Z0-9._-]+$/.test(v) && !/^https:\/\/\S+$/.test(v)) {
+      fail('Photo du reçu invalide : téléversez-la depuis cette page.');
+    }
+    return v.slice(0, 500);
+  }
+
+  private async notifyClient(order: ElectricityOrder, message: string, sms?: string) {
+    await this.redis
+      .publish(MOVA_EVENTS.SERVICE_STATUS_UPDATED, {
+        serviceType: 'ELECTRICITY',
+        referenceId: order.id,
+        userId: order.userId,
+        status: order.status,
+        message,
+      })
+      .catch((e: unknown) => this.logger.warn(`notify ${order.id}: ${(e as Error).message}`));
+    if (sms) await sendPlatformSms(order.phone, sms, 'electricity');
+  }
+
+  // ─── Point de caisse / administration ──────────────────────────────────────
+
+  async daySummary(day?: string) {
+    const c = this.config();
+    const { start, end, day: key } = kinshasaDayBounds(day);
+    const [completed, refunded, open] = await Promise.all([
+      this.prisma.electricityOrder.findMany({
+        where: { status: ElectricityOrderStatus.COMPLETED, completedAt: { gte: start, lt: end } },
+        select: { amountCdf: true, feeCdf: true, agentShareCdf: true, agentUserId: true, agentName: true },
+      }),
+      this.prisma.electricityOrder.count({
+        where: { status: ElectricityOrderStatus.REFUNDED, refundedAt: { gte: start, lt: end } },
+      }),
+      this.prisma.electricityOrder.count({ where: { status: { in: OPEN_STATUSES } } }),
+    ]);
+    const boughtCdf = completed.reduce((s, o) => s + o.amountCdf, 0);
+    const feesCdf = completed.reduce((s, o) => s + o.feeCdf, 0);
+    const agentSharesCdf = completed.reduce((s, o) => s + (o.agentShareCdf ?? 0), 0);
+    const perAgent = new Map<string, { agentUserId: string; agentName: string | null; count: number; boughtCdf: number }>();
+    for (const o of completed) {
+      const id = o.agentUserId ?? 'inconnu';
+      const row = perAgent.get(id) ?? { agentUserId: id, agentName: o.agentName, count: 0, boughtCdf: 0 };
+      row.count += 1;
+      row.boughtCdf += o.amountCdf;
+      perAgent.set(id, row);
+    }
+    return {
+      day: key,
+      completedCount: completed.length,
+      refundedCount: refunded,
+      openCount: open,
+      boughtCdf,
+      feesCdf,
+      agentSharesCdf,
+      cashFloatMode: c.cashFloatMode,
+      dailyAdvanceCdf: c.dailyAdvanceCdf,
+      /** Avance : reste théorique en caisse. Remboursement : ce que SENGA doit à l'agent. */
+      advanceLeftCdf: c.cashFloatMode === 'ADVANCE' ? c.dailyAdvanceCdf - boughtCdf : null,
+      owedToAgentCdf: c.cashFloatMode === 'REIMBURSE' ? boughtCdf : null,
+      perAgent: [...perAgent.values()],
+    };
+  }
+
+  getSettings() {
+    return {
+      settings: this.config(),
+      hoursLabel: electricityHoursLabel(this.config()),
+      counterOpen: isElectricityCounterOpen(this.config()),
+    };
+  }
+
+  async updateSettings(patch: Partial<ElectricityConfig>) {
+    await this.platformConfig.update({ electricity: patch });
+    return this.getSettings();
+  }
+}

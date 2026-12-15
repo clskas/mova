@@ -1,0 +1,126 @@
+import { Body, Controller, Get, Param, Patch, Post, Query, Request, UseGuards, UseInterceptors } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { AdminPermission, hasAdminPermission } from '@mova/shared';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RequirePermissions } from '../auth/permissions.decorator';
+import { RolesGuard } from '../auth/roles.guard';
+import { AdminAuditInterceptor } from '../common/admin-audit.interceptor';
+import { AdminService } from './admin.service';
+
+type StaffUser = { id?: string; role?: string; permissions?: string[] };
+
+const ALLOWED_FILTERS = new Set(['open', 'mine', 'done', 'unpaid', 'all']);
+
+/**
+ * « Sombela nga Courant » (courant prépayé Enka) :
+ * l'agent traite les commandes payées ; le propriétaire règle frais, limites, horaires, rémunération.
+ */
+@ApiTags('admin')
+@Controller('admin/electricity')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@UseInterceptors(AdminAuditInterceptor)
+@ApiBearerAuth()
+export class ElectricityAdminController {
+  constructor(private admin: AdminService) {}
+
+  /** Le droit « réglages » permet aussi de traiter une commande prise par un autre agent. */
+  private agentBody(user: StaffUser, extra: Record<string, unknown> = {}) {
+    const override = hasAdminPermission(user.role ?? '', AdminPermission.ELECTRICITY_SETTINGS, user.permissions);
+    return JSON.stringify({ ...extra, agentId: user.id, override });
+  }
+
+  @Get('orders')
+  @RequirePermissions(AdminPermission.ELECTRICITY_READ)
+  @ApiOperation({ summary: 'Commandes de courant (file d’attente, les miennes, terminées)' })
+  orders(@Request() req: { user: StaffUser }, @Query('filter') filter?: string, @Query('day') day?: string) {
+    const q = new URLSearchParams({
+      filter: filter && ALLOWED_FILTERS.has(filter) ? filter : 'open',
+      agentId: req.user.id ?? '',
+      ...(day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? { day } : {}),
+    });
+    return this.admin.electricityRequest(`/orders?${q}`);
+  }
+
+  @Get('summary')
+  @RequirePermissions(AdminPermission.ELECTRICITY_READ)
+  @ApiOperation({ summary: 'Point de caisse du jour' })
+  summary(@Query('day') day?: string) {
+    const q = day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? `?day=${day}` : '';
+    return this.admin.electricityRequest(`/summary${q}`);
+  }
+
+  @Post('orders/:id/take')
+  @RequirePermissions(AdminPermission.ELECTRICITY_WRITE)
+  @ApiOperation({ summary: 'Prendre une commande' })
+  take(@Request() req: { user: StaffUser }, @Param('id') id: string) {
+    return this.admin.electricityRequest(`/orders/${encodeURIComponent(id)}/take`, {
+      method: 'POST',
+      body: this.agentBody(req.user),
+    });
+  }
+
+  @Post('orders/:id/release')
+  @RequirePermissions(AdminPermission.ELECTRICITY_WRITE)
+  @ApiOperation({ summary: 'Rendre une commande à la file' })
+  release(@Request() req: { user: StaffUser }, @Param('id') id: string) {
+    return this.admin.electricityRequest(`/orders/${encodeURIComponent(id)}/release`, {
+      method: 'POST',
+      body: this.agentBody(req.user),
+    });
+  }
+
+  @Post('orders/:id/complete')
+  @RequirePermissions(AdminPermission.ELECTRICITY_WRITE)
+  @ApiOperation({ summary: '« Acheté » : code de recharge (+ photo du reçu) envoyé au client' })
+  complete(
+    @Request() req: { user: StaffUser },
+    @Param('id') id: string,
+    @Body() body: { rechargeCode?: string; receiptPhotoUrl?: string },
+  ) {
+    return this.admin.electricityRequest(`/orders/${encodeURIComponent(id)}/complete`, {
+      method: 'POST',
+      body: this.agentBody(req.user, {
+        rechargeCode: String(body?.rechargeCode ?? ''),
+        receiptPhotoUrl: body?.receiptPhotoUrl ? String(body.receiptPhotoUrl) : undefined,
+      }),
+    });
+  }
+
+  @Post('orders/:id/receipt-photo')
+  @RequirePermissions(AdminPermission.ELECTRICITY_WRITE)
+  @ApiOperation({ summary: 'Ajouter la photo du reçu après coup' })
+  receiptPhoto(
+    @Request() req: { user: StaffUser },
+    @Param('id') id: string,
+    @Body() body: { receiptPhotoUrl?: string },
+  ) {
+    return this.admin.electricityRequest(`/orders/${encodeURIComponent(id)}/receipt-photo`, {
+      method: 'POST',
+      body: this.agentBody(req.user, { receiptPhotoUrl: String(body?.receiptPhotoUrl ?? '') }),
+    });
+  }
+
+  @Post('orders/:id/impossible')
+  @RequirePermissions(AdminPermission.ELECTRICITY_WRITE)
+  @ApiOperation({ summary: '« Impossible » : remboursement automatique sur le wallet du client' })
+  impossible(@Request() req: { user: StaffUser }, @Param('id') id: string, @Body() body: { reason?: string }) {
+    return this.admin.electricityRequest(`/orders/${encodeURIComponent(id)}/impossible`, {
+      method: 'POST',
+      body: this.agentBody(req.user, { reason: String(body?.reason ?? '') }),
+    });
+  }
+
+  @Get('settings')
+  @RequirePermissions(AdminPermission.ELECTRICITY_SETTINGS)
+  @ApiOperation({ summary: 'Réglages (frais, limites, horaires, agents, rémunération, caisse)' })
+  settings() {
+    return this.admin.electricityRequest('/settings');
+  }
+
+  @Patch('settings')
+  @RequirePermissions(AdminPermission.ELECTRICITY_SETTINGS)
+  @ApiOperation({ summary: 'Modifier les réglages' })
+  updateSettings(@Body() body: Record<string, unknown>) {
+    return this.admin.electricityRequest('/settings', { method: 'PATCH', body: JSON.stringify(body ?? {}) });
+  }
+}

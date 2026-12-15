@@ -1,0 +1,552 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useAdmin } from "@/components/AdminProvider";
+import { AuthenticatedMedia } from "@/components/AuthenticatedMedia";
+import {
+  BtnDanger,
+  BtnGhost,
+  BtnPrimary,
+  BtnSuccess,
+  Card,
+  EmptyState,
+  ErrorBanner,
+  FieldLabel,
+  LoadingState,
+  Modal,
+  PageHeader,
+  TextInput,
+} from "@/components/ui";
+import { formatCdf, formatDate } from "@/lib/api";
+import {
+  completeElectricityOrder,
+  fetchElectricityOrders,
+  fetchElectricitySummary,
+  markElectricityImpossible,
+  releaseElectricityOrder,
+  setElectricityReceiptPhoto,
+  takeElectricityOrder,
+  uploadElectricityReceipt,
+  type ElectricityFilter,
+  type ElectricityOrder,
+  type ElectricitySummary,
+} from "@/lib/electricity";
+
+const TABS: { id: ElectricityFilter; label: string }[] = [
+  { id: "open", label: "À traiter" },
+  { id: "mine", label: "Mes commandes" },
+  { id: "done", label: "Terminées aujourd’hui" },
+  { id: "unpaid", label: "Non payées" },
+];
+
+const IMPOSSIBLE_REASONS = [
+  "Compteur inconnu chez Enka",
+  "Nom du titulaire différent",
+  "Guichet Enka fermé ou système en panne",
+  "Montant refusé par Enka",
+];
+
+const STATUS_COLORS: Record<string, string> = {
+  AWAITING_PAYMENT: "bg-gray-100 text-gray-600",
+  PAID: "bg-amber-100 text-amber-800",
+  IN_PROGRESS: "bg-sky-100 text-sky-800",
+  COMPLETED: "bg-emerald-100 text-emerald-800",
+  REFUND_PENDING: "bg-red-100 text-red-700",
+  REFUNDED: "bg-violet-100 text-violet-800",
+  CANCELLED: "bg-gray-100 text-gray-500",
+};
+
+const REFRESH_MS = 30_000;
+
+export default function CourantEnkaPage() {
+  const { canWrite, canAccess } = useAdmin();
+  const readOnly = !canWrite("courant-enka");
+  const [tab, setTab] = useState<ElectricityFilter>("open");
+  const [orders, setOrders] = useState<ElectricityOrder[]>([]);
+  const [agentsMode, setAgentsMode] = useState<"MULTIPLE" | "SINGLE">("MULTIPLE");
+  const [summary, setSummary] = useState<ElectricitySummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [buyTarget, setBuyTarget] = useState<ElectricityOrder | null>(null);
+  const [photoTarget, setPhotoTarget] = useState<ElectricityOrder | null>(null);
+  const [failTarget, setFailTarget] = useState<ElectricityOrder | null>(null);
+  const [newCount, setNewCount] = useState(0);
+  const knownIds = useRef<Set<string> | null>(null);
+
+  const load = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      try {
+        const [list, sum] = await Promise.all([fetchElectricityOrders(tab), fetchElectricitySummary()]);
+        setOrders(list.orders);
+        setAgentsMode(list.agentsMode);
+        setSummary(sum);
+        setError(null);
+        if (tab === "open") {
+          const ids = new Set(list.orders.filter((o) => o.status === "PAID").map((o) => o.id));
+          if (knownIds.current) {
+            const fresh = Array.from(ids).filter((id) => !knownIds.current!.has(id)).length;
+            if (fresh > 0) setNewCount((n) => n + fresh);
+          }
+          knownIds.current = ids;
+        }
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Chargement impossible");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [tab],
+  );
+
+  useEffect(() => {
+    void load();
+    const timer = setInterval(() => void load(true), REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [load]);
+
+  useEffect(() => {
+    const waiting = orders.filter((o) => o.status === "PAID").length;
+    document.title = waiting > 0 && tab === "open" ? `(${waiting}) Sombela nga Courant` : "Sombela nga Courant";
+  }, [orders, tab]);
+
+  const run = async (id: string, action: () => Promise<unknown>) => {
+    setBusyId(id);
+    try {
+      await action();
+      await load(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Action impossible");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title="Sombela nga Courant"
+        subtitle="Courant prépayé Enka : achetez au guichet les commandes payées, puis envoyez le code au client."
+        action={
+          canAccess("courant-enka-reglages") ? (
+            <Link href="/courant-enka/reglages" className="text-sm text-[#6C63FF] hover:underline">
+              Réglages
+            </Link>
+          ) : null
+        }
+      />
+
+      {summary ? <SummaryCard summary={summary} /> : null}
+
+      {newCount > 0 ? (
+        <button
+          type="button"
+          onClick={() => setNewCount(0)}
+          className="w-full rounded-xl bg-amber-100 px-4 py-3 text-left text-sm font-medium text-amber-900"
+        >
+          {newCount} nouvelle{newCount > 1 ? "s" : ""} commande{newCount > 1 ? "s" : ""} payée{newCount > 1 ? "s" : ""} — touchez pour masquer
+        </button>
+      ) : null}
+
+      <div className="flex gap-2 overflow-x-auto pb-1">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setTab(t.id)}
+            className={`whitespace-nowrap rounded-full px-4 py-2 text-sm ${
+              tab === t.id ? "bg-[#6C63FF] text-white" : "bg-white text-gray-600 border border-gray-200"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {error ? <ErrorBanner message={error} onRetry={() => void load()} /> : null}
+      {loading ? (
+        <LoadingState message="Chargement des commandes…" />
+      ) : orders.length === 0 ? (
+        <EmptyState message={tab === "open" ? "Aucune commande à traiter pour le moment." : "Aucune commande."} />
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2">
+          {orders.map((o) => (
+            <OrderCard
+              key={o.id}
+              order={o}
+              agentsMode={agentsMode}
+              readOnly={readOnly}
+              isManager={canAccess("courant-enka-reglages")}
+              busy={busyId === o.id}
+              onTake={() => run(o.id, () => takeElectricityOrder(o.id))}
+              onRelease={() => run(o.id, () => releaseElectricityOrder(o.id))}
+              onBuy={() => setBuyTarget(o)}
+              onImpossible={() => setFailTarget(o)}
+              onPhoto={() => setPhotoTarget(o)}
+            />
+          ))}
+        </div>
+      )}
+
+      <BuyModal
+        order={buyTarget}
+        onClose={() => setBuyTarget(null)}
+        onDone={async () => {
+          setBuyTarget(null);
+          await load(true);
+        }}
+      />
+      <PhotoModal
+        order={photoTarget}
+        onClose={() => setPhotoTarget(null)}
+        onDone={async () => {
+          setPhotoTarget(null);
+          await load(true);
+        }}
+      />
+      <ImpossibleModal
+        order={failTarget}
+        onClose={() => setFailTarget(null)}
+        onDone={async () => {
+          setFailTarget(null);
+          await load(true);
+        }}
+      />
+    </div>
+  );
+}
+
+function SummaryCard({ summary }: { summary: ElectricitySummary }) {
+  return (
+    <Card className="p-4">
+      <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+        <Stat label="À traiter" value={String(summary.openCount)} />
+        <Stat label="Achetées aujourd’hui" value={`${summary.completedCount} · ${formatCdf(summary.boughtCdf)}`} />
+        <Stat label="Remboursées aujourd’hui" value={String(summary.refundedCount)} />
+        {summary.cashFloatMode === "ADVANCE" ? (
+          <Stat
+            label={`Reste de l’avance (${formatCdf(summary.dailyAdvanceCdf)})`}
+            value={formatCdf(summary.advanceLeftCdf ?? 0)}
+            warn={(summary.advanceLeftCdf ?? 0) < 0}
+          />
+        ) : (
+          <Stat label="À rembourser à l’agent" value={formatCdf(summary.owedToAgentCdf ?? 0)} />
+        )}
+      </div>
+    </Card>
+  );
+}
+
+function Stat({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
+  return (
+    <div>
+      <div className="text-xs text-gray-500">{label}</div>
+      <div className={`font-semibold ${warn ? "text-red-600" : "text-[#1A1A2E]"}`}>{value}</div>
+    </div>
+  );
+}
+
+function CopyButton({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      className="ml-2 text-xs text-[#6C63FF]"
+      onClick={() => {
+        void navigator.clipboard?.writeText(value).then(() => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        });
+      }}
+    >
+      {copied ? "Copié" : "Copier"}
+    </button>
+  );
+}
+
+function OrderCard({
+  order: o,
+  agentsMode,
+  readOnly,
+  isManager,
+  busy,
+  onTake,
+  onRelease,
+  onBuy,
+  onImpossible,
+  onPhoto,
+}: {
+  order: ElectricityOrder;
+  agentsMode: "MULTIPLE" | "SINGLE";
+  readOnly: boolean;
+  /** Réglages : peut traiter / rendre une commande prise par un agent absent. */
+  isManager: boolean;
+  busy: boolean;
+  onTake: () => void;
+  onRelease: () => void;
+  onBuy: () => void;
+  onImpossible: () => void;
+  onPhoto: () => void;
+}) {
+  const takenByOther = agentsMode === "MULTIPLE" && o.status === "IN_PROGRESS" && !o.takenByMe && !isManager;
+  const canTake = agentsMode === "MULTIPLE" && o.status === "PAID";
+  const canAct =
+    !readOnly &&
+    (o.status === "PAID" || o.status === "IN_PROGRESS") &&
+    !takenByOther &&
+    (agentsMode === "SINGLE" || o.status === "IN_PROGRESS" || !canTake);
+  return (
+    <Card className="p-4 space-y-3">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <div className="text-xs text-gray-500">Courant à acheter</div>
+          <div className="text-2xl font-bold text-[#1A1A2E]">{formatCdf(o.amountCdf)}</div>
+          <div className="text-xs text-gray-500">
+            Payé par le client : {formatCdf(o.totalCdf)} (dont frais {formatCdf(o.feeCdf)})
+          </div>
+        </div>
+        <span className={`rounded-full px-3 py-1 text-xs font-medium ${STATUS_COLORS[o.status] ?? ""}`}>{o.statusLabel}</span>
+      </div>
+
+      <div className="rounded-xl bg-gray-50 p-3 text-sm space-y-1">
+        <div>
+          Compteur : <span className="font-mono font-semibold">{o.meterNumber}</span>
+          <CopyButton value={o.meterNumber} />
+        </div>
+        <div>Titulaire : <span className="font-medium">{o.holderName}</span></div>
+        <div>
+          Téléphone :{" "}
+          <a className="text-[#6C63FF]" href={`tel:${o.phone}`}>
+            {o.phone}
+          </a>
+        </div>
+        <div className="text-xs text-gray-500">
+          {o.paidAt ? `Payée le ${formatDate(o.paidAt)}` : `Créée le ${formatDate(o.createdAt)}`}
+          {o.outsideHours ? " · commandée hors heures du guichet" : ""}
+        </div>
+        {o.agentName ? <div className="text-xs text-gray-500">Agent : {o.agentName}{o.takenByMe ? " (vous)" : ""}</div> : null}
+      </div>
+
+      {o.status === "COMPLETED" ? (
+        <div className="space-y-2 text-sm">
+          <div>
+            Code envoyé : <span className="font-mono font-semibold">{o.rechargeCode}</span>
+          </div>
+          {o.receiptPhotoUrl ? (
+            <AuthenticatedMedia url={o.receiptPhotoUrl} alt="Reçu Enka" className="max-h-48 rounded-lg border" />
+          ) : null}
+          {!readOnly ? (
+            <BtnGhost onClick={onPhoto}>{o.receiptPhotoUrl ? "Remplacer la photo du reçu" : "Ajouter la photo du reçu"}</BtnGhost>
+          ) : null}
+        </div>
+      ) : null}
+      {o.failureReason && (o.status === "REFUNDED" || o.status === "REFUND_PENDING") ? (
+        <div className="text-sm text-red-700">Motif : {o.failureReason}</div>
+      ) : null}
+
+      {!readOnly ? (
+        <div className="flex flex-wrap gap-2">
+          {canTake ? (
+            <BtnPrimary onClick={onTake} disabled={busy}>
+              Je prends la commande
+            </BtnPrimary>
+          ) : null}
+          {canAct ? (
+            <>
+              <BtnSuccess onClick={onBuy} disabled={busy}>
+                Acheté — envoyer le code
+              </BtnSuccess>
+              <BtnDanger onClick={onImpossible} disabled={busy}>
+                Impossible
+              </BtnDanger>
+            </>
+          ) : null}
+          {o.status === "IN_PROGRESS" && (o.takenByMe || isManager) && agentsMode === "MULTIPLE" ? (
+            <BtnGhost onClick={onRelease} disabled={busy}>
+              Rendre
+            </BtnGhost>
+          ) : null}
+          {o.status === "REFUND_PENDING" ? (
+            <BtnDanger onClick={onImpossible} disabled={busy}>
+              Relancer le remboursement
+            </BtnDanger>
+          ) : null}
+        </div>
+      ) : null}
+    </Card>
+  );
+}
+
+function PhotoPicker({ onPicked, label }: { onPicked: (file: File | null) => void; label: string }) {
+  return (
+    <label className="block">
+      <FieldLabel>{label}</FieldLabel>
+      <input
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="block w-full text-sm"
+        onChange={(e) => onPicked(e.target.files?.[0] ?? null)}
+      />
+    </label>
+  );
+}
+
+function BuyModal({ order, onClose, onDone }: { order: ElectricityOrder | null; onClose: () => void; onDone: () => Promise<void> }) {
+  const [code, setCode] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setCode("");
+    setFile(null);
+    setError(null);
+  }, [order?.id]);
+  if (!order) return null;
+  const submit = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const photoUrl = file ? await uploadElectricityReceipt(file) : null;
+      await completeElectricityOrder(order.id, code.trim(), photoUrl);
+      await onDone();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Envoi impossible");
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Courant acheté"
+      footer={
+        <div className="flex justify-end gap-2">
+          <BtnGhost onClick={onClose} disabled={saving}>Annuler</BtnGhost>
+          <BtnSuccess onClick={() => void submit()} disabled={saving || code.trim().length < 4}>
+            {saving ? "Envoi…" : "Envoyer le code au client"}
+          </BtnSuccess>
+        </div>
+      }
+    >
+      <div className="space-y-4 text-sm">
+        <p>
+          Compteur <span className="font-mono font-semibold">{order.meterNumber}</span> — {formatCdf(order.amountCdf)} — {order.holderName}
+        </p>
+        <label className="block">
+          <FieldLabel>Code de recharge (tel qu’il est écrit sur le reçu Enka)</FieldLabel>
+          <TextInput value={code} onChange={setCode} inputMode="numeric" placeholder="Ex. 1234 5678 9012 3456 7890" maxLength={80} />
+        </label>
+        <PhotoPicker label="Photo du reçu (conseillé)" onPicked={setFile} />
+        <p className="text-xs text-gray-500">Le client reçoit le code par notification et par SMS, et la photo dans l’app.</p>
+        {error ? <ErrorBanner message={error} /> : null}
+      </div>
+    </Modal>
+  );
+}
+
+function PhotoModal({ order, onClose, onDone }: { order: ElectricityOrder | null; onClose: () => void; onDone: () => Promise<void> }) {
+  const [file, setFile] = useState<File | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setFile(null);
+    setError(null);
+  }, [order?.id]);
+  if (!order) return null;
+  const submit = async () => {
+    if (!file) return;
+    setSaving(true);
+    try {
+      await setElectricityReceiptPhoto(order.id, await uploadElectricityReceipt(file));
+      await onDone();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Envoi impossible");
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Photo du reçu"
+      footer={
+        <div className="flex justify-end gap-2">
+          <BtnGhost onClick={onClose} disabled={saving}>Annuler</BtnGhost>
+          <BtnPrimary onClick={() => void submit()} disabled={saving || !file}>
+            {saving ? "Envoi…" : "Envoyer au client"}
+          </BtnPrimary>
+        </div>
+      }
+    >
+      <PhotoPicker label="Photo du reçu Enka" onPicked={setFile} />
+      {error ? <div className="mt-3"><ErrorBanner message={error} /></div> : null}
+    </Modal>
+  );
+}
+
+function ImpossibleModal({ order, onClose, onDone }: { order: ElectricityOrder | null; onClose: () => void; onDone: () => Promise<void> }) {
+  const [reason, setReason] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setReason(order?.failureReason ?? "");
+    setError(null);
+  }, [order?.id, order?.failureReason]);
+  if (!order) return null;
+  const submit = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await markElectricityImpossible(order.id, reason.trim());
+      await onDone();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Remboursement impossible pour le moment");
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Achat impossible"
+      footer={
+        <div className="flex justify-end gap-2">
+          <BtnGhost onClick={onClose} disabled={saving}>Annuler</BtnGhost>
+          <BtnDanger onClick={() => void submit()} disabled={saving || reason.trim().length < 3}>
+            {saving ? "Remboursement…" : `Rembourser ${formatCdf(order.totalCdf)}`}
+          </BtnDanger>
+        </div>
+      }
+    >
+      <div className="space-y-3 text-sm">
+        <p>
+          Le client sera remboursé automatiquement de <strong>{formatCdf(order.totalCdf)}</strong> sur son portefeuille SENGA et
+          recevra un SMS avec le motif.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {IMPOSSIBLE_REASONS.map((r) => (
+            <button
+              key={r}
+              type="button"
+              onClick={() => setReason(r)}
+              className={`rounded-full border px-3 py-1 text-xs ${reason === r ? "border-[#6C63FF] text-[#6C63FF]" : "border-gray-200"}`}
+            >
+              {r}
+            </button>
+          ))}
+        </div>
+        <label className="block">
+          <FieldLabel>Motif</FieldLabel>
+          <TextInput value={reason} onChange={setReason} maxLength={200} placeholder="Pourquoi l’achat est impossible" />
+        </label>
+        {error ? <ErrorBanner message={error} /> : null}
+      </div>
+    </Modal>
+  );
+}

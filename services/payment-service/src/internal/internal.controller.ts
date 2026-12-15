@@ -377,7 +377,16 @@ export class InternalController {
     return this.payments.adminMarkServicePaid(referenceType, referenceId, body?.confirmedBy);
   }
 
-  @Get('services/:referenceType/:referenceId/payment-status')
+  @Post('services/:referenceType/:referenceId/refund-to-wallet')
+  refundServiceToWallet(
+    @Param('referenceType') referenceType: string,
+    @Param('referenceId') referenceId: string,
+    @Body() body: { reason?: string },
+  ) {
+    return this.payments.refundServiceToWallet(referenceType, referenceId, body?.reason);
+  }
+
+    @Get('services/:referenceType/:referenceId/payment-status')
   getServicePaymentStatus(
     @Param('referenceType') referenceType: string,
     @Param('referenceId') referenceId: string,

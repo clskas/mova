@@ -1,0 +1,260 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useAdmin } from "@/components/AdminProvider";
+import { BtnPrimary, Card, ErrorBanner, FieldLabel, LoadingState, PageHeader, SelectInput, TextInput } from "@/components/ui";
+import { formatCdf } from "@/lib/api";
+import {
+  DAY_OPTIONS,
+  fetchElectricitySettings,
+  previewFeeCdf,
+  saveElectricitySettings,
+  type ElectricitySettings,
+} from "@/lib/electricity";
+
+/** Champs numériques saisis en texte, convertis à l'enregistrement. */
+type NumKey =
+  | "feeFixedCdf"
+  | "feePercent"
+  | "minAmountCdf"
+  | "maxAmountCdf"
+  | "openHour"
+  | "closeHour"
+  | "agentSharePercent"
+  | "dailyAdvanceCdf";
+const NUM_KEYS: NumKey[] = [
+  "feeFixedCdf",
+  "feePercent",
+  "minAmountCdf",
+  "maxAmountCdf",
+  "openHour",
+  "closeHour",
+  "agentSharePercent",
+  "dailyAdvanceCdf",
+];
+
+function Section({ n, title, help, children }: { n: number; title: string; help: string; children: React.ReactNode }) {
+  return (
+    <Card className="p-5 space-y-3">
+      <div>
+        <h2 className="font-semibold text-[#1A1A2E]">
+          {n}. {title}
+        </h2>
+        <p className="text-sm text-gray-500">{help}</p>
+      </div>
+      {children}
+    </Card>
+  );
+}
+
+export default function CourantEnkaReglagesPage() {
+  const { canWrite } = useAdmin();
+  const readOnly = !canWrite("courant-enka-reglages");
+  const [form, setForm] = useState<ElectricitySettings | null>(null);
+  const [nums, setNums] = useState<Record<NumKey, string>>({} as Record<NumKey, string>);
+  const [hoursLabel, setHoursLabel] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const apply = (res: { settings: ElectricitySettings; hoursLabel: string }) => {
+    setForm(res.settings);
+    setHoursLabel(res.hoursLabel);
+    setNums(Object.fromEntries(NUM_KEYS.map((k) => [k, String(res.settings[k])])) as Record<NumKey, string>);
+  };
+
+  useEffect(() => {
+    fetchElectricitySettings()
+      .then(apply)
+      .catch((e) => setError(e instanceof Error ? e.message : "Chargement impossible"));
+  }, []);
+
+  if (!form) return error ? <ErrorBanner message={error} /> : <LoadingState message="Chargement des réglages…" />;
+
+  const set = <K extends keyof ElectricitySettings>(key: K, value: ElectricitySettings[K]) => {
+    setSaved(false);
+    setForm({ ...form, [key]: value });
+  };
+  const setNum = (key: NumKey, value: string) => {
+    setSaved(false);
+    setNums({ ...nums, [key]: value });
+  };
+  const numVal = (key: NumKey) => {
+    const v = Number(String(nums[key] ?? "").replace(/\s/g, "").replace(",", "."));
+    return Number.isFinite(v) ? v : form[key];
+  };
+  const numField = (key: NumKey, label: string, suffix?: string) => (
+    <label className="block">
+      <FieldLabel>{label}</FieldLabel>
+      <div className="flex items-center gap-2">
+        <TextInput value={nums[key] ?? ""} onChange={(v) => setNum(key, v)} inputMode="numeric" disabled={readOnly} />
+        {suffix ? <span className="text-sm text-gray-500">{suffix}</span> : null}
+      </div>
+    </label>
+  );
+
+  const preview = { ...form, feeFixedCdf: numVal("feeFixedCdf"), feePercent: numVal("feePercent") };
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const patch: Partial<ElectricitySettings> = { ...form };
+      for (const k of NUM_KEYS) patch[k] = numVal(k);
+      apply(await saveElectricitySettings(patch));
+      setSaved(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Enregistrement impossible");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4 max-w-3xl">
+      <PageHeader
+        title="Sombela nga Courant — réglages"
+        subtitle="Achat de courant prépayé Enka par un agent SENGA. Les changements s’appliquent aux nouvelles commandes."
+        action={
+          <Link href="/courant-enka" className="text-sm text-[#6C63FF] hover:underline">
+            Voir les commandes
+          </Link>
+        }
+      />
+
+      <Card className="p-5">
+        <label className="flex items-center gap-3">
+          <input
+            type="checkbox"
+            className="h-5 w-5"
+            checked={form.enabled}
+            disabled={readOnly}
+            onChange={(e) => set("enabled", e.target.checked)}
+          />
+          <span>
+            <span className="font-semibold">Service ouvert aux clients</span>
+            <span className="block text-sm text-gray-500">
+              Décoché : la tuile « Sombela nga Courant » indique que le service n’est pas encore disponible.
+            </span>
+          </span>
+        </label>
+      </Card>
+
+      <Section n={1} title="Frais SENGA par commande" help="Ajoutés au montant du courant, payés par le client.">
+        <SelectInput
+          value={form.feeMode}
+          disabled={readOnly}
+          onChange={(v) => set("feeMode", v as ElectricitySettings["feeMode"])}
+          options={[
+            { value: "FIXED", label: "Montant fixe" },
+            { value: "PERCENT", label: "Pourcentage du montant" },
+            { value: "FREE", label: "Gratuit" },
+          ]}
+        />
+        {form.feeMode === "FIXED" ? numField("feeFixedCdf", "Frais fixes", "FC") : null}
+        {form.feeMode === "PERCENT" ? numField("feePercent", "Pourcentage", "%") : null}
+        <p className="text-sm text-gray-600">
+          Exemple : pour 20 000 FC de courant, le client paie {formatCdf(20000 + previewFeeCdf(preview, 20000))} (frais{" "}
+          {formatCdf(previewFeeCdf(preview, 20000))}).
+        </p>
+      </Section>
+
+      <Section n={2} title="Montant de courant" help="Limites du montant que le client peut commander.">
+        <div className="grid gap-3 sm:grid-cols-2">
+          {numField("minAmountCdf", "Minimum", "FC")}
+          {numField("maxAmountCdf", "Maximum", "FC")}
+        </div>
+      </Section>
+
+      <Section n={3} title="Horaires du guichet Enka" help={`Actuellement : ${hoursLabel} (heure de Kinshasa).`}>
+        <div className="flex flex-wrap gap-2">
+          {DAY_OPTIONS.map((d) => {
+            const on = form.openDays.includes(d.value);
+            return (
+              <button
+                key={d.value}
+                type="button"
+                disabled={readOnly}
+                onClick={() =>
+                  set(
+                    "openDays",
+                    on ? form.openDays.filter((x) => x !== d.value) : [...form.openDays, d.value].sort(),
+                  )
+                }
+                className={`rounded-full border px-4 py-2 text-sm ${on ? "bg-[#6C63FF] text-white border-[#6C63FF]" : "border-gray-200"}`}
+              >
+                {d.label}
+              </button>
+            );
+          })}
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {numField("openHour", "Ouverture", "h")}
+          {numField("closeHour", "Fermeture", "h")}
+        </div>
+        <FieldLabel>Hors de ces horaires</FieldLabel>
+        <SelectInput
+          value={form.hoursMode}
+          disabled={readOnly}
+          onChange={(v) => set("hoursMode", v as ElectricitySettings["hoursMode"])}
+          options={[
+            { value: "OPEN_WITH_NOTICE", label: "Accepter les commandes (traitées à l’ouverture, client prévenu)" },
+            { value: "BLOCK_OUTSIDE", label: "Refuser les commandes" },
+          ]}
+        />
+      </Section>
+
+      <Section
+        n={4}
+        title="Agents"
+        help="Pour créer un agent : Utilisateurs → compte staff (rôle Support) → cocher seulement « Sombela nga Courant — traiter les commandes »."
+      >
+        <SelectInput
+          value={form.agentsMode}
+          disabled={readOnly}
+          onChange={(v) => set("agentsMode", v as ElectricitySettings["agentsMode"])}
+          options={[
+            { value: "MULTIPLE", label: "Plusieurs agents : chacun « prend » une commande avant d’aller au guichet" },
+            { value: "SINGLE", label: "Un seul agent : il traite directement les commandes" },
+          ]}
+        />
+      </Section>
+
+      <Section n={5} title="Rémunération de l’agent" help="Ce que l’agent gagne pour chaque commande achetée.">
+        <SelectInput
+          value={form.agentPayMode}
+          disabled={readOnly}
+          onChange={(v) => set("agentPayMode", v as ElectricitySettings["agentPayMode"])}
+          options={[
+            { value: "SALARY", label: "Salaire payé par SENGA hors application (les frais restent à SENGA)" },
+            { value: "FEE_SHARE", label: "Part des frais versée sur son portefeuille SENGA à chaque commande" },
+          ]}
+        />
+        {form.agentPayMode === "FEE_SHARE" ? numField("agentSharePercent", "Part des frais pour l’agent", "%") : null}
+      </Section>
+
+      <Section n={6} title="Argent pour acheter au guichet" help="Le point de caisse du jour apparaît en haut de la page des commandes.">
+        <SelectInput
+          value={form.cashFloatMode}
+          disabled={readOnly}
+          onChange={(v) => set("cashFloatMode", v as ElectricitySettings["cashFloatMode"])}
+          options={[
+            { value: "ADVANCE", label: "SENGA donne une avance de caisse à l’agent" },
+            { value: "REIMBURSE", label: "L’agent avance l’argent, SENGA le rembourse" },
+          ]}
+        />
+        {form.cashFloatMode === "ADVANCE" ? numField("dailyAdvanceCdf", "Avance confiée chaque jour", "FC") : null}
+      </Section>
+
+      {error ? <ErrorBanner message={error} /> : null}
+      {!readOnly ? (
+        <div className="flex items-center gap-3">
+          <BtnPrimary onClick={() => void save()} disabled={saving}>
+            {saving ? "Enregistrement…" : "Enregistrer"}
+          </BtnPrimary>
+          {saved ? <span className="text-sm text-emerald-700">Réglages enregistrés.</span> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}

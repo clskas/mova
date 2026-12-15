@@ -5,6 +5,7 @@ import { PaymentInfoService } from './payment-info.service';
 import { RidesModule } from '../rides/rides.module';
 import { DeliveriesModule } from '../deliveries/deliveries.module';
 import { ErrandsModule } from '../errands/errands.module';
+import { ElectricityModule } from '../electricity/electricity.module';
 import { GeoModule } from '../geo/geo.module';
 import { CarpoolModule } from '../carpool/carpool.module';
 import { MovingModule } from '../moving/moving.module';
@@ -23,6 +24,7 @@ import { UploadsModule } from '../uploads/uploads.module';
     RidesModule,
     DeliveriesModule,
     ErrandsModule,
+    ElectricityModule,
     GeoModule,
     CarpoolModule,
     MovingModule,

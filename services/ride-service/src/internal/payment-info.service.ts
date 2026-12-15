@@ -12,6 +12,7 @@ import { RentalService } from '../rental/rental.service';
 import { isDeliveryEscrowCollectible } from '../deliveries/delivery-guarantee.util';
 import { fetchServicePaymentStatus } from '../common/payment-status.util';
 import { computeRentalEscrowFlags } from '../rental/rental-escrow.util';
+import { ElectricityService } from '../electricity/electricity.service';
 
 export type ServiceReferenceType =
   | 'RIDE'
@@ -21,7 +22,8 @@ export type ServiceReferenceType =
   | 'MOVING'
   | 'RENTAL'
   | 'CARPOOL'
-  | 'SCHEDULED';
+  | 'SCHEDULED'
+  | 'ELECTRICITY';
 
 export interface ServicePaymentInfo {
   referenceType: ServiceReferenceType;
@@ -46,6 +48,7 @@ export class PaymentInfoService {
   constructor(
     private prisma: PrismaService,
     private rental: RentalService,
+    private electricity: ElectricityService,
   ) {}
 
   async getPaymentInfo(referenceType: string, referenceId: string): Promise<ServicePaymentInfo> {
@@ -67,6 +70,8 @@ export class PaymentInfoService {
         return this.carpoolInfo(referenceId);
       case 'SCHEDULED':
         return this.scheduledInfo(referenceId);
+      case 'ELECTRICITY':
+        return this.electricity.paymentInfo(referenceId) as Promise<ServicePaymentInfo>;
       default:
         throw new MovaHttpException(MovaErrorCode.VALIDATION_ERROR, undefined, 'Type de service invalide pour le paiement.');
     }

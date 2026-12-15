@@ -81,6 +81,9 @@ type LateMobileMoneyResult = {
   message?: string;
 };
 
+/** Services payés d'avance par le client (pas d'espèces, remboursement wallet possible). */
+export const PREPAID_ONLY_SERVICE_TYPES: ReadonlySet<string> = new Set(['ELECTRICITY']);
+
 @Injectable()
 export class PaymentsService {
   private readonly logger = new Logger(PaymentsService.name);
@@ -843,6 +846,13 @@ export class PaymentsService {
     }
     const amountCdf = info.amountCdf;
     if (amountCdf <= 0) throw new MovaHttpException(MovaErrorCode.PAYMENT_FAILED);
+    if (method === PaymentMethod.CASH && PREPAID_ONLY_SERVICE_TYPES.has(type)) {
+      throw new MovaHttpException(
+        MovaErrorCode.PAYMENT_INVALID_METHOD,
+        undefined,
+        'Ce service est prépayé : payez par portefeuille SENGA ou Mobile Money.',
+      );
+    }
     let escrowCollect = Boolean(info.escrowCollect);
     if (method === PaymentMethod.CASH && escrowCollect) {
       const switched = await this.switchServiceToCashCod(type, referenceId, userId);
@@ -1097,6 +1107,43 @@ export class PaymentsService {
       await this.releasePayLock(type, referenceId);
       throw e;
     }
+  }
+
+  /**
+   * Rembourse sur le wallet SENGA un service déjà encaissé (COMPLETED : wallet débité ou
+   * Mobile Money confirmé par l'opérateur), ex. courant prépayé impossible à acheter.
+   * Même mécanisme que le paiement Mobile Money tardif (#227) : crédit idempotent par référence,
+   * puis COMPLETED → REFUNDED. Rejouable sans double crédit.
+   */
+  async refundServiceToWallet(referenceType: string, referenceId: string, reason?: string) {
+    const type = referenceType.toUpperCase();
+    if (!PREPAID_ONLY_SERVICE_TYPES.has(type)) {
+      throw new MovaHttpException(MovaErrorCode.VALIDATION_ERROR, undefined, 'Remboursement non prévu pour ce service.');
+    }
+    const row = await this.prisma.servicePayment.findUnique({
+      where: { referenceType_referenceId: { referenceType: type, referenceId } },
+    });
+    if (!row) {
+      throw new MovaHttpException(MovaErrorCode.PAYMENT_FAILED, undefined, 'Aucun paiement pour ce service.');
+    }
+    if (row.status === PaymentStatus.REFUNDED) {
+      return { success: true, refunded: true, already: true, amountCdf: row.amountCdf };
+    }
+    if (row.status !== PaymentStatus.COMPLETED || row.method === PaymentMethod.CASH) {
+      throw new MovaHttpException(
+        MovaErrorCode.PAYMENT_FAILED,
+        undefined,
+        'Paiement non encaissé : rien à rembourser sur le portefeuille.',
+      );
+    }
+    const label = reason?.trim() || `Remboursement ${type} ${referenceId.slice(0, 8)}`;
+    await this.walletService.credit(row.userId, row.amountCdf, label, `SERVICE_REFUND:${type}:${referenceId}`);
+    await this.prisma.servicePayment.updateMany({
+      where: { id: row.id, status: PaymentStatus.COMPLETED },
+      data: { status: PaymentStatus.REFUNDED, failureReason: label },
+    });
+    this.logger.warn(`Service ${type}/${referenceId}: ${row.amountCdf} CDF refunded to wallet (${label})`);
+    return { success: true, refunded: true, amountCdf: row.amountCdf };
   }
 
   async confirmCashService(referenceType: string, referenceId: string, driverUserId: string) {

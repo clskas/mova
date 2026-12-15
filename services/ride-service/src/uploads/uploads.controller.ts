@@ -53,6 +53,12 @@ export class UploadsController {
     return this.uploadsService.uploadKycDocument(dto.imageBase64, dto.mimeType);
   }
 
+  @Post('electricity-receipt')
+  @ApiOperation({ summary: 'Téléverser la photo du reçu de courant (agent Enka)' })
+  uploadElectricityReceipt(@Body() dto: UploadParcelPhotoDto) {
+    return this.uploadsService.uploadElectricityReceipt(dto.imageBase64, dto.mimeType);
+  }
+
   @Get('parcels/:filename')
   @ApiOperation({ summary: 'Télécharger une photo colis' })
   serveParcelPhoto(@Param('filename') filename: string, @Res() res: Response) {
@@ -75,6 +81,12 @@ export class UploadsController {
   @ApiOperation({ summary: 'Télécharger une photo déménagement' })
   serveMovingPhoto(@Param('filename') filename: string, @Res() res: Response) {
     return this.uploadsService.serveUploadedFile('moving', filename, res);
+  }
+
+  @Get('electricity/:filename')
+  @ApiOperation({ summary: 'Télécharger la photo d’un reçu de courant' })
+  serveElectricityReceipt(@Param('filename') filename: string, @Res() res: Response) {
+    return this.uploadsService.serveUploadedFile('electricity', filename, res);
   }
 
   @Get('kyc/:filename')

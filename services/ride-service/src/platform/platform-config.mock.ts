@@ -1,5 +1,6 @@
 import { DEFAULT_AUTOMATIONS } from '@mova/shared';
 import { MARKET_RDC } from '@mova/shared';
+import { ELECTRICITY_DEFAULTS } from '../electricity/electricity-settings';
 import type { PlatformConfigService } from '../platform/platform-config.service';
 import type { MergedPlatformConfig } from '../platform/platform-config.types';
 
@@ -50,6 +51,7 @@ export function mockPlatformConfig(
       autoDisputeHours: 24,
     },
     identityVerification: { smileIdInApp: false },
+    electricity: { ...ELECTRICITY_DEFAULTS, openDays: [...ELECTRICITY_DEFAULTS.openDays] },
     automations: DEFAULT_AUTOMATIONS,
   };
   return {

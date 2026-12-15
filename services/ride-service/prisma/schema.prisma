@@ -1309,3 +1309,59 @@ model FavoriteDriver {
   @@index([passengerId])
   @@map("favorite_drivers")
 }
+
+/// Courant prépayé (Enka) : le client paie, un agent SENGA achète au guichet et saisit le code de recharge.
+enum ElectricityOrderStatus {
+  /// Créée, en attente du paiement (Wallet ou Mobile Money).
+  AWAITING_PAYMENT
+  /// Payée : visible par les agents.
+  PAID
+  /// Prise par un agent (en route / au guichet).
+  IN_PROGRESS
+  /// Code de recharge envoyé au client.
+  COMPLETED
+  /// Achat impossible : remboursement wallet en cours (réessayable).
+  REFUND_PENDING
+  /// Achat impossible : client remboursé sur son wallet SENGA.
+  REFUNDED
+  /// Annulée par le client avant paiement.
+  CANCELLED
+}
+
+model ElectricityOrder {
+  id               String                 @id @default(uuid())
+  userId           String
+  provider         String                 @default("ENKA")
+  status           ElectricityOrderStatus @default(AWAITING_PAYMENT)
+  meterNumber      String
+  holderName       String
+  phone            String
+  /// Montant de courant à acheter au guichet.
+  amountCdf        Int
+  /// Frais SENGA.
+  feeCdf           Int
+  /// Payé par le client = amountCdf + feeCdf.
+  totalCdf         Int
+  /// Hors heures du guichet à la commande : traitée à l'ouverture.
+  outsideHours     Boolean                @default(false)
+  agentUserId      String?
+  agentName        String?
+  takenAt          DateTime?
+  rechargeCode     String?
+  /// Photo de la facture / du reçu Enka (envoyée au client).
+  receiptPhotoUrl  String?
+  /// Part des frais versée à l'agent (mode « part des frais »).
+  agentShareCdf    Int?
+  failureReason    String?
+  paidAt           DateTime?
+  completedAt      DateTime?
+  refundedAt       DateTime?
+  cancelledAt      DateTime?
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@index([agentUserId])
+  @@map("electricity_orders")
+}

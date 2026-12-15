@@ -218,3 +218,11 @@ export function CguIcon({ className }: IconProps) {
     </Svg>
   );
 }
+
+export function ElectricityIcon({ className }: IconProps) {
+  return (
+    <Svg className={className}>
+      <path d="M13 3 5 14h6l-1 7 8-11h-6l1-7Z" />
+    </Svg>
+  );
+}

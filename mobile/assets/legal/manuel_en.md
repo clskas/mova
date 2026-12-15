@@ -86,6 +86,22 @@ On **Taxi** (car only, not motorbike), turn on the **Shared (Pool)** toggle befo
 6. Enter the delivery address and order.
 7. Follow the delivery in real time (position + route trace).
 
+## 5.1 Sombela nga Courant (Enka prepaid electricity)
+
+Buy Enka prepaid electricity without going to the counter: you pay in the app, a SENGA agent buys the electricity for you and you receive the recharge code.
+
+1. Tap **Deliveries**, then **Sombela nga Courant** (depending on SENGA's setting, the tile may also be directly on the home screen).
+2. Enter the **meter number** (as written on your meter or card), the **meter holder's name** and the **phone number** that will receive the code by SMS.
+3. Enter the **amount of electricity** in FC (between the minimum and maximum shown). The app shows the SENGA fee and the **total to pay**.
+4. Tap **Pay**: SENGA wallet or Mobile Money.
+5. A SENGA agent buys your electricity. If the Enka counter is closed, the order is handled when it opens (the app tells you before you pay).
+6. You receive the **recharge code** by notification and SMS; it stays in **My electricity orders** (**Copy code** button), with the **receipt photo** if the agent sent it.
+7. Type the code on your meter's keypad.
+
+- **Cancel**: possible as long as the order is not paid.
+- **Purchase impossible** (meter unknown at Enka, for example): you are **refunded automatically** to your SENGA wallet, with the reason.
+- If the service shows "not available yet", SENGA has not opened it in your city yet.
+
 ## 6. Shopping & errands
 
 1. Tap **Shopping & errands**.

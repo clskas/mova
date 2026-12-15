@@ -13,7 +13,7 @@ import { randomUUID } from 'crypto';
 import type { Response } from 'express';
 import { existsSync } from 'fs';
 import { mkdir, writeFile } from 'fs/promises';
-import { join } from 'path';
+import { basename, join, resolve, sep } from 'path';
 import { PrismaService } from '../prisma/prisma.service';
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -134,7 +134,8 @@ export class UploadsService implements OnModuleInit {
   async serveUploadedFile(category: UploadCategory, filename: string, res: Response) {
     const safe = filename.replace(/[^a-zA-Z0-9._-]/g, '');
     if (!safe) throw new NotFoundException('Fichier introuvable');
-    const filePath = join(process.cwd(), 'uploads', category, safe);
+    const filePath = this.localUploadPath(category, safe);
+    if (!filePath) throw new NotFoundException('Fichier introuvable');
     if (existsSync(filePath)) {
       res.setHeader('Content-Type', this.mimeForFilename(safe));
       res.setHeader('Cache-Control', 'private, max-age=300');
@@ -324,8 +325,18 @@ export class UploadsService implements OnModuleInit {
   }
 
   private async recacheLocal(category: UploadCategory, filename: string, data: Buffer | Uint8Array) {
-    const dir = join(process.cwd(), 'uploads', category);
-    await mkdir(dir, { recursive: true });
-    await writeFile(join(dir, filename), Buffer.from(data));
+    const filePath = this.localUploadPath(category, filename);
+    if (!filePath) return;
+    await mkdir(join(process.cwd(), 'uploads', category), { recursive: true });
+    await writeFile(filePath, Buffer.from(data));
+  }
+
+  /** Chemin local d'un fichier, ou null s'il sortirait du dossier de sa catégorie (« .. », etc.). */
+  private localUploadPath(category: UploadCategory, filename: string): string | null {
+    const root = resolve(process.cwd(), 'uploads', category);
+    const name = basename(filename);
+    if (!name || name === '.' || name === '..' || name !== filename) return null;
+    const full = resolve(root, name);
+    return full.startsWith(root + sep) ? full : null;
   }
 }

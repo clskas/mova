@@ -399,9 +399,15 @@ model PartnerAdvanceEntry {
   receiptUrl      String?
   createdByUserId String?
   createdByName   String?
+  /// Dépôt : réponse du partenaire — PENDING (à confirmer), CONFIRMED (« J'ai reçu »), DISPUTED (contesté). Null pour les autres mouvements.
+  partnerStatus      String?
+  partnerRespondedAt DateTime?
+  /// Motif de la contestation (écrit par le partenaire).
+  partnerResponseNote String?
   createdAt       DateTime                @default(now())
 
   @@index([restaurantId, createdAt])
   @@index([deliveryId])
+  @@index([restaurantId, partnerStatus])
   @@map("partner_advance_entries")
 }

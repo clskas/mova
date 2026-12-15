@@ -61,4 +61,17 @@ export class PartnerAdvanceInternalController {
   ) {
     return this.advances.adjust(restaurantId, body, actorOf(body));
   }
+
+  /** Portail partenaire : « J'ai reçu » ou contestation d'un dépôt. */
+  @Post(':restaurantId/entries/:entryId/respond')
+  respond(
+    @Param('restaurantId') restaurantId: string,
+    @Param('entryId') entryId: string,
+    @Body() body: { action?: 'CONFIRM' | 'DISPUTE'; note?: string },
+  ) {
+    return this.advances.respondToDeposit(restaurantId, entryId, {
+      action: body?.action === 'DISPUTE' ? 'DISPUTE' : body?.action === 'CONFIRM' ? 'CONFIRM' : ('' as never),
+      note: body?.note,
+    });
+  }
 }

@@ -83,6 +83,7 @@ Vous êtes payé à l’enlèvement. Le livreur SENGA est payé après le PIN cl
 Pour certains partenaires, SENGA dépose de l'argent à l'avance pour payer ses commandes.
 
 - Dans **Revenus**, le bloc **Avance SENGA chez vous** affiche le **solde** restant, les dépôts et les commandes déduites du mois, et l'historique (bouton **Imprimer le relevé**).
+- **Confirmer un dépôt** : quand SENGA vous remet de l'argent, le dépôt apparaît dans « Dépôts SENGA à confirmer ». Vérifiez le montant puis touchez **J'ai reçu**. Si le montant n'est pas le bon, touchez **Contester** et expliquez (ex. « reçu 400 000 FC, pas 500 000 ») : SENGA vous contacte. Une confirmation est définitive.
 - Chaque commande livrée est payée sur ce solde (au prix partenaire) : elle n'arrive pas sur votre portefeuille SENGA, vous avez déjà reçu l'argent.
 - Quand le solde est épuisé (au-delà de la limite fixée par SENGA), vos commandes sont de nouveau payées normalement.
 - Le bloc n'apparaît pas si SENGA n'a pas d'avance chez vous.

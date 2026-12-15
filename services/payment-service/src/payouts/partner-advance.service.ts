@@ -15,6 +15,11 @@ export type AdvanceSettingsPatch = {
 
 const MAX_AMOUNT_CDF = 1_000_000_000;
 
+/** Réponse du partenaire à un dépôt. */
+export const DEPOSIT_PENDING = 'PENDING';
+export const DEPOSIT_CONFIRMED = 'CONFIRMED';
+export const DEPOSIT_DISPUTED = 'DISPUTED';
+
 /** Référence d'un achat déduit de l'avance (une par commande et par partenaire). */
 export function advancePurchaseReference(deliveryId: string, restaurantId: string) {
   return `ADVANCE_PURCHASE:${deliveryId}:${restaurantId}`;
@@ -72,13 +77,27 @@ export class PartnerAdvanceService {
 
   async list() {
     const rows = await this.prisma.partnerAdvance.findMany({ orderBy: { restaurantName: 'asc' } });
-    const accounts = rows.map((r) => this.format(r));
+    const pending = await this.prisma.partnerAdvanceEntry.groupBy({
+      by: ['restaurantId', 'partnerStatus'],
+      where: { partnerStatus: { in: [DEPOSIT_PENDING, DEPOSIT_DISPUTED] } },
+      _count: { _all: true },
+    });
+    const countOf = (id: string, status: string) =>
+      pending.find((p) => p.restaurantId === id && p.partnerStatus === status)?._count._all ?? 0;
+    const accounts = rows.map((r) => ({
+      ...this.format(r),
+      /** Dépôts pas encore confirmés par le partenaire. */
+      unconfirmedDeposits: countOf(r.restaurantId, DEPOSIT_PENDING),
+      /** Dépôts contestés par le partenaire. */
+      disputedDeposits: countOf(r.restaurantId, DEPOSIT_DISPUTED),
+    }));
     return {
       accounts,
       totals: {
         balanceCdf: accounts.reduce((s, a) => s + Math.max(0, a.balanceCdf), 0),
         owedToPartnersCdf: accounts.reduce((s, a) => s + a.owedToPartnerCdf, 0),
         lowCount: accounts.filter((a) => a.enabled && a.low).length,
+        disputedCount: accounts.reduce((s, a) => s + a.disputedDeposits, 0),
       },
     };
   }
@@ -86,7 +105,7 @@ export class PartnerAdvanceService {
   /** Solde + historique (filtré par mois « AAAA-MM » pour le relevé). */
   async detail(restaurantId: string, query?: { month?: string; take?: number }) {
     const account = await this.prisma.partnerAdvance.findUnique({ where: { restaurantId } });
-    if (!account) return { account: null, entries: [], month: null };
+    if (!account) return { account: null, entries: [], month: null, pendingDeposits: [] };
     const where: Prisma.PartnerAdvanceEntryWhereInput = { restaurantId };
     let month: { key: string; inCdf: number; outCdf: number; openingCdf: number; closingCdf: number } | null = null;
     if (query?.month && /^\d{4}-\d{2}$/.test(query.month)) {
@@ -114,9 +133,24 @@ export class PartnerAdvanceService {
       }
       month.closingCdf = entries[0]?.balanceAfterCdf ?? month.openingCdf;
     }
+    // Dépôts que le partenaire n'a pas encore confirmés (tous mois confondus).
+    const pendingDeposits = await this.prisma.partnerAdvanceEntry.findMany({
+      where: { restaurantId, partnerStatus: { in: [DEPOSIT_PENDING, DEPOSIT_DISPUTED] } },
+      orderBy: { createdAt: 'asc' },
+      take: 20,
+    });
     return {
       account: this.format(account),
       month,
+      pendingDeposits: pendingDeposits.map((e) => ({
+        id: e.id,
+        amountCdf: e.amountCdf,
+        method: e.method,
+        note: e.note,
+        partnerStatus: e.partnerStatus,
+        partnerResponseNote: e.partnerResponseNote,
+        createdAt: e.createdAt.toISOString(),
+      })),
       entries: entries.map((e) => ({
         id: e.id,
         kind: e.kind,
@@ -127,6 +161,9 @@ export class PartnerAdvanceService {
         note: e.note,
         receiptUrl: e.receiptUrl,
         createdByName: e.createdByName,
+        partnerStatus: e.partnerStatus,
+        partnerRespondedAt: e.partnerRespondedAt?.toISOString() ?? null,
+        partnerResponseNote: e.partnerResponseNote,
         createdAt: e.createdAt.toISOString(),
       })),
     };
@@ -218,6 +255,7 @@ export class PartnerAdvanceService {
           receiptUrl: input.receiptUrl ?? null,
           createdByUserId: input.actor?.userId ?? null,
           createdByName: input.actor?.name?.slice(0, 120) ?? null,
+          partnerStatus: input.kind === PartnerAdvanceEntryKind.DEPOSIT ? DEPOSIT_PENDING : null,
         },
       });
       return { account: this.format(account), entryId: entry.id as string | null, duplicate: false };
@@ -354,6 +392,56 @@ export class PartnerAdvanceService {
       }
       throw e;
     }
+  }
+
+  /**
+   * Le partenaire confirme (« J'ai reçu ») ou conteste un dépôt depuis son portail.
+   * Une contestation peut ensuite être confirmée ; une confirmation est définitive.
+   */
+  async respondToDeposit(
+    restaurantId: string,
+    entryId: string,
+    input: { action: 'CONFIRM' | 'DISPUTE'; note?: string },
+  ) {
+    const entry = await this.prisma.partnerAdvanceEntry.findUnique({ where: { id: entryId } });
+    if (!entry || entry.restaurantId !== restaurantId || entry.kind !== PartnerAdvanceEntryKind.DEPOSIT) {
+      throw new MovaHttpException(MovaErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, 'Dépôt introuvable.');
+    }
+    if (input.action === 'CONFIRM') {
+      if (entry.partnerStatus === DEPOSIT_CONFIRMED) return this.depositView(entry);
+      await this.prisma.partnerAdvanceEntry.updateMany({
+        where: { id: entryId, partnerStatus: { in: [DEPOSIT_PENDING, DEPOSIT_DISPUTED] } },
+        data: { partnerStatus: DEPOSIT_CONFIRMED, partnerRespondedAt: new Date() },
+      });
+    } else if (input.action === 'DISPUTE') {
+      const note = String(input.note ?? '').trim().replace(/\s+/g, ' ').slice(0, 300);
+      if (note.length < 3) this.bad('Expliquez le problème (ex. « j’ai reçu 400 000 FC, pas 500 000 »).');
+      if (entry.partnerStatus === DEPOSIT_CONFIRMED) this.bad('Ce dépôt est déjà confirmé : contactez SENGA.');
+      await this.prisma.partnerAdvanceEntry.updateMany({
+        where: { id: entryId, partnerStatus: { in: [DEPOSIT_PENDING, DEPOSIT_DISPUTED] } },
+        data: { partnerStatus: DEPOSIT_DISPUTED, partnerRespondedAt: new Date(), partnerResponseNote: note },
+      });
+      this.logger.warn(`Dépôt contesté par le partenaire ${restaurantId} (${entryId}) : ${note}`);
+    } else {
+      this.bad('Action inconnue.');
+    }
+    return this.depositView(await this.prisma.partnerAdvanceEntry.findUniqueOrThrow({ where: { id: entryId } }));
+  }
+
+  private depositView(e: {
+    id: string;
+    amountCdf: number;
+    partnerStatus: string | null;
+    partnerRespondedAt: Date | null;
+    partnerResponseNote: string | null;
+  }) {
+    return {
+      id: e.id,
+      amountCdf: e.amountCdf,
+      partnerStatus: e.partnerStatus,
+      partnerRespondedAt: e.partnerRespondedAt?.toISOString() ?? null,
+      partnerResponseNote: e.partnerResponseNote,
+    };
   }
 
   /** Total déduit de l'avance pour une commande (contrôle de l'argent). */

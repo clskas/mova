@@ -65,18 +65,41 @@ function memoryPrisma() {
       },
     },
     partnerAdvanceEntry: {
-      findUnique: async ({ where }: { where: { reference: string } }) =>
-        entries.find((e) => e.reference === where.reference) ?? null,
+      findUnique: async ({ where }: { where: { reference?: string; id?: string } }) =>
+        entries.find((e) => (where.id ? e.id === where.id : e.reference === where.reference)) ?? null,
+      findUniqueOrThrow: async ({ where }: { where: { id: string } }) => entries.find((e) => e.id === where.id)!,
       findFirst: async () => null,
-      findMany: async ({ where }: { where: { restaurantId?: string; deliveryId?: string; kind?: string } }) =>
+      findMany: async ({
+        where,
+      }: {
+        where: { restaurantId?: string; deliveryId?: string; kind?: string; partnerStatus?: { in: string[] } };
+      }) =>
         entries
           .filter(
             (e) =>
               (!where.restaurantId || e.restaurantId === where.restaurantId) &&
               (!where.deliveryId || e.deliveryId === where.deliveryId) &&
-              (!where.kind || e.kind === where.kind),
+              (!where.kind || e.kind === where.kind) &&
+              (!where.partnerStatus || where.partnerStatus.in.includes(e.partnerStatus as string)),
           )
           .reverse(),
+      groupBy: async ({ where }: { where: { partnerStatus: { in: string[] } } }) => {
+        const out = new Map<string, { restaurantId: string; partnerStatus: string; _count: { _all: number } }>();
+        for (const e of entries) {
+          if (!where.partnerStatus.in.includes(e.partnerStatus as string)) continue;
+          const key = `${e.restaurantId}|${e.partnerStatus}`;
+          const row = out.get(key) ?? { restaurantId: e.restaurantId, partnerStatus: e.partnerStatus as string, _count: { _all: 0 } };
+          row._count._all += 1;
+          out.set(key, row);
+        }
+        return [...out.values()];
+      },
+      updateMany: async ({ where, data }: { where: { id: string; partnerStatus: { in: string[] } }; data: Record<string, unknown> }) => {
+        const e = entries.find((x) => x.id === where.id && where.partnerStatus.in.includes(x.partnerStatus as string));
+        if (!e) return { count: 0 };
+        Object.assign(e, data);
+        return { count: 1 };
+      },
       create: async ({ data }: { data: Entry }) => {
         if (entries.some((e) => e.reference === data.reference)) throw duplicate();
         const row = { id: `e${entries.length + 1}`, createdAt: new Date(), ...data };
@@ -173,5 +196,49 @@ describe('PartnerAdvanceService (avance SENGA chez un partenaire)', () => {
     await service.tryConsume('resto-1', 'del-7', 8000);
     expect(await service.purchasedForDelivery('del-7')).toBe(8000);
     expect(await service.purchasedForDelivery('del-8')).toBe(0);
+  });
+
+  describe('confirmation des dépôts par le partenaire', () => {
+    async function deposited() {
+      await service.upsertSettings('resto-1', { restaurantName: 'Chez Mama' });
+      await service.deposit('resto-1', { amountCdf: 500_000, requestId: 'req-00000001' });
+      const d = await service.detail('resto-1');
+      return d.entries.find((e) => e.kind === 'DEPOSIT')!;
+    }
+
+    it('un dépôt est « à confirmer » et apparaît dans la liste du partenaire et de SENGA', async () => {
+      const dep = await deposited();
+      expect(dep.partnerStatus).toBe('PENDING');
+      const d = await service.detail('resto-1');
+      expect(d.pendingDeposits).toHaveLength(1);
+      const list = await service.list();
+      expect(list.accounts[0]).toMatchObject({ unconfirmedDeposits: 1, disputedDeposits: 0 });
+    });
+
+    it('« J’ai reçu » confirme le dépôt (définitif), le solde ne change pas', async () => {
+      const dep = await deposited();
+      const res = await service.respondToDeposit('resto-1', dep.id, { action: 'CONFIRM' });
+      expect(res.partnerStatus).toBe('CONFIRMED');
+      expect((await service.detail('resto-1')).pendingDeposits).toHaveLength(0);
+      expect((await service.detail('resto-1')).account?.balanceCdf).toBe(500_000);
+      await expect(service.respondToDeposit('resto-1', dep.id, { action: 'DISPUTE', note: 'erreur' })).rejects.toThrow(
+        /déjà confirmé/,
+      );
+    });
+
+    it('contestation : motif obligatoire, visible par SENGA, puis confirmable', async () => {
+      const dep = await deposited();
+      await expect(service.respondToDeposit('resto-1', dep.id, { action: 'DISPUTE', note: '' })).rejects.toThrow(/Expliquez/);
+      const res = await service.respondToDeposit('resto-1', dep.id, { action: 'DISPUTE', note: 'reçu 400 000 seulement' });
+      expect(res).toMatchObject({ partnerStatus: 'DISPUTED', partnerResponseNote: 'reçu 400 000 seulement' });
+      const list = await service.list();
+      expect(list.totals.disputedCount).toBe(1);
+      expect((await service.respondToDeposit('resto-1', dep.id, { action: 'CONFIRM' })).partnerStatus).toBe('CONFIRMED');
+    });
+
+    it('un partenaire ne peut pas répondre au dépôt d’un autre', async () => {
+      const dep = await deposited();
+      await expect(service.respondToDeposit('resto-2', dep.id, { action: 'CONFIRM' })).rejects.toThrow(/introuvable/);
+    });
   });
 });

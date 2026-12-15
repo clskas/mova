@@ -37,6 +37,7 @@ export type AdminSection =
   | "systeme"
   | "courant-enka"
   | "courant-enka-reglages"
+  | "courant-enka-solde"
   | "avances-partenaires"
   | "avances-partenaires-gestion";
 
@@ -89,6 +90,11 @@ export const ACCESS_LEVEL_OPTIONS: { id: string; label: string; sections: AdminS
   { id: "systeme", label: "Système (maintenance, MM, SOS ops)", sections: ["systeme"] },
   { id: "courant-enka", label: "Sombela nga Courant — traiter les commandes (agent Enka)", sections: ["courant-enka"] },
   { id: "courant-enka-reglages", label: "Sombela nga Courant — réglages", sections: ["courant-enka-reglages"] },
+  {
+    id: "courant-enka-solde",
+    label: "Sombela nga Courant — solde SENGA chez Enka (achats de crédit)",
+    sections: ["courant-enka-solde"],
+  },
   { id: "avances-partenaires", label: "Avances chez les partenaires — voir les soldes", sections: ["avances-partenaires"] },
   {
     id: "avances-partenaires-gestion",
@@ -133,6 +139,7 @@ const ALL_SECTIONS: AdminSection[] = [
   "systeme",
   "courant-enka",
   "courant-enka-reglages",
+  "courant-enka-solde",
   "avances-partenaires",
   "avances-partenaires-gestion",
 ];
@@ -245,6 +252,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/courses", label: "Courses", short: "Courses", section: "courses" },
   { href: "/livraisons", label: "Livraisons", short: "Livr.", section: "livraisons" },
   { href: "/courant-enka/reglages", label: "Sombela nga Courant — réglages", short: "Réglages courant", section: "courant-enka-reglages" },
+  { href: "/courant-enka/solde", label: "Solde SENGA chez Enka", short: "Solde Enka", section: "courant-enka-solde" },
   { href: "/courant-enka", label: "Sombela nga Courant", short: "Courant", section: "courant-enka" },
   { href: "/restaurants", label: "Partenaires", short: "Parten.", section: "restaurants" },
   { href: "/avances-partenaires", label: "Avances chez les partenaires", short: "Avances", section: "avances-partenaires" },

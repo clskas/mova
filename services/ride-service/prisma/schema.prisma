@@ -1353,6 +1353,8 @@ model ElectricityOrder {
   /// Part des frais versée à l'agent (mode « part des frais »).
   agentShareCdf    Int?
   failureReason    String?
+  /// Origine du code : COUNTER (guichet, argent de l'agent), RESELLER (portail revendeur SENGA), API (automatique).
+  vendSource       String?
   paidAt           DateTime?
   completedAt      DateTime?
   refundedAt       DateTime?
@@ -1364,4 +1366,50 @@ model ElectricityOrder {
   @@index([status])
   @@index([agentUserId])
   @@map("electricity_orders")
+}
+
+enum ElectricityVendorEntryKind {
+  /// Achat de crédit revendeur auprès d'Enka (le solde monte).
+  TOPUP
+  /// Code de recharge généré pour un client sur le compte SENGA (le solde baisse).
+  SALE
+  /// Vente annulée (échec de la génération automatique) : le montant revient.
+  REVERSAL
+  /// Correction manuelle (rapprochement avec le relevé Enka), signée.
+  ADJUSTMENT
+}
+
+/// Solde virtuel de SENGA chez le fournisseur (compte revendeur Enka). Une ligne par fournisseur.
+model ElectricityVendorAccount {
+  provider     String   @id
+  balanceCdf   Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  entries ElectricityVendorEntry[]
+
+  @@map("electricity_vendor_accounts")
+}
+
+model ElectricityVendorEntry {
+  id              String                     @id @default(uuid())
+  provider        String
+  kind            ElectricityVendorEntryKind
+  /// Signé : + achat de crédit / annulation, − vente.
+  amountCdf       Int
+  balanceAfterCdf Int
+  /// Unicité = pas de double débit (double clic, réessai).
+  reference       String                     @unique
+  orderId         String?
+  note            String?
+  receiptUrl      String?
+  createdByUserId String?
+  createdByName   String?
+  createdAt       DateTime                   @default(now())
+
+  account ElectricityVendorAccount @relation(fields: [provider], references: [provider])
+
+  @@index([provider, createdAt])
+  @@index([orderId])
+  @@map("electricity_vendor_entries")
 }

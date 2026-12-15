@@ -13,6 +13,13 @@ export type ElectricityAgentPayMode = 'SALARY' | 'FEE_SHARE';
 /** Avance de caisse confiée à l'agent, ou l'agent avance l'argent et SENGA le rembourse. */
 export type ElectricityCashFloatMode = 'ADVANCE' | 'REIMBURSE';
 
+/**
+ * Recharge par SENGA (après accord avec Enka) :
+ * PORTAL = l'agent génère le code sur le portail revendeur Enka, payé par le solde SENGA ;
+ * API = le code est généré automatiquement par la connexion Enka, sans agent.
+ */
+export type ElectricityResellerMode = 'PORTAL' | 'API';
+
 /** Où l'app affiche la tuile : dans « Livraisons » (défaut) ou directement sur l'accueil. */
 export type ElectricityTilePlacement = 'DELIVERY' | 'HOME';
 
@@ -41,6 +48,11 @@ export type ElectricityConfig = {
   cashFloatMode: ElectricityCashFloatMode;
   /** Montant de l'avance confiée chaque jour à l'agent (ADVANCE), pour le point de caisse. */
   dailyAdvanceCdf: number;
+  /** Recharge par SENGA depuis son solde chez Enka (désactivée tant que l'accord n'est pas signé). */
+  resellerEnabled: boolean;
+  resellerMode: ElectricityResellerMode;
+  /** Alerte quand le solde SENGA chez Enka passe sous ce montant. */
+  resellerLowThresholdCdf: number;
 };
 
 export const ELECTRICITY_DEFAULTS: ElectricityConfig = {
@@ -61,6 +73,9 @@ export const ELECTRICITY_DEFAULTS: ElectricityConfig = {
   agentSharePercent: 50,
   cashFloatMode: 'ADVANCE',
   dailyAdvanceCdf: 0,
+  resellerEnabled: false,
+  resellerMode: 'PORTAL',
+  resellerLowThresholdCdf: 100_000,
 };
 
 const PLACEMENTS: ElectricityTilePlacement[] = ['DELIVERY', 'HOME'];
@@ -68,6 +83,7 @@ const FEE_MODES: ElectricityFeeMode[] = ['FIXED', 'PERCENT', 'FREE'];
 const HOURS_MODES: ElectricityHoursMode[] = ['OPEN_WITH_NOTICE', 'BLOCK_OUTSIDE'];
 const AGENTS_MODES: ElectricityAgentsMode[] = ['MULTIPLE', 'SINGLE'];
 const PAY_MODES: ElectricityAgentPayMode[] = ['SALARY', 'FEE_SHARE'];
+const RESELLER_MODES: ElectricityResellerMode[] = ['PORTAL', 'API'];
 const FLOAT_MODES: ElectricityCashFloatMode[] = ['ADVANCE', 'REIMBURSE'];
 
 function pick<T extends string>(allowed: T[], value: unknown, fallback: T): T {
@@ -109,6 +125,9 @@ export function mergeElectricity(
     agentSharePercent: num(patch.agentSharePercent, base.agentSharePercent),
     cashFloatMode: pick(FLOAT_MODES, patch.cashFloatMode, base.cashFloatMode),
     dailyAdvanceCdf: Math.round(num(patch.dailyAdvanceCdf, base.dailyAdvanceCdf)),
+    resellerEnabled: patch.resellerEnabled !== undefined ? patch.resellerEnabled === true : base.resellerEnabled,
+    resellerMode: pick(RESELLER_MODES, patch.resellerMode, base.resellerMode),
+    resellerLowThresholdCdf: Math.round(num(patch.resellerLowThresholdCdf, base.resellerLowThresholdCdf)),
   };
 }
 
@@ -131,6 +150,9 @@ export function validateElectricity(c: ElectricityConfig): void {
     invalid('Courant Enka : part de l’agent entre 0 et 100 % des frais.');
   }
   if (c.dailyAdvanceCdf < 0) invalid('Courant Enka : avance de caisse invalide.');
+  if (c.resellerLowThresholdCdf < 0 || c.resellerLowThresholdCdf > 100_000_000) {
+    invalid('Courant Enka : seuil d’alerte du solde revendeur invalide.');
+  }
 }
 
 /** Frais SENGA pour un montant de courant donné. */

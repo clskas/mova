@@ -31,6 +31,8 @@ export type ElectricityOrder = {
   takenAt: string | null;
   takenByMe: boolean;
   agentShareCdf: number | null;
+  /** Origine du code : guichet, portail revendeur SENGA ou recharge automatique. */
+  vendSource: "COUNTER" | "RESELLER" | "API" | null;
   paidAt: string | null;
   completedAt: string | null;
   refundedAt: string | null;
@@ -48,6 +50,9 @@ export type ElectricitySummary = {
   boughtCdf: number;
   feesCdf: number;
   agentSharesCdf: number;
+  /** Codes payés sur le solde SENGA chez Enka (pas sur la caisse de l'agent). */
+  resellerSoldCdf: number;
+  resellerCount: number;
   cashFloatMode: "ADVANCE" | "REIMBURSE";
   dailyAdvanceCdf: number;
   advanceLeftCdf: number | null;
@@ -74,13 +79,62 @@ export type ElectricitySettings = {
   agentSharePercent: number;
   cashFloatMode: "ADVANCE" | "REIMBURSE";
   dailyAdvanceCdf: number;
+  /** Recharge par SENGA depuis son solde chez Enka (après accord avec Enka). */
+  resellerEnabled: boolean;
+  resellerMode: "PORTAL" | "API";
+  resellerLowThresholdCdf: number;
+};
+
+/** État du compte revendeur affiché à l'agent. */
+export type ResellerStatus =
+  | { enabled: false }
+  | {
+      enabled: true;
+      mode: "PORTAL" | "API";
+      autoConnected: boolean;
+      balanceCdf: number;
+      lowThresholdCdf: number;
+      low: boolean;
+    };
+
+export type VendorEntryKind = "TOPUP" | "SALE" | "REVERSAL" | "ADJUSTMENT";
+
+export type VendorStatement = {
+  provider: string;
+  balanceCdf: number;
+  lowThresholdCdf: number;
+  low: boolean;
+  resellerEnabled: boolean;
+  resellerMode: "PORTAL" | "API";
+  autoConnected: boolean;
+  month: { key: string; inCdf: number; outCdf: number; salesCount: number; openingCdf: number; closingCdf: number } | null;
+  entries: {
+    id: string;
+    kind: VendorEntryKind;
+    amountCdf: number;
+    balanceAfterCdf: number;
+    orderId: string | null;
+    note: string | null;
+    receiptUrl: string | null;
+    createdByName: string | null;
+    createdAt: string;
+  }[];
+};
+
+export const VENDOR_ENTRY_LABEL: Record<VendorEntryKind, string> = {
+  TOPUP: "Achat de crédit",
+  SALE: "Recharge client",
+  REVERSAL: "Recharge annulée (rendue)",
+  ADJUSTMENT: "Correction",
 };
 
 const BASE = "/api/admin/electricity";
 
 export function fetchElectricityOrders(filter: ElectricityFilter, day?: string) {
   const q = new URLSearchParams({ filter, ...(day ? { day } : {}) });
-  return apiFetch<{ agentsMode: "MULTIPLE" | "SINGLE"; orders: ElectricityOrder[] }>(`${BASE}/orders?${q}`);
+  return apiFetch<{ agentsMode: "MULTIPLE" | "SINGLE"; reseller?: ResellerStatus; orders: ElectricityOrder[] }>(
+    `${BASE}/orders?${q}`,
+  );
 }
 
 export function fetchElectricitySummary(day?: string) {
@@ -93,19 +147,45 @@ function post<T>(path: string, body: Record<string, unknown> = {}) {
 
 export const takeElectricityOrder = (id: string) => post<ElectricityOrder>(`/orders/${id}/take`);
 export const releaseElectricityOrder = (id: string) => post<ElectricityOrder>(`/orders/${id}/release`);
-export const completeElectricityOrder = (id: string, rechargeCode: string, receiptPhotoUrl?: string | null) =>
-  post<ElectricityOrder>(`/orders/${id}/complete`, { rechargeCode, receiptPhotoUrl: receiptPhotoUrl ?? undefined });
+export const completeElectricityOrder = (
+  id: string,
+  rechargeCode: string,
+  receiptPhotoUrl?: string | null,
+  source: "COUNTER" | "RESELLER" = "COUNTER",
+) =>
+  post<ElectricityOrder>(`/orders/${id}/complete`, {
+    rechargeCode,
+    receiptPhotoUrl: receiptPhotoUrl ?? undefined,
+    source,
+  });
 export const setElectricityReceiptPhoto = (id: string, receiptPhotoUrl: string) =>
   post<ElectricityOrder>(`/orders/${id}/receipt-photo`, { receiptPhotoUrl });
 export const markElectricityImpossible = (id: string, reason: string) =>
   post<ElectricityOrder>(`/orders/${id}/impossible`, { reason });
 
+type SettingsResponse = {
+  settings: ElectricitySettings;
+  hoursLabel: string;
+  counterOpen: boolean;
+  /** La connexion automatique Enka est-elle branchée ? */
+  vendorConnected?: boolean;
+};
+
 export function fetchElectricitySettings() {
-  return apiFetch<{ settings: ElectricitySettings; hoursLabel: string; counterOpen: boolean }>(`${BASE}/settings`);
+  return apiFetch<SettingsResponse>(`${BASE}/settings`);
 }
 
+export function fetchVendorStatement(month?: string) {
+  return apiFetch<VendorStatement>(`${BASE}/vendor${month ? `?month=${month}` : ""}`);
+}
+
+export const recordVendorTopup = (body: { amountCdf: number; note?: string; receiptUrl?: string; requestId: string }) =>
+  post<{ balanceCdf: number; duplicate: boolean }>("/vendor/topup", body);
+export const recordVendorAdjust = (body: { amountCdf: number; note: string; requestId: string }) =>
+  post<{ balanceCdf: number; duplicate: boolean }>("/vendor/adjust", body);
+
 export function saveElectricitySettings(patch: Partial<ElectricitySettings>) {
-  return apiFetch<{ settings: ElectricitySettings; hoursLabel: string; counterOpen: boolean }>(`${BASE}/settings`, {
+  return apiFetch<SettingsResponse>(`${BASE}/settings`, {
     method: "PATCH",
     body: JSON.stringify(patch),
   });

@@ -31,6 +31,7 @@ import {
   type ElectricityFilter,
   type ElectricityOrder,
   type ElectricitySummary,
+  type ResellerStatus,
 } from "@/lib/electricity";
 
 const TABS: { id: ElectricityFilter; label: string }[] = [
@@ -66,6 +67,7 @@ export default function CourantEnkaPage() {
   const [orders, setOrders] = useState<ElectricityOrder[]>([]);
   const [agentsMode, setAgentsMode] = useState<"MULTIPLE" | "SINGLE">("MULTIPLE");
   const [summary, setSummary] = useState<ElectricitySummary | null>(null);
+  const [reseller, setReseller] = useState<ResellerStatus>({ enabled: false });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -82,6 +84,7 @@ export default function CourantEnkaPage() {
         const [list, sum] = await Promise.all([fetchElectricityOrders(tab), fetchElectricitySummary()]);
         setOrders(list.orders);
         setAgentsMode(list.agentsMode);
+        setReseller(list.reseller ?? { enabled: false });
         setSummary(sum);
         setError(null);
         if (tab === "open") {
@@ -139,6 +142,7 @@ export default function CourantEnkaPage() {
       />
 
       {summary ? <SummaryCard summary={summary} /> : null}
+      {reseller.enabled ? <ResellerBanner reseller={reseller} canSeeBalance={canAccess("courant-enka-solde")} /> : null}
 
       {newCount > 0 ? (
         <button
@@ -192,6 +196,7 @@ export default function CourantEnkaPage() {
 
       <BuyModal
         order={buyTarget}
+        reseller={reseller}
         onClose={() => setBuyTarget(null)}
         onDone={async () => {
           setBuyTarget(null);
@@ -223,8 +228,17 @@ function SummaryCard({ summary }: { summary: ElectricitySummary }) {
     <Card className="p-4">
       <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
         <Stat label="À traiter" value={String(summary.openCount)} />
-        <Stat label="Achetées aujourd’hui" value={`${summary.completedCount} · ${formatCdf(summary.boughtCdf)}`} />
+        <Stat
+          label="Achetées au guichet aujourd’hui"
+          value={`${summary.completedCount - (summary.resellerCount ?? 0)} · ${formatCdf(summary.boughtCdf)}`}
+        />
         <Stat label="Remboursées aujourd’hui" value={String(summary.refundedCount)} />
+        {summary.resellerCount > 0 ? (
+          <Stat
+            label="Payées sur le solde SENGA chez Enka"
+            value={`${summary.resellerCount} · ${formatCdf(summary.resellerSoldCdf)}`}
+          />
+        ) : null}
         {summary.cashFloatMode === "ADVANCE" ? (
           <Stat
             label={`Reste de l’avance (${formatCdf(summary.dailyAdvanceCdf)})`}
@@ -236,6 +250,33 @@ function SummaryCard({ summary }: { summary: ElectricitySummary }) {
         )}
       </div>
     </Card>
+  );
+}
+
+function ResellerBanner({
+  reseller,
+  canSeeBalance,
+}: {
+  reseller: Extract<ResellerStatus, { enabled: true }>;
+  canSeeBalance: boolean;
+}) {
+  const auto = reseller.mode === "API" && reseller.autoConnected;
+  return (
+    <div
+      className={`rounded-xl px-4 py-3 text-sm ${reseller.low ? "bg-amber-100 text-amber-900" : "bg-indigo-50 text-indigo-900"}`}
+    >
+      <span className="font-semibold">Solde SENGA chez Enka : {formatCdf(reseller.balanceCdf)}</span>
+      {" — "}
+      {auto
+        ? "les commandes payées reçoivent leur code automatiquement ; celles qui restent ici sont à traiter à la main."
+        : "générez le code sur le portail revendeur tant que le solde suffit, sinon passez au guichet."}
+      {reseller.low ? " Solde bas : prévenez le responsable pour racheter du crédit." : ""}
+      {canSeeBalance ? (
+        <Link href="/courant-enka/solde" className="ml-2 underline">
+          Voir le solde
+        </Link>
+      ) : null}
+    </div>
   );
 }
 
@@ -333,6 +374,11 @@ function OrderCard({
         <div className="space-y-2 text-sm">
           <div>
             Code envoyé : <span className="font-mono font-semibold">{o.rechargeCode}</span>
+            {o.vendSource && o.vendSource !== "COUNTER" ? (
+              <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700">
+                {o.vendSource === "API" ? "Recharge automatique" : "Portail revendeur SENGA"}
+              </span>
+            ) : null}
           </div>
           {o.receiptPhotoUrl ? (
             <AuthenticatedMedia url={o.receiptPhotoUrl} alt="Reçu Enka" className="max-h-48 rounded-lg border" />
@@ -394,8 +440,19 @@ function PhotoPicker({ onPicked, label }: { onPicked: (file: File | null) => voi
   );
 }
 
-function BuyModal({ order, onClose, onDone }: { order: ElectricityOrder | null; onClose: () => void; onDone: () => Promise<void> }) {
+function BuyModal({
+  order,
+  reseller,
+  onClose,
+  onDone,
+}: {
+  order: ElectricityOrder | null;
+  reseller: ResellerStatus;
+  onClose: () => void;
+  onDone: () => Promise<void>;
+}) {
   const [code, setCode] = useState("");
+  const [source, setSource] = useState<"COUNTER" | "RESELLER">("COUNTER");
   const [file, setFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -403,6 +460,9 @@ function BuyModal({ order, onClose, onDone }: { order: ElectricityOrder | null; 
     setCode("");
     setFile(null);
     setError(null);
+    // Portail revendeur proposé par défaut quand le solde SENGA suffit ; sinon le guichet.
+    setSource(reseller.enabled && order && reseller.balanceCdf >= order.amountCdf ? "RESELLER" : "COUNTER");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [order?.id]);
   if (!order) return null;
   const submit = async () => {
@@ -410,7 +470,7 @@ function BuyModal({ order, onClose, onDone }: { order: ElectricityOrder | null; 
     setError(null);
     try {
       const photoUrl = file ? await uploadElectricityReceipt(file) : null;
-      await completeElectricityOrder(order.id, code.trim(), photoUrl);
+      await completeElectricityOrder(order.id, code.trim(), photoUrl, source);
       await onDone();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Envoi impossible");
@@ -436,6 +496,24 @@ function BuyModal({ order, onClose, onDone }: { order: ElectricityOrder | null; 
         <p>
           Compteur <span className="font-mono font-semibold">{order.meterNumber}</span> — {formatCdf(order.amountCdf)} — {order.holderName}
         </p>
+        {reseller.enabled ? (
+          <div className="space-y-2">
+            <FieldLabel>Où avez-vous obtenu le code ?</FieldLabel>
+            <label className="flex items-start gap-2">
+              <input type="radio" checked={source === "RESELLER"} onChange={() => setSource("RESELLER")} />
+              <span>
+                Portail revendeur SENGA (payé sur le solde SENGA chez Enka : {formatCdf(reseller.balanceCdf)})
+                {reseller.balanceCdf < order.amountCdf ? (
+                  <span className="block text-xs text-amber-700">Solde insuffisant pour ce montant : passez plutôt au guichet.</span>
+                ) : null}
+              </span>
+            </label>
+            <label className="flex items-start gap-2">
+              <input type="radio" checked={source === "COUNTER"} onChange={() => setSource("COUNTER")} />
+              <span>Guichet Enka (payé avec l’argent de la caisse)</span>
+            </label>
+          </div>
+        ) : null}
         <label className="block">
           <FieldLabel>Code de recharge (tel qu’il est écrit sur le reçu Enka)</FieldLabel>
           <TextInput value={code} onChange={setCode} inputMode="numeric" placeholder="Ex. 1234 5678 9012 3456 7890" maxLength={80} />

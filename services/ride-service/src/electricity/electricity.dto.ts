@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 
 export class EstimateElectricityDto {
   @ApiProperty({ example: 20000, description: 'Montant de courant à acheter (FC)' })
@@ -36,4 +36,18 @@ export class ElectricityAgentActionDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) rechargeCode?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) receiptPhotoUrl?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(300) reason?: string;
+  @ApiPropertyOptional({ description: 'Origine du code : COUNTER (guichet) ou RESELLER (portail revendeur SENGA)' })
+  @IsOptional()
+  @IsIn(['COUNTER', 'RESELLER'])
+  source?: 'COUNTER' | 'RESELLER';
+}
+
+/** Achat de crédit revendeur / correction du solde SENGA chez Enka (envoyé par admin-service). */
+export class ElectricityVendorMoveDto {
+  @ApiProperty() @IsInt() amountCdf!: number;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) note?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) receiptUrl?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(64) requestId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(64) actorUserId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) actorName?: string;
 }

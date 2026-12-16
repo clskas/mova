@@ -28,13 +28,24 @@ class _DeliveryHubScreenState extends ConsumerState<DeliveryHubScreen> {
   /// « Sombela nga Courant » est ici par défaut ; l'admin peut la mettre sur l'accueil.
   bool _electricityHere = true;
 
+  /// Admin → Services SENGA : tuiles masquées (repas, colis, express, courses).
+  Map<String, bool> _serviceFlags = const {};
+
+  bool _svc(String id) => _serviceFlags[id] != false;
+
   @override
   void initState() {
     super.initState();
     ref.read(apiClientProvider).get('/public/client-config').then((result) {
       if (!mounted) return;
       if (result case Success(:final data)) {
-        setState(() => _electricityHere = !electricityTileOnHome(data));
+        final raw = data is Map ? data['passengerServices'] : null;
+        setState(() {
+          _electricityHere = !electricityTileOnHome(data);
+          if (raw is Map) {
+            _serviceFlags = {for (final e in raw.entries) e.key.toString(): e.value != false};
+          }
+        });
       }
     });
   }
@@ -78,63 +89,64 @@ class _DeliveryHubScreenState extends ConsumerState<DeliveryHubScreen> {
                 );
               }
 
+              final cards = <Widget>[
+                if (_svc('food'))
+                  ServiceCard(
+                    icon: MovaServiceIcon.food(color: MovaColors.green),
+                    iconColor: MovaColors.green,
+                    title: tr('Livraison commerces'),
+                    subtitle: tr('Restaurants, supermarchés…'),
+                    onTap: () => _open(context, const FoodDeliveryScreen()),
+                  ),
+                if (_svc('parcel'))
+                  ServiceCard(
+                    icon: MovaServiceIcon.parcel(color: MovaColors.green),
+                    iconColor: MovaColors.green,
+                    title: tr('Livraison colis'),
+                    subtitle: tr('Envoyez un colis en toute sécurité'),
+                    onTap: () => _open(context, const ParcelDeliveryScreen()),
+                  ),
+                if (_svc('express'))
+                  ServiceCard(
+                    icon: const Icon(
+                      Icons.bolt_outlined,
+                      color: MovaColors.orange,
+                      size: 28,
+                    ),
+                    iconColor: MovaColors.orange,
+                    title: tr('Livraison express'),
+                    subtitle: tr('Envoi urgent en moins de 45 min'),
+                    onTap: () => _open(context, const ExpressDeliveryScreen()),
+                  ),
+                if (_svc('errand'))
+                  ServiceCard(
+                    icon: MovaServiceIcon.errand(color: MovaColors.orange),
+                    iconColor: MovaColors.orange,
+                    title: tr('Courses & commissions'),
+                    subtitle: tr('Achats et courses pour vous'),
+                    onTap: () => _open(context, const ErrandScreen()),
+                  ),
+                if (_electricityHere)
+                  ServiceCard(
+                    icon: const Icon(
+                      Icons.electric_meter_outlined,
+                      color: MovaColors.violet,
+                      size: 28,
+                    ),
+                    iconColor: MovaColors.violet,
+                    title: kElectricityServiceName,
+                    subtitle: tr(
+                      'Courant prépayé Enka, sans vous déplacer',
+                    ),
+                    onTap: () => _open(context, const ElectricityScreen()),
+                  ),
+              ];
+
               return Column(
                 children: [
-                  gridRow([
-                    ServiceCard(
-                      icon: MovaServiceIcon.food(color: MovaColors.green),
-                      iconColor: MovaColors.green,
-                      title: tr('Livraison commerces'),
-                      subtitle: tr('Restaurants, supermarchés…'),
-                      onTap: () => _open(context, const FoodDeliveryScreen()),
-                    ),
-                    ServiceCard(
-                      icon: MovaServiceIcon.parcel(color: MovaColors.green),
-                      iconColor: MovaColors.green,
-                      title: tr('Livraison colis'),
-                      subtitle: tr('Envoyez un colis en toute sécurité'),
-                      onTap: () => _open(context, const ParcelDeliveryScreen()),
-                    ),
-                  ]),
-                  const SizedBox(height: spacing),
-                  gridRow([
-                    ServiceCard(
-                      icon: const Icon(
-                        Icons.bolt_outlined,
-                        color: MovaColors.orange,
-                        size: 28,
-                      ),
-                      iconColor: MovaColors.orange,
-                      title: tr('Livraison express'),
-                      subtitle: tr('Envoi urgent en moins de 45 min'),
-                      onTap: () =>
-                          _open(context, const ExpressDeliveryScreen()),
-                    ),
-                    ServiceCard(
-                      icon: MovaServiceIcon.errand(color: MovaColors.orange),
-                      iconColor: MovaColors.orange,
-                      title: tr('Courses & commissions'),
-                      subtitle: tr('Achats et courses pour vous'),
-                      onTap: () => _open(context, const ErrandScreen()),
-                    ),
-                  ]),
-                  if (_electricityHere) ...[
-                    const SizedBox(height: spacing),
-                    gridRow([
-                      ServiceCard(
-                        icon: const Icon(
-                          Icons.electric_meter_outlined,
-                          color: MovaColors.violet,
-                          size: 28,
-                        ),
-                        iconColor: MovaColors.violet,
-                        title: kElectricityServiceName,
-                        subtitle: tr(
-                          'Courant prépayé Enka, sans vous déplacer',
-                        ),
-                        onTap: () => _open(context, const ElectricityScreen()),
-                      ),
-                    ]),
+                  for (var i = 0; i < cards.length; i += 2) ...[
+                    if (i > 0) const SizedBox(height: spacing),
+                    gridRow(cards.sublist(i, i + 2 > cards.length ? cards.length : i + 2)),
                   ],
                 ],
               );

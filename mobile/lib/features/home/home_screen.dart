@@ -119,6 +119,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
       _loadActiveRide();
       _loadActiveDelivery();
       _loadPublicites();
+      // Tuiles masquées dans l'admin : appliquées au retour dans l'app, sans redémarrage.
+      _loadServiceFlags();
     }
   }
 
@@ -308,7 +310,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
       case PassengerVoiceIntent.delivery || PassengerVoiceIntent.food || PassengerVoiceIntent.parcel:
         _open(context, const DeliveryHubScreen());
       case PassengerVoiceIntent.scheduled:
-        _open(context, const ScheduledRideScreen());
+        if (_svc('scheduled')) _open(context, const ScheduledRideScreen());
       case PassengerVoiceIntent.carpool:
         _open(context, const CarpoolScreen());
       case PassengerVoiceIntent.rental:

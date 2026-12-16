@@ -5,6 +5,7 @@ import 'package:mova/core/api/api_client.dart';
 import 'package:mova/core/config/client_apps_config.dart';
 import 'package:mova/core/theme/mova_theme.dart';
 import 'package:mova/features/delivery/delivery_hub_screen.dart';
+import 'package:mova/features/electricity/electricity_chat_screen.dart';
 import 'package:mova/features/electricity/electricity_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -47,5 +48,18 @@ void main() {
     await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 5));
     expect(find.byType(ElectricityScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the chat with the SENGA agent opens without error', (tester) async {
+    tester.view.physicalSize = const Size(400, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(_testApp(const ElectricityChatScreen(orderId: 'o1')));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('Discuter avec l’agent'), findsOneWidget);
+    expect(find.byIcon(Icons.send), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
   });
 }

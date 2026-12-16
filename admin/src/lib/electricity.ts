@@ -33,6 +33,14 @@ export type ElectricityOrder = {
   agentShareCdf: number | null;
   /** Origine du code : guichet, portail revendeur SENGA ou recharge automatique. */
   vendSource: "COUNTER" | "RESELLER" | "API" | null;
+  /** false = le SMS du code n'est pas parti (crédit SMS épuisé…). */
+  codeSmsSent: boolean | null;
+  /** Message prêt à envoyer par WhatsApp. */
+  codeMessage: string | null;
+  /** Chat ouvert (du paiement à 48 h après la fin). */
+  chatOpen: boolean;
+  /** Messages du client pas encore lus par un agent. */
+  unreadMessages?: number;
   paidAt: string | null;
   completedAt: string | null;
   refundedAt: string | null;
@@ -40,7 +48,7 @@ export type ElectricityOrder = {
   updatedAt: string;
 };
 
-export type ElectricityFilter = "open" | "mine" | "done" | "unpaid" | "all";
+export type ElectricityFilter = "open" | "mine" | "done" | "unpaid" | "all" | "messages";
 
 export type ElectricitySummary = {
   day: string;
@@ -132,7 +140,12 @@ const BASE = "/api/admin/electricity";
 
 export function fetchElectricityOrders(filter: ElectricityFilter, day?: string) {
   const q = new URLSearchParams({ filter, ...(day ? { day } : {}) });
-  return apiFetch<{ agentsMode: "MULTIPLE" | "SINGLE"; reseller?: ResellerStatus; orders: ElectricityOrder[] }>(
+  return apiFetch<{
+    agentsMode: "MULTIPLE" | "SINGLE";
+    reseller?: ResellerStatus;
+    unreadChats?: number;
+    orders: ElectricityOrder[];
+  }>(
     `${BASE}/orders?${q}`,
   );
 }
@@ -160,6 +173,36 @@ export const completeElectricityOrder = (
   });
 export const setElectricityReceiptPhoto = (id: string, receiptPhotoUrl: string) =>
   post<ElectricityOrder>(`/orders/${id}/receipt-photo`, { receiptPhotoUrl });
+export type ElectricityChatMessage = {
+  id: string;
+  fromAgent: boolean;
+  mine: boolean;
+  senderName: string | null;
+  text: string;
+  photoUrl: string | null;
+  read: boolean;
+  createdAt: string;
+};
+export type ElectricityChat = { open: boolean; messages: ElectricityChatMessage[] };
+
+export const fetchElectricityChat = (id: string) => apiFetch<ElectricityChat>(`${BASE}/orders/${id}/messages`);
+export const sendElectricityChat = (id: string, text: string, photoUrl?: string | null) =>
+  post<ElectricityChat>(`/orders/${id}/messages`, { text, ...(photoUrl ? { photoUrl } : {}) });
+
+export const readElectricityReceipt = (id: string, receiptPhotoUrl: string) =>
+  post<{ available: boolean; rechargeCode: string | null; warnings: string[]; notes?: string | null }>(
+    `/orders/${id}/read-receipt`,
+    { receiptPhotoUrl },
+  );
+export const resendElectricityCodeSms = (id: string) => post<ElectricityOrder>(`/orders/${id}/resend-sms`);
+
+/** Lien WhatsApp vers le client avec le message du code (numéro RDC +243…). */
+export function whatsappLink(phone: string, message: string) {
+  const digits = phone.replace(/\D/g, "");
+  const intl = digits.startsWith("243") ? digits : digits.startsWith("0") ? `243${digits.slice(1)}` : digits;
+  return `https://wa.me/${intl}?text=${encodeURIComponent(message)}`;
+}
+
 export const markElectricityImpossible = (id: string, reason: string) =>
   post<ElectricityOrder>(`/orders/${id}/impossible`, { reason });
 

@@ -124,6 +124,7 @@ Achetez du courant prépayé Enka sans aller au guichet : vous payez dans l'app,
 7. Tapez le code sur le clavier de votre compteur.
 
 - **Annuler** : possible tant que la commande n'est pas payée.
+- **Discuter avec l'agent** : après le paiement, ce bouton ouvre un chat avec l'agent SENGA (texte et photo, par exemple l'écran de votre compteur). Vous êtes prévenu par notification à chaque réponse. Le chat reste ouvert 48 h après la fin de la commande, par exemple si le code ne marche pas.
 - **Achat impossible** (compteur inconnu chez Enka, par exemple) : vous êtes **remboursé automatiquement** sur votre portefeuille SENGA, avec la raison.
 - Si le service affiche « pas encore disponible », SENGA ne l'a pas encore ouvert dans votre ville.
 

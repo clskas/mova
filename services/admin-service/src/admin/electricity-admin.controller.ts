@@ -9,7 +9,7 @@ import { AdminService } from './admin.service';
 
 type StaffUser = { id?: string; role?: string; permissions?: string[] };
 
-const ALLOWED_FILTERS = new Set(['open', 'mine', 'done', 'unpaid', 'all']);
+const ALLOWED_FILTERS = new Set(['open', 'mine', 'done', 'unpaid', 'all', 'messages']);
 
 /**
  * « Sombela nga Courant » (courant prépayé Enka) :
@@ -98,6 +98,50 @@ export class ElectricityAdminController {
     return this.admin.electricityRequest(`/orders/${encodeURIComponent(id)}/receipt-photo`, {
       method: 'POST',
       body: this.agentBody(req.user, { receiptPhotoUrl: String(body?.receiptPhotoUrl ?? '') }),
+    });
+  }
+
+  @Get('orders/:id/messages')
+  @RequirePermissions(AdminPermission.ELECTRICITY_READ)
+  @ApiOperation({ summary: 'Chat avec le client (lecture)' })
+  messages(@Param('id') id: string) {
+    return this.admin.electricityRequest(`/orders/${encodeURIComponent(id)}/messages`);
+  }
+
+  @Post('orders/:id/messages')
+  @RequirePermissions(AdminPermission.ELECTRICITY_WRITE)
+  @ApiOperation({ summary: 'Répondre au client dans le chat' })
+  sendMessage(
+    @Request() req: { user: StaffUser },
+    @Param('id') id: string,
+    @Body() body: { text?: string; photoUrl?: string },
+  ) {
+    return this.admin.electricityRequest(`/orders/${encodeURIComponent(id)}/messages`, {
+      method: 'POST',
+      body: this.agentBody(req.user, {
+        text: String(body?.text ?? '').slice(0, 1000),
+        ...(body?.photoUrl ? { photoUrl: String(body.photoUrl).slice(0, 500) } : {}),
+      }),
+    });
+  }
+
+  @Post('orders/:id/read-receipt')
+  @RequirePermissions(AdminPermission.ELECTRICITY_WRITE)
+  @ApiOperation({ summary: 'Lire le code de recharge sur la photo du reçu (IA, pré-remplissage)' })
+  readReceipt(@Request() req: { user: StaffUser }, @Param('id') id: string, @Body() body: { receiptPhotoUrl?: string }) {
+    return this.admin.electricityRequest(`/orders/${encodeURIComponent(id)}/read-receipt`, {
+      method: 'POST',
+      body: this.agentBody(req.user, { receiptPhotoUrl: String(body?.receiptPhotoUrl ?? '') }),
+    });
+  }
+
+  @Post('orders/:id/resend-sms')
+  @RequirePermissions(AdminPermission.ELECTRICITY_WRITE)
+  @ApiOperation({ summary: 'Renvoyer le SMS du code de recharge' })
+  resendSms(@Request() req: { user: StaffUser }, @Param('id') id: string) {
+    return this.admin.electricityRequest(`/orders/${encodeURIComponent(id)}/resend-sms`, {
+      method: 'POST',
+      body: this.agentBody(req.user),
     });
   }
 

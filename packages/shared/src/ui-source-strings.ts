@@ -2105,5 +2105,12 @@ export const UI_SOURCE_STRINGS: readonly string[] = [
  "Compte supprimé",
  "Votre compte SENGA a été supprimé. Merci d’avoir utilisé SENGA.",
  "Supprimer mon compte",
- "Efface vos données personnelles et ferme le compte définitivement."
+ "Efface vos données personnelles et ferme le compte définitivement.",
+ "Discuter avec l’agent",
+ "Un agent SENGA vous répond ici. Vous recevez une notification à chaque réponse.",
+ "Écrivez votre question à l’agent SENGA.",
+ "Le chat est fermé pour cette commande. Contactez le service client SENGA.",
+ "Agent SENGA",
+ "Votre message",
+ "Envoyer une photo"
 ];

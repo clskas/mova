@@ -4,7 +4,7 @@ export type AiVisionAnswer = { available: boolean; result: Record<string, unknow
 
 /** Asks driver-service (which holds the Claude key) to run a fixed vision task. Never throws. */
 export async function runAiVision(
-  task: 'RECEIPT' | 'MOVING_VOLUME' | 'MENU' | 'RENTAL_LISTING',
+  task: 'RECEIPT' | 'MOVING_VOLUME' | 'MENU' | 'RENTAL_LISTING' | 'ENKA_RECEIPT',
   imageUrls: string[],
   context: Record<string, unknown> = {},
 ): Promise<AiVisionAnswer> {

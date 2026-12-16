@@ -3,7 +3,7 @@
  * service holding the Anthropic key). Prompts and schemas live here, never in the
  * caller, so a caller cannot make Claude do something else.
  */
-export type AiVisionTask = 'RECEIPT' | 'MOVING_VOLUME' | 'MENU' | 'RENTAL_LISTING';
+export type AiVisionTask = 'RECEIPT' | 'MOVING_VOLUME' | 'MENU' | 'RENTAL_LISTING' | 'ENKA_RECEIPT';
 
 export const AI_VISION_TASKS: Record<
   AiVisionTask,
@@ -114,6 +114,38 @@ export const AI_VISION_TASKS: Record<
         'Prix en francs congolais (FC, CDF) dans priceCdf ; en dollars dans priceUsd. Une ligne par article (au plus 80).',
         'Si ce n’est pas un menu, mets isMenu à false et une liste vide.',
       ].join('\n'),
+  },
+  ENKA_RECEIPT: {
+    maxImages: 1,
+    // Photo du reçu Enka prise par l'agent SENGA (/uploads/electricity-receipt).
+    uploadCategories: ['electricity'],
+    schema: {
+      type: 'object',
+      properties: {
+        isReceipt: { type: 'boolean', description: 'La photo montre un reçu ou ticket de courant prépayé' },
+        readable: { type: 'boolean', description: 'Le code de recharge est lisible en entier' },
+        rechargeCode: {
+          type: ['string', 'null'],
+          description: 'Code de recharge (token) exactement comme imprimé, chiffres groupés par des espaces ; null si absent ou illisible',
+        },
+        meterNumber: { type: ['string', 'null'], description: 'Numéro de compteur imprimé, chiffres seulement' },
+        amountCdf: { type: ['integer', 'null'], description: 'Montant payé en francs congolais' },
+        kwh: { type: ['number', 'null'], description: 'Quantité d’énergie (kWh) si elle est imprimée' },
+        notes: { type: 'string', description: 'Une phrase en français (ex. chiffres peu lisibles)' },
+      },
+      required: ['isReceipt', 'readable', 'rechargeCode', 'meterNumber', 'amountCdf', 'kwh', 'notes'],
+      additionalProperties: false,
+    },
+    prompt: (ctx) =>
+      [
+        'Tu lis la photo d’un reçu de courant prépayé (Enka, RDC) prise par un agent SENGA.',
+        'Recopie le CODE DE RECHARGE (token, souvent 20 chiffres en groupes de 4) exactement comme imprimé, sans rien deviner ni corriger.',
+        'Ne confonds pas le code avec le numéro de compteur, le numéro de transaction ou la date.',
+        'Si un seul chiffre du code est douteux ou masqué, mets readable à false et rechargeCode à null.',
+        ctx.meterNumber ? `Numéro de compteur attendu (pour information) : ${String(ctx.meterNumber).slice(0, 30)}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n'),
   },
   RENTAL_LISTING: {
     maxImages: 5,

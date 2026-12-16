@@ -1353,6 +1353,8 @@ model ElectricityOrder {
   /// Part des frais versée à l'agent (mode « part des frais »).
   agentShareCdf    Int?
   failureReason    String?
+  /// Le SMS avec le code est-il parti ? false = l'opérateur l'a refusé (crédit SMS épuisé…) : l'agent l'envoie autrement.
+  codeSmsSent      Boolean?
   /// Origine du code : COUNTER (guichet, argent de l'agent), RESELLER (portail revendeur SENGA), API (automatique).
   vendSource       String?
   paidAt           DateTime?
@@ -1366,6 +1368,25 @@ model ElectricityOrder {
   @@index([status])
   @@index([agentUserId])
   @@map("electricity_orders")
+}
+
+/// Chat client ↔ agent SENGA sur une commande de courant (ouvert du paiement à 48 h après la fin).
+model ElectricityChatMessage {
+  id             String    @id @default(uuid())
+  orderId        String
+  /// CLIENT ou AGENT
+  senderRole     String
+  senderId       String
+  senderName     String?
+  text           String
+  photoUrl       String?
+  readByClientAt DateTime?
+  readByAgentAt  DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([orderId, createdAt])
+  @@index([senderRole, readByAgentAt])
+  @@map("electricity_chat_messages")
 }
 
 enum ElectricityVendorEntryKind {

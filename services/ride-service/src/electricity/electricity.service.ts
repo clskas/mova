@@ -9,6 +9,8 @@ import {
   normalizePhoneRdc,
   validatePhoneRdc,
 } from '@mova/shared';
+import { runAiVision } from '../common/ai-vision.util';
+import { electricityChatOpen } from './electricity-chat.service';
 import { fetchServicePaymentStatus, fetchServicePaymentStatuses } from '../common/payment-status.util';
 import { sendPlatformSms } from '../common/sms-notify.util';
 import { PlatformConfigService } from '../platform/platform-config.service';
@@ -256,6 +258,8 @@ export class ElectricityService {
       completedAt: o.completedAt,
       refundedAt: o.refundedAt,
       createdAt: o.createdAt,
+      /** Chat avec l'agent SENGA : du paiement à 48 h après la fin. */
+      chatOpen: electricityChatOpen(o),
     };
   }
 
@@ -375,12 +379,12 @@ export class ElectricityService {
       return false;
     }
     const completed = await this.loadForAgent(id);
-    await this.notifyClient(
+    const smsSent = await this.notifyClient(
       completed,
       `Votre courant ${c.providerName} est prêt. Code de recharge : ${rechargeCode}.`,
-      `SENGA: courant ${c.providerName} ${formatCdf(completed.amountCdf)} pour le compteur ${completed.meterNumber}. ` +
-        `Code de recharge : ${rechargeCode}`,
+      this.codeMessage(completed),
     );
+    await this.saveSmsResult(id, smsSent);
     return true;
   }
 
@@ -402,7 +406,7 @@ export class ElectricityService {
 
   // ─── Agent Enka ────────────────────────────────────────────────────────────
 
-  async agentList(filter: string | undefined, agent: ElectricityAgent, day?: string) {
+  async agentList(filter: string | undefined, agent: ElectricityAgent, day?: string, onlyIds?: string[]) {
     const recentUnpaid = await this.prisma.electricityOrder.findMany({
       where: {
         status: ElectricityOrderStatus.AWAITING_PAYMENT,
@@ -429,6 +433,11 @@ export class ElectricityService {
       }
       case 'unpaid':
         where = { status: ElectricityOrderStatus.AWAITING_PAYMENT };
+        break;
+      case 'messages':
+        // Commandes où le client attend une réponse dans le chat.
+        where = { id: { in: onlyIds ?? [] } };
+        orderBy = { updatedAt: 'desc' };
         break;
       case 'all':
         where = {};
@@ -459,6 +468,9 @@ export class ElectricityService {
       takenByMe: !!agent && o.agentUserId === agent.id,
       agentShareCdf: o.agentShareCdf,
       vendSource: o.vendSource,
+      codeSmsSent: o.codeSmsSent,
+      /** Message prêt à envoyer par WhatsApp si le SMS n'est pas parti. */
+      codeMessage: o.status === ElectricityOrderStatus.COMPLETED && o.rechargeCode ? this.codeMessage(o) : null,
       updatedAt: o.updatedAt,
     };
   }
@@ -570,14 +582,14 @@ export class ElectricityService {
         this.logger.warn(`agent share ${id}: ${(e as Error).message}`),
       );
     }
-    await this.notifyClient(
+    const smsSent = await this.notifyClient(
       done,
       `Votre courant ${this.config().providerName} est prêt. Code de recharge : ${rechargeCode}` +
         (receiptPhotoUrl ? ' — photo du reçu dans l’app.' : '.'),
-      `SENGA: courant ${this.config().providerName} ${formatCdf(done.amountCdf)} pour le compteur ${done.meterNumber}. ` +
-        `Code de recharge : ${rechargeCode}`,
+      this.codeMessage(done),
     );
-    return this.formatForAgent(done, agent);
+    await this.saveSmsResult(id, smsSent);
+    return this.formatForAgent(await this.loadForAgent(id), agent);
   }
 
   /** Ajouter / remplacer la photo de la facture après coup. */
@@ -639,6 +651,56 @@ export class ElectricityService {
     return this.formatForAgent(done, agent);
   }
 
+  /** Renvoyer le SMS du code (crédit SMS rechargé, mauvais numéro corrigé…). */
+  async resendCodeSms(id: string, agent: ElectricityAgent, override = false) {
+    const order = await this.loadForAgent(id);
+    if (order.status !== ElectricityOrderStatus.COMPLETED || !order.rechargeCode) {
+      fail('Le code n’a pas encore été envoyé : utilisez d’abord « Acheté ».');
+    }
+    this.assertNotOtherAgent(order, agent, override);
+    const res = await sendPlatformSms(order.phone, this.codeMessage(order), 'electricity');
+    await this.saveSmsResult(id, res.sent);
+    if (!res.sent) {
+      fail('Le SMS n’est toujours pas parti (crédit SMS épuisé ?). Envoyez le code par WhatsApp ou appelez le client.');
+    }
+    return this.formatForAgent(await this.loadForAgent(id), agent);
+  }
+
+  /**
+   * Lit le code de recharge sur la photo du reçu (IA). Ne remplace jamais la vérification
+   * de l'agent : le code est seulement pré-rempli, avec des alertes si le reçu ne colle pas.
+   */
+  async readReceipt(id: string, url: string) {
+    const photoUrl = this.cleanPhotoUrl(url);
+    if (!photoUrl || !photoUrl.startsWith('/api/uploads/electricity/')) fail('Téléversez la photo du reçu depuis cette page.');
+    const order = await this.loadForAgent(id);
+    const answer = await runAiVision('ENKA_RECEIPT', [photoUrl], { meterNumber: order.meterNumber });
+    if (!answer.available || !answer.result) {
+      return { available: false, rechargeCode: null, warnings: [answer.message ?? 'Lecture automatique indisponible : saisissez le code.'] };
+    }
+    const r = answer.result as {
+      isReceipt?: boolean;
+      readable?: boolean;
+      rechargeCode?: string | null;
+      meterNumber?: string | null;
+      amountCdf?: number | null;
+      notes?: string;
+    };
+    const warnings: string[] = [];
+    if (r.isReceipt === false) warnings.push('La photo ne ressemble pas à un reçu de courant.');
+    const code = r.rechargeCode ? normalizeRechargeCode(r.rechargeCode) : '';
+    const usable = r.readable !== false && isValidRechargeCode(code);
+    if (!usable) warnings.push('Code illisible sur la photo : saisissez-le à la main.');
+    const readMeter = r.meterNumber ? normalizeMeterNumber(r.meterNumber) : '';
+    if (readMeter && readMeter !== order.meterNumber) {
+      warnings.push(`Le compteur du reçu (${readMeter}) n’est pas celui de la commande (${order.meterNumber}).`);
+    }
+    if (typeof r.amountCdf === 'number' && r.amountCdf > 0 && Math.abs(r.amountCdf - order.amountCdf) > Math.max(100, order.amountCdf * 0.02)) {
+      warnings.push(`Montant du reçu (${formatCdf(r.amountCdf)}) différent de la commande (${formatCdf(order.amountCdf)}).`);
+    }
+    return { available: true, rechargeCode: usable ? code : null, warnings, notes: r.notes ?? null };
+  }
+
   private cleanPhotoUrl(url?: string | null): string | null {
     const v = String(url ?? '').trim();
     if (!v) return null;
@@ -648,7 +710,7 @@ export class ElectricityService {
     return v.slice(0, 500);
   }
 
-  private async notifyClient(order: ElectricityOrder, message: string, sms?: string) {
+  private async notifyClient(order: ElectricityOrder, message: string, sms?: string): Promise<boolean | null> {
     await this.redis
       .publish(MOVA_EVENTS.SERVICE_STATUS_UPDATED, {
         serviceType: 'ELECTRICITY',
@@ -658,7 +720,25 @@ export class ElectricityService {
         message,
       })
       .catch((e: unknown) => this.logger.warn(`notify ${order.id}: ${(e as Error).message}`));
-    if (sms) await sendPlatformSms(order.phone, sms, 'electricity');
+    if (!sms) return null;
+    const res = await sendPlatformSms(order.phone, sms, 'electricity');
+    if (!res.sent) this.logger.warn(`SMS courant non envoyé pour ${order.id}`);
+    return res.sent;
+  }
+
+  /** Texte du SMS contenant le code de recharge (réutilisé pour WhatsApp). */
+  codeMessage(order: Pick<ElectricityOrder, 'amountCdf' | 'meterNumber' | 'rechargeCode'>) {
+    return (
+      `SENGA: courant ${this.config().providerName} ${formatCdf(order.amountCdf)} pour le compteur ${order.meterNumber}. ` +
+      `Code de recharge : ${order.rechargeCode ?? ''}`
+    );
+  }
+
+  private async saveSmsResult(id: string, sent: boolean | null) {
+    if (sent === null) return;
+    await this.prisma.electricityOrder
+      .update({ where: { id }, data: { codeSmsSent: sent } })
+      .catch((e) => this.logger.warn(`sms flag ${id}: ${(e as Error).message}`));
   }
 
   // ─── Point de caisse / administration ──────────────────────────────────────

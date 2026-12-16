@@ -2106,4 +2106,11 @@ const Map<String, String> kStringsEn = {
   "Votre compte SENGA a été supprimé. Merci d’avoir utilisé SENGA.": "Your SENGA account has been deleted. Thank you for using SENGA.",
   "Supprimer mon compte": "Delete my account",
   "Efface vos données personnelles et ferme le compte définitivement.": "Erases your personal data and closes the account for good.",
+  "Discuter avec l’agent": "Chat with the agent",
+  "Un agent SENGA vous répond ici. Vous recevez une notification à chaque réponse.": "A SENGA agent answers you here. You get a notification for each reply.",
+  "Écrivez votre question à l’agent SENGA.": "Write your question to the SENGA agent.",
+  "Le chat est fermé pour cette commande. Contactez le service client SENGA.": "The chat is closed for this order. Contact SENGA customer service.",
+  "Agent SENGA": "SENGA agent",
+  "Votre message": "Your message",
+  "Envoyer une photo": "Send a photo",
 };

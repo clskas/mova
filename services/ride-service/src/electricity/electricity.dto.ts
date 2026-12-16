@@ -40,6 +40,14 @@ export class ElectricityAgentActionDto {
   @IsOptional()
   @IsIn(['COUNTER', 'RESELLER'])
   source?: 'COUNTER' | 'RESELLER';
+  @ApiPropertyOptional({ description: 'Chat : texte du message' }) @IsOptional() @IsString() @MaxLength(1000) text?: string;
+  @ApiPropertyOptional({ description: 'Chat : photo jointe' }) @IsOptional() @IsString() @MaxLength(500) photoUrl?: string;
+}
+
+/** Message du client dans le chat de sa commande de courant. */
+export class ElectricityChatMessageDto {
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(1000) text?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) photoUrl?: string;
 }
 
 /** Achat de crédit revendeur / correction du solde SENGA chez Enka (envoyé par admin-service). */

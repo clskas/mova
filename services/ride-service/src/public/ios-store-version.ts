@@ -19,6 +19,10 @@ export function parseItunesLookupVersion(json: unknown): string | null {
   return typeof version === 'string' && /^\d+(\.\d+)*$/.test(version.trim()) ? version.trim() : null;
 }
 
+export function lookupUrl(appId: string, country: string): string {
+  return `https://itunes.apple.com/lookup?id=${encodeURIComponent(appId)}&country=${encodeURIComponent(country)}`;
+}
+
 @Injectable()
 export class IosStoreVersionService {
   private readonly logger = new Logger(IosStoreVersionService.name);
@@ -42,8 +46,8 @@ export class IosStoreVersionService {
 
   private async refresh(now: number): Promise<IosLiveVersions> {
     const [passenger, driver] = await Promise.all([
-      this.lookup(this.env.APP_STORE_PASSENGER_ID?.trim() || '6818768971'),
-      this.lookup(this.env.APP_STORE_DRIVER_ID?.trim() || '6818769267'),
+      this.lookup(this.env.APP_STORE_PASSENGER_ID?.trim() || '6818768971', now),
+      this.lookup(this.env.APP_STORE_DRIVER_ID?.trim() || '6818769267', now),
     ]);
     // Keep the last good value per app when Apple is unreachable.
     const value: IosLiveVersions = {
@@ -55,11 +59,17 @@ export class IosStoreVersionService {
   }
 
   /** null = not live in this store; undefined = lookup failed. */
-  private async lookup(appId: string): Promise<string | null | undefined> {
+  private async lookup(appId: string, now: number): Promise<string | null | undefined> {
     const country = this.env.APP_STORE_COUNTRY?.trim() || 'cd';
-    const url = `https://itunes.apple.com/lookup?id=${encodeURIComponent(appId)}&country=${encodeURIComponent(country)}`;
+    // Apple's CDN (Akamai) caches lookups up to 24 h (Cache-Control max-age≈86400): a new
+    // release stayed invisible to iPhones for a day. A fresh query key per cache window
+    // forces a fresh answer at most once every CACHE_TTL_MS.
+    const url = `${lookupUrl(appId, country)}&_=${Math.floor(now / CACHE_TTL_MS)}`;
     try {
-      const res = await this.fetchFn(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+      const res = await this.fetchFn(url, {
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return parseItunesLookupVersion(await res.json());
     } catch (e) {

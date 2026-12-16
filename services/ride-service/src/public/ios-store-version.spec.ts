@@ -58,4 +58,17 @@ describe('iOS live App Store versions', () => {
     fetchFn.mockImplementation(() => Promise.reject(new Error('offline')));
     await expect(svc.get(16 * 60_000)).resolves.toEqual({ passenger: '1.0.33', driver: '1.0.33' });
   });
+
+  it('asks Apple with a fresh query key per cache window (its CDN keeps lookups ~24 h)', async () => {
+    const ok = (version: string) =>
+      Promise.resolve({ ok: true, json: async () => ({ results: [{ version }] }) } as Response);
+    const fetchFn = jest.fn().mockImplementation(() => ok('1.0.86'));
+    const svc = new IosStoreVersionService(fetchFn as never, {});
+    await svc.get(1_000);
+    await svc.get(1_000 + 16 * 60 * 1000);
+    const urls = fetchFn.mock.calls.map((c) => String(c[0]));
+    expect(urls[0]).toContain('id=6818768971&country=cd&_=');
+    expect(new Set(urls.filter((u) => u.includes('6818768971'))).size).toBe(2);
+    expect(fetchFn.mock.calls[0][1].headers['Cache-Control']).toBe('no-cache');
+  });
 });

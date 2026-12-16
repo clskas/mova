@@ -12,6 +12,10 @@ export type PartnerAdvanceAccount = {
   low: boolean;
   owedToPartnerCdf: number;
   updatedAt: string;
+  /** Dépôts pas encore confirmés par le partenaire. */
+  unconfirmedDeposits?: number;
+  /** Dépôts contestés par le partenaire. */
+  disputedDeposits?: number;
 };
 
 export type PartnerAdvanceEntryKind = "DEPOSIT" | "PURCHASE" | "ADJUSTMENT" | "WITHDRAWAL";
@@ -26,6 +30,10 @@ export type PartnerAdvanceEntry = {
   note: string | null;
   receiptUrl: string | null;
   createdByName: string | null;
+  /** Dépôt : réponse du partenaire dans son portail. */
+  partnerStatus?: "PENDING" | "CONFIRMED" | "DISPUTED" | null;
+  partnerRespondedAt?: string | null;
+  partnerResponseNote?: string | null;
   createdAt: string;
 };
 

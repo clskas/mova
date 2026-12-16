@@ -101,6 +101,7 @@ export class RestaurantPortalService {
         account: { enabled: boolean; balanceCdf: number; lowThresholdCdf: number; low: boolean; owedToPartnerCdf: number } | null;
         month: unknown;
         entries: Array<Record<string, unknown>>;
+        pendingDeposits?: Array<Record<string, unknown>>;
       };
       if (!data.account) return { account: null, entries: [], month: null };
       return {
@@ -111,12 +112,39 @@ export class RestaurantPortalService {
           owedToPartnerCdf: data.account.owedToPartnerCdf,
         },
         month: data.month,
+        pendingDeposits: data.pendingDeposits ?? [],
         // Pas les noms du staff SENGA côté partenaire.
         entries: data.entries.map(({ createdByName: _n, ...e }) => e),
       };
     } catch {
       return { account: null, entries: [], month: null };
     }
+  }
+
+  /** « J'ai reçu » / contestation d'un dépôt SENGA par le partenaire. */
+  async respondAdvanceDeposit(ownerUserId: string, entryId: string, body: { action?: string; note?: string }) {
+    const restaurant = await this.getRestaurantForOwner(ownerUserId);
+    if (!/^[A-Za-z0-9-]{1,64}$/.test(entryId)) {
+      throw new MovaHttpException(MovaErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, 'Dépôt introuvable.');
+    }
+    const action = body?.action === 'DISPUTE' ? 'DISPUTE' : 'CONFIRM';
+    const res = await fetch(
+      serviceUrl('payment', `/internal/partner-advances/${restaurant.id}/entries/${entryId}/respond`),
+      {
+        method: 'POST',
+        headers: { 'x-internal-api-key': INTERNAL_API_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, note: body?.note ? String(body.note).slice(0, 300) : undefined }),
+      },
+    );
+    const data = (await res.json().catch(() => ({}))) as { message?: string };
+    if (!res.ok) {
+      throw new MovaHttpException(
+        res.status === 404 ? MovaErrorCode.NOT_FOUND : MovaErrorCode.VALIDATION_ERROR,
+        res.status === 404 ? HttpStatus.NOT_FOUND : HttpStatus.BAD_REQUEST,
+        data.message ?? 'Réponse impossible, réessayez.',
+      );
+    }
+    return data;
   }
 
   async getRestaurantForOwner(ownerUserId: string, entityId?: string | null) {

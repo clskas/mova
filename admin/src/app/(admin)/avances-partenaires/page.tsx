@@ -23,7 +23,7 @@ import {
   type PartnerAdvanceMonth,
 } from "@/lib/partner-advances";
 
-type Totals = { balanceCdf: number; owedToPartnersCdf: number; lowCount: number };
+type Totals = { balanceCdf: number; owedToPartnersCdf: number; lowCount: number; disputedCount?: number };
 
 function toAmount(v: string) {
   return Math.round(Number(v.replace(/\s/g, "").replace(",", ".")));
@@ -77,6 +77,9 @@ export default function PartnerAdvancesPage() {
           <Stat label="Argent SENGA chez les partenaires" value={formatCdf(totals.balanceCdf)} />
           <Stat label="SENGA doit aux partenaires (avance dépassée)" value={formatCdf(totals.owedToPartnersCdf)} warn={totals.owedToPartnersCdf > 0} />
           <Stat label="Soldes sous le seuil d’alerte" value={String(totals.lowCount)} warn={totals.lowCount > 0} />
+          {(totals.disputedCount ?? 0) > 0 && (
+            <Stat label="Dépôts contestés par un partenaire" value={String(totals.disputedCount)} warn />
+          )}
         </div>
       )}
 
@@ -120,6 +123,12 @@ export default function PartnerAdvancesPage() {
                       {formatCdf(a.balanceCdf)}
                     </p>
                     {a.enabled && a.low && <p className="text-xs text-amber-700">Solde bas — prévoir un dépôt</p>}
+                    {(a.disputedDeposits ?? 0) > 0 && (
+                      <p className="text-xs text-red-700">{a.disputedDeposits} dépôt(s) contesté(s) par le partenaire</p>
+                    )}
+                    {(a.unconfirmedDeposits ?? 0) > 0 && (
+                      <p className="text-xs text-gray-500">{a.unconfirmedDeposits} dépôt(s) pas encore confirmé(s)</p>
+                    )}
                   </div>
                 </button>
                 {selected === a.restaurantId && <AdvanceDetail restaurantId={a.restaurantId} canManage={canManage} onChanged={load} />}
@@ -305,6 +314,23 @@ function AdvanceDetail({ restaurantId, canManage, onChanged }: { restaurantId: s
                   {e.deliveryId ? ` · commande ${e.deliveryId.slice(0, 8)}` : ""}
                 </p>
                 {e.note && <p className="text-xs text-gray-700 mt-0.5">{e.note}</p>}
+                {e.kind === "DEPOSIT" && e.partnerStatus && (
+                  <p
+                    className={`text-xs mt-0.5 ${
+                      e.partnerStatus === "CONFIRMED"
+                        ? "text-green-700"
+                        : e.partnerStatus === "DISPUTED"
+                          ? "text-red-700 font-medium"
+                          : "text-amber-700"
+                    }`}
+                  >
+                    {e.partnerStatus === "CONFIRMED"
+                      ? `Reçu confirmé par le partenaire${e.partnerRespondedAt ? ` le ${new Date(e.partnerRespondedAt).toLocaleString("fr-CD")}` : ""}`
+                      : e.partnerStatus === "DISPUTED"
+                        ? `Contesté par le partenaire : ${e.partnerResponseNote ?? "sans motif"}`
+                        : "En attente de confirmation du partenaire"}
+                  </p>
+                )}
                 {e.receiptUrl && (
                   <details className="mt-1 print:hidden">
                     <summary className="text-xs text-[#6C63FF] cursor-pointer">Voir le reçu</summary>

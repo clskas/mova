@@ -197,6 +197,7 @@ export function commerceHelpChapters(type: CommerceType) {
       title: "Avance SENGA (si SENGA a déposé de l'argent chez vous)",
       steps: [
         "Ouvrez Revenus : le bloc « Avance SENGA chez vous » affiche le solde restant, les dépôts et les commandes déduites du mois.",
+        "Quand SENGA vous remet de l'argent : vérifiez le montant, puis touchez « J'ai reçu » (ou « Contester » et expliquez si ce n'est pas le bon montant).",
         "Chaque commande livrée est payée sur ce solde, au prix partenaire : elle n'arrive pas sur votre portefeuille, l'argent vous a déjà été remis.",
         "Quand le solde est épuisé, vos commandes sont de nouveau payées normalement.",
         "Bouton « Imprimer le relevé » : relevé du mois. Sans avance SENGA, le bloc n'apparaît pas.",

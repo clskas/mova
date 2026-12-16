@@ -214,6 +214,16 @@ export class RestaurantPortalController {
     return this.portal.getAdvance(req.user.id, month);
   }
 
+  @Post('advance/entries/:entryId/respond')
+  @ApiOperation({ summary: '« J’ai reçu » ou contester un dépôt SENGA' })
+  respondAdvance(
+    @Request() req: { user: { id: string } },
+    @Param('entryId') entryId: string,
+    @Body() body: { action?: string; note?: string },
+  ) {
+    return this.portal.respondAdvanceDeposit(req.user.id, entryId, body ?? {});
+  }
+
   @Get('earnings/report')
   @ApiOperation({ summary: 'Rapport financier filtré (JSON)' })
   earningsReport(

@@ -269,7 +269,8 @@ SENGA dépose de l'argent chez certains partenaires (restaurants, magasins). Cha
 Droits : **« Avances chez les partenaires — voir les soldes »** (lecture) et **« — enregistrer dépôts et corrections »** (gestion).
 
 1. **Avances chez les partenaires → Ouvrir une avance** : choisissez le partenaire, le **seuil d'alerte** et la **limite négative** (jusqu'où une commande est encore payée sur l'avance quand le solde est épuisé ; au-delà, le partenaire est payé normalement).
-2. **Dépôt** : montant, moyen (espèces, Mobile Money, virement…), note et photo du reçu signé. Un double clic n'enregistre qu'une fois.
+2. **Dépôt** : montant, moyen (espèces, Mobile Money, virement…), note et photo du reçu signé. Un double clic n'enregistre qu'une fois. ⚠️ La **note** est visible par le partenaire ; le moyen, la photo et le nom de l'employé ne le sont pas.
+   - Le partenaire doit **confirmer** chaque dépôt dans son portail (« J'ai reçu ») ou le **contester** avec un motif. Le dépôt affiche « En attente de confirmation », « Reçu confirmé » (avec la date) ou « Contesté : motif ». La liste signale les dépôts non confirmés et contestés. Le solde compte le dépôt dès son enregistrement : en cas de contestation, vérifiez et faites une **correction** si besoin ; le partenaire peut ensuite confirmer.
 3. Chaque commande retire le **prix partenaire** du solde. En espèces, le livreur rapporte l'argent à SENGA au lieu de le donner au partenaire.
 4. **Reprise** (argent récupéré, plafonnée au solde) et **correction** (motif obligatoire).
 5. La liste montre le solde de chaque partenaire, ceux sous le seuil et ce que SENGA doit aux partenaires en négatif. Le détail donne le **relevé du mois** imprimable.

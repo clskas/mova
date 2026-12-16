@@ -1,6 +1,6 @@
 {
-  "version": "1.0.85",
-  "versionCode": 435,
-  "updatedAt": "2026-12-04T13:00:00.000Z",
+  "version": "1.0.88",
+  "versionCode": 454,
+  "updatedAt": "2026-12-16T09:49:31.000Z",
   "note": "Source of truth for GET /api/public/app-version. Updated automatically by mobile-release after a successful Play upload. Do not lower these values by hand."
 }

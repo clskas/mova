@@ -2129,4 +2129,9 @@ const Map<String, String> kStringsEn = {
   "Frais SENGA": "SENGA fee",
   "Total": "Total",
   "Payer {total}": "Pay {total}",
+  "Saisir le montant en": "Enter the amount in",
+  "Montant en FC": "Amount in FC",
+  "Converti en dollars au taux Enka, arrondi au dollar inférieur.": "Converted to dollars at the Enka rate, rounded down to the dollar.",
+  "= {usd} de courant ({cdf})": "= {usd} of electricity ({cdf})",
+  "Indiquez un montant en FC d’au moins 1 \$ de courant.": "Enter an amount in FC worth at least 1 \$ of electricity.",
 };

@@ -23,3 +23,14 @@ double? parseUsdInput(String raw) {
   final v = double.tryParse(s);
   return v == null || v <= 0 ? null : v;
 }
+
+/// Montant saisi en FC → dollars entiers de courant, au taux Enka, arrondi au dollar
+/// inférieur (pas de centimes de dollar au guichet). Null si illisible ou < 1 $.
+int? usdFromCdfInput(String raw, num rate) {
+  final digits = raw.replaceAll(RegExp(r'\D'), '');
+  if (digits.isEmpty || rate <= 0) return null;
+  final cdf = int.tryParse(digits);
+  if (cdf == null || cdf <= 0) return null;
+  final usd = (cdf / rate).floor();
+  return usd >= 1 ? usd : null;
+}

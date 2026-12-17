@@ -66,7 +66,8 @@ export function requestedUsdCents(c: ElectricityConfig, input: ElectricityAmount
   if (input.amountUsd != null && Number.isFinite(usd)) return Math.round(usd * 100);
   const cdf = Number(input.amountCdf);
   if (input.amountCdf != null && Number.isFinite(cdf) && c.enkaRateCdfPerUsd > 0) {
-    return Math.floor((cdf * 100) / c.enkaRateCdfPerUsd);
+    // Montant saisi en FC : dollars entiers, arrondi au dollar inférieur (pas de centimes au guichet).
+    return Math.floor(cdf / c.enkaRateCdfPerUsd) * 100;
   }
   return 0;
 }

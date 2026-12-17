@@ -2128,5 +2128,10 @@ export const UI_SOURCE_STRINGS: readonly string[] = [
  "Courant",
  "Frais SENGA",
  "Total",
- "Payer {total}"
+ "Payer {total}",
+ "Saisir le montant en",
+ "Montant en FC",
+ "Converti en dollars au taux Enka, arrondi au dollar inférieur.",
+ "= {usd} de courant ({cdf})",
+ "Indiquez un montant en FC d’au moins 1 $ de courant."
 ];

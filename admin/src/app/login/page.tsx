@@ -107,7 +107,11 @@ export default function LoginPage() {
           if (remembered) setPhone(remembered);
           const role = normalizeAdminRole(me.role ?? roleFromToken(token));
           if (role) {
-            router.replace(defaultPathForRole(role));
+            const levels =
+              me.permissionsCustomized && Array.isArray(me.accessLevelIds) && me.accessLevelIds.length
+                ? (me.accessLevelIds as string[])
+                : null;
+            router.replace(defaultPathForRole(role, levels));
             return;
           }
         })

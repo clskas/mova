@@ -32,7 +32,16 @@ import {
 import { DemoBadge } from "@/components/ui";
 import { checkGatewayHealth, fetchAdminSearch } from "@/lib/api";
 import { clearToken, getToken, managedCityFromToken } from "@/lib/auth";
-import { navForRole, ROLE_LABELS, roleBadgeClass, canWriteSection, type NavItem } from "@/lib/rbac";
+import {
+  navForRole,
+  ROLE_LABELS,
+  roleBadgeClass,
+  canAccessSection,
+  canWriteSection,
+  sectionFromPath,
+  type AdminSection,
+  type NavItem,
+} from "@/lib/rbac";
 
 const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   "/": MetricsIcon,
@@ -88,6 +97,8 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
 };
 
 /** Preferred shortcuts for the phone bottom bar (first matches in role nav). */
+const SEARCH_SECTIONS: AdminSection[] = ["dashboard", "inbox", "utilisateurs", "chauffeurs", "restaurants"];
+
 const MOBILE_PRIMARY_HREFS = ["/", "/a-traiter", "/courses", "/chauffeurs", "/kyc", "/livraisons"];
 
 function MenuIcon({ className }: { className?: string }) {
@@ -131,6 +142,13 @@ function ShellInner({ children }: { children: React.ReactNode }) {
   }, [menuOpen]);
 
   const nav: NavItem[] = role ? navForRole(role, accessLevelIds) : [];
+  // Page hors des droits : AdminProvider redirige ; ne pas l'afficher vide entre-temps.
+  const currentSection = sectionFromPath(pathname);
+  const redirecting =
+    !loading && !!role && !!currentSection && !canAccessSection(role, currentSection, accessLevelIds);
+  // La recherche globale lit utilisateurs, chauffeurs et partenaires : cachée sans ces accès.
+  const canSearch =
+    !!role && SEARCH_SECTIONS.some((s) => canAccessSection(role, s, accessLevelIds));
   const hasWriteAccess = role
     ? nav.some((item) => canWriteSection(role, item.section, accessLevelIds))
     : false;
@@ -142,6 +160,8 @@ function ShellInner({ children }: { children: React.ReactNode }) {
       if (item) picked.push(item);
       if (picked.length >= 4) break;
     }
+    // Compte limité (ex. agent Enka) : ses seules pages, plutôt qu'une barre vide.
+    if (picked.length === 0) return nav.slice(0, 4);
     return picked;
   }, [nav]);
 
@@ -156,7 +176,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const q = searchQ.trim();
-    if (q.length < 2) {
+    if (!canSearch || q.length < 2) {
       setSearchHits(null);
       return;
     }
@@ -175,7 +195,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
         .finally(() => setSearching(false));
     }, 350);
     return () => clearTimeout(t);
-  }, [searchQ, role, managedCity]);
+  }, [searchQ, role, managedCity, canSearch]);
 
   return (
     <div className="min-h-screen flex overflow-x-hidden">
@@ -262,6 +282,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
                 )}
               </div>
             </div>
+            {canSearch && (
             <div className="hidden lg:flex flex-1 max-w-md mx-4 relative">
               <input
                 type="search"
@@ -315,6 +336,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
                 </div>
               )}
             </div>
+            )}
             <div className="flex items-center justify-end gap-2 sm:gap-2.5 shrink-0">
               {role && (
                 <span className={`text-[10px] sm:text-xs px-2.5 py-1 rounded-full font-semibold tracking-wide ${roleBadgeClass(role)}`}>
@@ -349,7 +371,9 @@ function ShellInner({ children }: { children: React.ReactNode }) {
         </header>
 
         <main className="flex-1 p-3 sm:p-4 lg:p-6 overflow-x-auto pb-[calc(var(--phone-nav-h)+var(--safe-bottom)+0.75rem)] lg:pb-8">
-          <div className="mova-page">{children}</div>
+          <div className="mova-page">
+            {redirecting ? <p className="text-sm text-slate-400 py-10 text-center">Chargement…</p> : children}
+          </div>
         </main>
 
         {/* Phone bottom navigation */}

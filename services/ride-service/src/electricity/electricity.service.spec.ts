@@ -311,6 +311,8 @@ describe('ElectricityService', () => {
       const { amountUsd: _usd, ...legacy } = order;
       const res = await service.create('user-1', { ...legacy, amountCdf: 30000 });
       expect(res).toMatchObject({ amountUsd: 15, amountCdf: 30000 });
+      // 25 000 FC au taux 2 000 = 12,5 $ → 12 $ (dollar inférieur), soit 24 000 FC.
+      expect(await service.create('user-1', { ...legacy, amountCdf: 25000 })).toMatchObject({ amountUsd: 12, amountCdf: 24000 });
       expect(service.publicConfig()).toMatchObject({ minAmountCdf: 10000, maxAmountCdf: 1_000_000, feeFixedCdf: 1000 });
     });
 

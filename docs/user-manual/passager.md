@@ -117,7 +117,7 @@ Achetez du courant prépayé Enka sans aller au guichet : vous payez dans l'app,
 
 1. Appuyez sur **Livraisons**, puis **Sombela nga Courant** (selon le réglage de SENGA, la tuile peut aussi être directement sur l'accueil).
 2. Saisissez le **numéro du compteur** (tel qu'il est écrit sur votre compteur ou votre carte), le **nom du titulaire** et le **téléphone** qui recevra le code par SMS.
-3. Indiquez le **montant de courant en dollars** (Enka vend le courant en $), entre le minimum et le maximum affichés, ou touchez un montant proposé (5, 10, 20, 50 $). L'app affiche le taux Enka, les frais SENGA et le **total**.
+3. Indiquez le **montant de courant en dollars** (Enka vend le courant en $), entre le minimum et le maximum affichés, ou touchez un montant proposé (5, 10, 20, 50 $). Vous pouvez aussi choisir **Saisir le montant en : Francs (FC)** : l'app convertit au taux Enka, **arrondi au dollar inférieur** (Enka vend en dollars entiers), et affiche par exemple « = 7 $ de courant (19 950 FC) ». L'app affiche le taux Enka, les frais SENGA et le **total**.
 4. Choisissez **Payer en** : **Francs (FC)** — le total est converti au taux Enka, payé par portefeuille SENGA ou Mobile Money — ou **Dollars ($)** — payé par Mobile Money (M-Pesa, Airtel Money ou Orange Money). Le taux est **figé** à la commande. Appuyez sur **Payer**.
 5. Un agent SENGA achète votre courant. Si le guichet Enka est fermé, la commande est traitée à l'ouverture (l'app vous prévient avant de payer).
 6. Vous recevez le **code de recharge** par notification et par SMS ; il reste visible dans **Mes commandes de courant** (bouton **Copier le code**), avec la **photo du reçu** si l'agent l'a envoyée.

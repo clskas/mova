@@ -92,7 +92,7 @@ Buy Enka prepaid electricity without going to the counter: you pay in the app, a
 
 1. Tap **Deliveries**, then **Sombela nga Courant** (depending on SENGA's setting, the tile may also be directly on the home screen).
 2. Enter the **meter number** (as written on your meter or card), the **meter holder's name** and the **phone number** that will receive the code by SMS.
-3. Enter the **amount of electricity in dollars** (Enka sells electricity in $), between the minimum and maximum shown, or tap a suggested amount (5, 10, 20, 50 $). The app shows the Enka rate, the SENGA fee and the **total**.
+3. Enter the **amount of electricity in dollars** (Enka sells electricity in $), between the minimum and maximum shown, or tap a suggested amount (5, 10, 20, 50 $). You can also choose **Enter the amount in: Francs (FC)**: the app converts at the Enka rate, **rounded down to the dollar** (Enka sells whole dollars), and shows for example "= 7 $ of electricity (19,950 FC)". The app shows the Enka rate, the SENGA fee and the **total**.
 4. Choose **Pay in**: **Francs (FC)** — the total is converted at the Enka rate, paid by SENGA wallet or Mobile Money — or **Dollars ($)** — paid by Mobile Money (M-Pesa, Airtel Money or Orange Money). The rate is **locked** when you order. Tap **Pay**.
 5. A SENGA agent buys your electricity. If the Enka counter is closed, the order is handled when it opens (the app tells you before you pay).
 6. You receive the **recharge code** by notification and SMS; it stays in **My electricity orders** (**Copy code** button), with the **receipt photo** if the agent sent it.

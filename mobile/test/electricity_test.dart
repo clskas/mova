@@ -30,6 +30,11 @@ void main() {
     expect(parseUsdInput('1.234'), isNull);
     expect(parseUsdInput('abc'), isNull);
     expect(parseUsdInput('0'), isNull);
+    // Saisie en FC : dollars entiers au taux Enka, arrondi au dollar inférieur.
+    expect(usdFromCdfInput('20 000', 2850), 7);
+    expect(usdFromCdfInput('28500', 2850), 10);
+    expect(usdFromCdfInput('2000', 2850), isNull);
+    expect(usdFromCdfInput('20000', 0), isNull);
     final usdOrder = {'amountUsd': 20, 'amountCdf': 57000, 'totalUsd': 20.5, 'totalCdf': 58425, 'payCurrency': 'USD'};
     expect(electricityAmount(usdOrder, 'amountUsd', 'amountCdf'), r'20 $');
     expect(electricityPaidAmount(usdOrder), r'20,50 $');

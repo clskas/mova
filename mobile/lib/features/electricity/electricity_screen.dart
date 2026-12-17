@@ -22,6 +22,9 @@ const kElectricityServiceName = 'Sombela nga Courant';
 /// Montants proposés (en $) si le serveur n'en donne pas.
 const _quickAmountsUsd = [5, 10, 20, 50];
 
+/// Montants proposés quand le client saisit en FC.
+const _quickAmountsCdf = [20000, 50000, 100000, 200000];
+
 /// Commande de courant prépayé : le client paie, un agent SENGA achète au guichet
 /// et lui envoie le code de recharge (notification + SMS).
 class ElectricityScreen extends ConsumerStatefulWidget {
@@ -43,6 +46,8 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
   bool _submitting = false;
   /// Monnaie de paiement choisie : FC (portefeuille ou Mobile Money) ou $ (Mobile Money).
   String _payCurrency = 'CDF';
+  /// Monnaie dans laquelle le client tape le montant : $ ou FC (converti en $ entiers).
+  String _inputCurrency = 'USD';
   String? _error;
   Timer? _debounce;
 
@@ -89,8 +94,22 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
     });
   }
 
-  /// Montant de courant en dollars (Enka vend en $).
-  double? get _amount => parseUsdInput(_amountController.text);
+  num get _rate => (_config?['enkaRateCdfPerUsd'] as num?) ?? 0;
+
+  /// Montant de courant en dollars (Enka vend en $). Saisi en FC : converti au taux Enka,
+  /// arrondi au dollar inférieur.
+  double? get _amount => _inputCurrency == 'CDF'
+      ? usdFromCdfInput(_amountController.text, _rate)?.toDouble()
+      : parseUsdInput(_amountController.text);
+
+  void _setInputCurrency(String currency) {
+    if (currency == _inputCurrency) return;
+    setState(() {
+      _inputCurrency = currency;
+      _amountController.clear();
+      _estimate = null;
+    });
+  }
 
   void _onAmountChanged() {
     _debounce?.cancel();
@@ -126,7 +145,9 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
     final holder = _holderController.text.trim();
     final phone = _phoneController.text.trim();
     if (amount == null || amount <= 0) {
-      setState(() => _error = tr('Indiquez un montant de courant en dollars.'));
+      setState(() => _error = _inputCurrency == 'CDF'
+          ? tr('Indiquez un montant en FC d’au moins 1 \$ de courant.')
+          : tr('Indiquez un montant de courant en dollars.'));
       return;
     }
     if (meter.isEmpty || holder.isEmpty || phone.isEmpty) {
@@ -244,32 +265,83 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
           ),
           child: Text(notice),
         ),
-      TextField(
-        controller: _amountController,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
-        decoration: InputDecoration(
-          labelText: tr('Montant de courant (\$)'),
-          helperText: trf('Entre {min} et {max}. {provider} vend le courant en dollars.', {
-            'min': DualCurrency.formatUsd(min),
-            'max': DualCurrency.formatUsd(max),
-            'provider': config['providerName']?.toString() ?? 'Enka',
-          }),
-        ),
-        onChanged: (_) => _onAmountChanged(),
+      Text(tr('Saisir le montant en'), style: theme.textTheme.titleSmall),
+      const SizedBox(height: 4),
+      Wrap(
+        spacing: 8,
+        children: [
+          ChoiceChip(
+            label: Text(tr('Dollars (\$)')),
+            selected: _inputCurrency == 'USD',
+            onSelected: (_) => _setInputCurrency('USD'),
+          ),
+          if (rate > 0)
+            ChoiceChip(
+              label: Text(tr('Francs (FC)')),
+              selected: _inputCurrency == 'CDF',
+              onSelected: (_) => _setInputCurrency('CDF'),
+            ),
+        ],
       ),
+      const SizedBox(height: 8),
+      if (_inputCurrency == 'CDF')
+        TextField(
+          controller: _amountController,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          decoration: InputDecoration(
+            labelText: tr('Montant en FC'),
+            helperText: tr('Converti en dollars au taux Enka, arrondi au dollar inférieur.'),
+          ),
+          onChanged: (_) => _onAmountChanged(),
+        )
+      else
+        TextField(
+          controller: _amountController,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+          decoration: InputDecoration(
+            labelText: tr('Montant de courant (\$)'),
+            helperText: trf('Entre {min} et {max}. {provider} vend le courant en dollars.', {
+              'min': DualCurrency.formatUsd(min),
+              'max': DualCurrency.formatUsd(max),
+              'provider': config['providerName']?.toString() ?? 'Enka',
+            }),
+          ),
+          onChanged: (_) => _onAmountChanged(),
+        ),
+      if (_inputCurrency == 'CDF' && _amount != null) ...[
+        const SizedBox(height: 4),
+        Text(
+          trf('= {usd} de courant ({cdf})', {
+            'usd': DualCurrency.formatUsd(_amount!),
+            'cdf': MarketConfig.formatCdf((_amount! * rate).round()),
+          }),
+          style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+        ),
+      ],
       const SizedBox(height: 8),
       Wrap(
         spacing: 8,
         children: [
-          for (final a in quick)
-            ActionChip(
-              label: Text(DualCurrency.formatUsd(a)),
-              onPressed: () {
-                _amountController.text = a == a.roundToDouble() ? '${a.round()}' : '$a';
-                _onAmountChanged();
-              },
-            ),
+          if (_inputCurrency == 'CDF')
+            for (final a in _quickAmountsCdf)
+              ActionChip(
+                label: Text(MarketConfig.formatCdf(a)),
+                onPressed: () {
+                  _amountController.text = '$a';
+                  _onAmountChanged();
+                },
+              )
+          else
+            for (final a in quick)
+              ActionChip(
+                label: Text(DualCurrency.formatUsd(a)),
+                onPressed: () {
+                  _amountController.text = a == a.roundToDouble() ? '${a.round()}' : '$a';
+                  _onAmountChanged();
+                },
+              ),
         ],
       ),
       if (rate > 0) ...[

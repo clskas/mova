@@ -5,6 +5,7 @@ import {
   MovaErrorCode,
   MovaHttpException,
   RedisService,
+  fetchDemoAccountIds,
   formatCdf,
   normalizePhoneRdc,
   validatePhoneRdc,
@@ -194,10 +195,27 @@ export class ElectricityService {
     };
   }
 
+  /**
+   * Comptes démo des stores (+2439000000xx, code 123456) : ils servent à la revue Apple / Google,
+   * pas à acheter du vrai courant. Leurs commandes sont cachées aux agents.
+   */
+  async demoUserIds(): Promise<string[]> {
+    return [...(await fetchDemoAccountIds())];
+  }
+
+  /** Filtre Prisma qui écarte les commandes des comptes démo. */
+  private async realCustomersOnly(): Promise<Prisma.ElectricityOrderWhereInput> {
+    const ids = await this.demoUserIds();
+    return ids.length ? { userId: { notIn: ids } } : {};
+  }
+
   async create(userId: string, input: CreateElectricityOrderInput) {
     const c = this.config();
     if (!c.enabled) fail(`L’achat de courant ${c.providerName} n’est pas disponible pour le moment.`);
     this.assertRateSet(c);
+    if ((await this.demoUserIds()).includes(userId)) {
+      fail('Compte de démonstration : l’achat de vrai courant n’est pas possible avec ce compte.');
+    }
     const amountUsdCents = requestedUsdCents(c, input);
     const amountError = electricityAmountError(c, amountUsdCents);
     if (amountError) fail(amountError);
@@ -511,7 +529,11 @@ export class ElectricityService {
         where = { status: { in: OPEN_STATUSES } };
         orderBy = { paidAt: 'asc' };
     }
-    const rows = await this.prisma.electricityOrder.findMany({ where, orderBy, take: 200 });
+    const rows = await this.prisma.electricityOrder.findMany({
+      where: { ...where, ...(await this.realCustomersOnly()) },
+      orderBy,
+      take: 200,
+    });
     const c = this.config();
     return {
       agentsMode: c.agentsMode,
@@ -833,9 +855,10 @@ export class ElectricityService {
   async daySummary(day?: string) {
     const c = this.config();
     const { start, end, day: key } = kinshasaDayBounds(day);
+    const real = await this.realCustomersOnly();
     const [completed, refunded, open] = await Promise.all([
       this.prisma.electricityOrder.findMany({
-        where: { status: ElectricityOrderStatus.COMPLETED, completedAt: { gte: start, lt: end } },
+        where: { ...real, status: ElectricityOrderStatus.COMPLETED, completedAt: { gte: start, lt: end } },
         select: {
           amountCdf: true,
           amountUsdCents: true,
@@ -847,9 +870,9 @@ export class ElectricityService {
         },
       }),
       this.prisma.electricityOrder.count({
-        where: { status: ElectricityOrderStatus.REFUNDED, refundedAt: { gte: start, lt: end } },
+        where: { ...real, status: ElectricityOrderStatus.REFUNDED, refundedAt: { gte: start, lt: end } },
       }),
-      this.prisma.electricityOrder.count({ where: { status: { in: OPEN_STATUSES } } }),
+      this.prisma.electricityOrder.count({ where: { ...real, status: { in: OPEN_STATUSES } } }),
     ]);
     // Seuls les achats au guichet sortent de la caisse de l'agent ; le reste est payé sur le solde SENGA chez Enka.
     const atCounter = completed.filter((o) => !o.vendSource || o.vendSource === 'COUNTER');

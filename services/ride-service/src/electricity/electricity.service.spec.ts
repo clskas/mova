@@ -13,6 +13,7 @@ function memoryPrisma() {
     Object.entries(where).every(([k, v]) => {
       const val = (row as Record<string, unknown>)[k];
       if (v && typeof v === 'object' && 'in' in (v as object)) return (v as { in: unknown[] }).in.includes(val);
+      if (v && typeof v === 'object' && 'notIn' in (v as object)) return !(v as { notIn: unknown[] }).notIn.includes(val);
       if (v && typeof v === 'object' && 'gte' in (v as object)) return true;
       return val === v;
     });
@@ -85,6 +86,7 @@ describe('ElectricityService', () => {
       cfg = { ...cfg, ...patch.electricity };
     }),
   };
+  let demoIds: string[] = [];
   let fetchMock: jest.Mock;
   /** Statut de paiement renvoyé par payment-service, par commande. */
   let payStatus: Record<string, { isPaid: boolean; paymentStatus: string | null }>;
@@ -164,9 +166,33 @@ describe('ElectricityService', () => {
       vendor as never,
       enkaClient as never,
     );
+    demoIds = [];
+    jest.spyOn(service, 'demoUserIds').mockImplementation(async () => demoIds);
   });
 
   afterEach(() => jest.useRealTimers());
+
+  describe('comptes démo (revue Apple / Google)', () => {
+    it('ne peuvent pas acheter de vrai courant', async () => {
+      demoIds = ['demo-1'];
+      await expect(service.create('demo-1', order)).rejects.toThrow(/démonstration/);
+      await expect(service.create('user-1', order)).resolves.toMatchObject({ status: 'AWAITING_PAYMENT' });
+    });
+
+    it('leurs anciennes commandes sont cachées aux agents et au point du jour', async () => {
+      const demo = await paidOrder();
+      const real = await service.create('user-2', order);
+      payStatus[real.id] = { isPaid: true, paymentStatus: 'COMPLETED' };
+      await service.onPaymentCompleted(real.id);
+      await db.prisma.electricityOrder.updateMany({ where: { id: demo.id }, data: { userId: 'demo-1' } });
+      demoIds = ['demo-1'];
+      for (const filter of [undefined, 'all', 'unpaid']) {
+        const ids = (await service.agentList(filter, agentA)).orders.map((o) => o.id);
+        expect(ids).not.toContain(demo.id);
+      }
+      expect((await service.agentList(undefined, agentA)).orders.map((o) => o.id)).toContain(real.id);
+    });
+  });
 
   async function paidOrder() {
     const created = await service.create('user-1', order);

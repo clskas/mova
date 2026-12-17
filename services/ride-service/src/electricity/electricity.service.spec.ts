@@ -110,8 +110,9 @@ describe('ElectricityService', () => {
 
   const agentA = { id: 'agent-a', name: 'Agent A' };
   const agentB = { id: 'agent-b', name: 'Agent B' };
+  // Taux 2 000 FC pour 1 $ : 10 $ = 20 000 FC, frais 0,50 $ = 1 000 FC.
   const order = {
-    amountCdf: 20000,
+    amountUsd: 10,
     meterNumber: '0123 4567 890',
     holderName: 'Jean Mukendi',
     phone: '0812345678',
@@ -121,7 +122,7 @@ describe('ElectricityService', () => {
 
   beforeEach(() => {
     jest.useFakeTimers({ now: new Date('2026-12-14T09:00:00Z') }); // lundi 10 h à Kinshasa
-    cfg = { ...ELECTRICITY_DEFAULTS, enabled: true };
+    cfg = { ...ELECTRICITY_DEFAULTS, enabled: true, enkaRateCdfPerUsd: 2000, enkaRateUpdatedAt: '2026-12-14T08:00:00Z' };
     db = memoryPrisma();
     payStatus = {};
     refundOk = true;
@@ -195,7 +196,7 @@ describe('ElectricityService', () => {
     });
 
     it('refuse un montant hors limites et un compteur invalide', async () => {
-      await expect(service.create('user-1', { ...order, amountCdf: 1000 })).rejects.toThrow(/minimum/);
+      await expect(service.create('user-1', { ...order, amountUsd: 2 })).rejects.toThrow(/minimum/);
       await expect(service.create('user-1', { ...order, meterNumber: 'ABC' })).rejects.toThrow(/compteur/);
       await expect(service.create('user-1', { ...order, phone: '12' })).rejects.toThrow(/téléphone/);
     });
@@ -239,6 +240,72 @@ describe('ElectricityService', () => {
         driverId: null,
         userId: 'user-1',
       });
+    });
+  });
+
+  describe('dollars (Enka vend en $)', () => {
+    it('prix en $ converti au taux Enka, taux figé sur la commande', async () => {
+      const res = await service.create('user-1', { ...order, amountUsd: 20 });
+      expect(res).toMatchObject({
+        amountUsd: 20,
+        feeUsd: 0.5,
+        totalUsd: 20.5,
+        amountCdf: 40000,
+        feeCdf: 1000,
+        totalCdf: 41000,
+        rateCdfPerUsd: 2000,
+        payCurrency: 'CDF',
+        amountLabel: '20 $',
+      });
+      cfg.enkaRateCdfPerUsd = 3000;
+      // Le taux change : la commande déjà créée garde le sien.
+      expect((await service.getMine('user-1', res.id)).totalCdf).toBe(41000);
+      expect(service.estimate({ amountUsd: 20 })).toMatchObject({ totalCdf: 61500, totalUsd: 20.5 });
+    });
+
+    it('paiement en $ : le service de paiement encaisse les dollars par Mobile Money', async () => {
+      const res = await service.create('user-1', { ...order, payCurrency: 'USD' });
+      expect(await service.paymentInfo(res.id)).toMatchObject({ amountCdf: 21000, currency: 'USD', amountUsd: 10.5 });
+      const fc = await service.create('user-1', order);
+      const info = await service.paymentInfo(fc.id);
+      expect(info).toMatchObject({ amountCdf: 21000 });
+      expect(info).not.toHaveProperty('currency');
+    });
+
+    it('payé en $ puis « Impossible » : remboursé en FC au taux de la commande', async () => {
+      const created = await service.create('user-1', { ...order, payCurrency: 'USD' });
+      payStatus[created.id] = { isPaid: true, paymentStatus: 'COMPLETED' };
+      await service.onPaymentCompleted(created.id);
+      await service.markImpossible(created.id, agentA, 'Compteur inconnu chez Enka');
+      const sms = calls('/internal/sms').map(([, init]) => String((init as { body?: string }).body));
+      expect(sms.join(' ')).toMatch(/21[\s\u00a0\u202f.]?000 FC \(10,50 \$ au taux de votre commande\)/);
+    });
+
+    it('ancienne app (montant en FC) : converti en $ au taux Enka', async () => {
+      const { amountUsd: _usd, ...legacy } = order;
+      const res = await service.create('user-1', { ...legacy, amountCdf: 30000 });
+      expect(res).toMatchObject({ amountUsd: 15, amountCdf: 30000 });
+      expect(service.publicConfig()).toMatchObject({ minAmountCdf: 10000, maxAmountCdf: 1_000_000, feeFixedCdf: 1000 });
+    });
+
+    it('sans taux Enka : service fermé, commande refusée', async () => {
+      cfg.enkaRateCdfPerUsd = 0;
+      expect(service.publicConfig().enabled).toBe(false);
+      await expect(service.create('user-1', order)).rejects.toThrow(/taux/);
+    });
+
+    it('le SMS du code indique le montant en $', async () => {
+      const created = await paidOrder();
+      await service.complete(created.id, agentA, { rechargeCode: '1234 5678 9012' });
+      expect(service.codeMessage(await (db.prisma.electricityOrder.findUnique({ where: { id: created.id } }) as Promise<ElectricityOrder>))).toMatch(/10 \$/);
+    });
+
+    it('réglages : la date du taux est posée par le serveur quand le taux change', async () => {
+      await service.updateSettings({ enkaRateCdfPerUsd: 2900, enkaRateUpdatedAt: '2020-01-01T00:00:00Z' });
+      expect(cfg.enkaRateCdfPerUsd).toBe(2900);
+      expect(cfg.enkaRateUpdatedAt).toBe(new Date('2026-12-14T09:00:00Z').toISOString());
+      await service.updateSettings({ enkaRateCdfPerUsd: 2900, feeFixedUsd: 1 });
+      expect(cfg.enkaRateUpdatedAt).toBe(new Date('2026-12-14T09:00:00Z').toISOString());
     });
   });
 
@@ -503,7 +570,8 @@ describe('ElectricityService', () => {
         readable: true,
         rechargeCode: '1234 5678 9012 3456 7890',
         meterNumber: '01234567890',
-        amountCdf: 20000,
+        amountUsd: 10,
+        amountCdf: null,
         kwh: 40,
         notes: '',
       };
@@ -512,7 +580,7 @@ describe('ElectricityService', () => {
         rechargeCode: '1234 5678 9012 3456 7890',
         warnings: [],
       });
-      visionResult = { ...visionResult, meterNumber: '99999999', amountCdf: 50000 };
+      visionResult = { ...visionResult, meterNumber: '99999999', amountUsd: 50 };
       const res = await service.readReceipt(created.id, photo);
       expect(res.warnings.join(' ')).toMatch(/compteur/);
       expect(res.warnings.join(' ')).toMatch(/Montant/);

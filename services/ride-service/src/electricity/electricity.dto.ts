@@ -1,11 +1,19 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
 export class EstimateElectricityDto {
-  @ApiProperty({ example: 20000, description: 'Montant de courant à acheter (FC)' })
+  @ApiPropertyOptional({ example: 20, description: 'Montant de courant à acheter, en dollars (Enka vend en $)' })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  @Max(100_000)
+  amountUsd?: number;
+
+  @ApiPropertyOptional({ example: 57000, description: 'Anciennes versions de l’app : montant en FC, converti au taux Enka' })
+  @IsOptional()
   @IsInt()
   @Min(1)
-  amountCdf!: number;
+  amountCdf?: number;
 }
 
 export class CreateElectricityOrderDto extends EstimateElectricityDto {
@@ -23,6 +31,11 @@ export class CreateElectricityOrderDto extends EstimateElectricityDto {
   @IsString()
   @MaxLength(30)
   phone!: string;
+
+  @ApiPropertyOptional({ enum: ['CDF', 'USD'], description: 'Monnaie de paiement : CDF (portefeuille ou Mobile Money) ou USD (Mobile Money en $)' })
+  @IsOptional()
+  @IsIn(['CDF', 'USD'])
+  payCurrency?: 'CDF' | 'USD';
 }
 
 /** Corps envoyé par admin-service (agent identifié par le JWT staff). */

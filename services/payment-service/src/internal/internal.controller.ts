@@ -271,6 +271,8 @@ export class InternalController {
       dto.message,
       Array.isArray(dto.altRefs) ? dto.altRefs.filter((r) => typeof r === 'string') : [],
       dto.confirmedAmountCdf,
+      // Replay of a USD service payment: the amount given is in dollars.
+      dto.confirmedAmountCdf,
     );
   }
 

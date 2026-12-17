@@ -1342,6 +1342,14 @@ model ElectricityOrder {
   feeCdf           Int
   /// Payé par le client = amountCdf + feeCdf.
   totalCdf         Int
+  /// Enka vend en dollars : montant de courant, frais et total en centimes de dollar (null = ancienne commande en FC).
+  amountUsdCents   Int?
+  feeUsdCents      Int?
+  totalUsdCents    Int?
+  /// Taux Enka (FC pour 1 $) figé à la commande : les montants en FC et le remboursement en découlent.
+  rateCdfPerUsd    Float?
+  /// Monnaie choisie par le client : CDF (portefeuille ou Mobile Money) ou USD (Mobile Money en dollars).
+  payCurrency      String                 @default("CDF")
   /// Hors heures du guichet à la commande : traitée à l'ouverture.
   outsideHours     Boolean                @default(false)
   agentUserId      String?

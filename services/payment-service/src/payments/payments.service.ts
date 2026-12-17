@@ -31,6 +31,7 @@ import { DriverDebtLedgerService } from '../ledger/driver-debt-ledger.service';
 import { HubPaymentsService } from '../hub/hub-payments.service';
 import { AirtelMoneyProvider, MockPaymentProvider, MpesaProvider, OrangeMoneyProvider, isAsyncMobileMoneyRef } from './payment-providers';
 import { PaymentProvider } from './payment-provider.interface';
+import { hubAmountDecision, hubAmountMismatchMessage, parseHubConfirmedAmount } from '../hub/hub-amount';
 import {
   expandProviderRefKeys,
   mobileMoneyAmountDecision,
@@ -753,6 +754,9 @@ export class PaymentsService {
         escrowCollect?: boolean;
         cashAllowed?: boolean;
         parentRideId?: string | null;
+        /** USD: Mobile Money in dollars (amountUsd); amountCdf stays the FC equivalent. */
+        currency?: string;
+        amountUsd?: number;
       }>;
     } catch (e) {
       if (e instanceof MovaHttpException) throw e;
@@ -797,6 +801,7 @@ export class PaymentsService {
       guaranteed: Boolean(info.guaranteed),
       escrowCollect: Boolean(info.escrowCollect),
       cashAllowed: info.cashAllowed !== false,
+      ...(this.serviceUsdCents(info) ? { currency: 'USD', amountUsd: this.serviceUsdCents(info)! / 100 } : { currency: 'CDF' }),
     };
   }
 
@@ -853,6 +858,18 @@ export class PaymentsService {
         'Ce service est prépayé : payez par portefeuille SENGA ou Mobile Money.',
       );
     }
+    // Paiement en dollars (ex. courant Enka) : Mobile Money USD seulement, le portefeuille est en FC.
+    const amountUsdCents = this.serviceUsdCents(info);
+    if (amountUsdCents && !MOBILE_MONEY_METHODS.has(method)) {
+      throw new MovaHttpException(
+        MovaErrorCode.PAYMENT_INVALID_METHOD,
+        undefined,
+        'Paiement en dollars : choisissez M-Pesa, Airtel Money ou Orange Money (le portefeuille SENGA est en francs).',
+      );
+    }
+    const moneyFields = amountUsdCents
+      ? { currency: 'USD', amountUsdCents }
+      : { currency: 'CDF', amountUsdCents: null };
     let escrowCollect = Boolean(info.escrowCollect);
     if (method === PaymentMethod.CASH && escrowCollect) {
       const switched = await this.switchServiceToCashCod(type, referenceId, userId);
@@ -1030,7 +1047,9 @@ export class PaymentsService {
     }
 
     const provider = this.getProvider(method);
-    const result = await provider.initiatePayment(amountCdf, paymentPhone, refKey);
+    const result = amountUsdCents
+      ? await provider.initiatePayment(amountUsdCents / 100, paymentPhone, refKey, { currency: 'USD' })
+      : await provider.initiatePayment(amountCdf, paymentPhone, refKey);
     if (!result.success) {
       await this.prisma.servicePayment.upsert({
         where: { referenceType_referenceId: { referenceType: type, referenceId } },
@@ -1039,6 +1058,7 @@ export class PaymentsService {
           referenceId,
           userId,
           amountCdf,
+          ...moneyFields,
           method,
           status: PaymentStatus.FAILED,
           providerRef: result.providerRef,
@@ -1046,6 +1066,7 @@ export class PaymentsService {
         },
         update: {
           status: PaymentStatus.FAILED,
+          ...moneyFields,
           providerRef: result.providerRef,
           failureReason: result.message,
         },
@@ -1062,6 +1083,7 @@ export class PaymentsService {
         referenceId,
         userId,
         amountCdf,
+        ...moneyFields,
         method,
         status,
         providerRef: result.providerRef,
@@ -1073,6 +1095,7 @@ export class PaymentsService {
         status,
         method,
         amountCdf,
+        ...moneyFields,
         providerRef: result.providerRef,
         failureReason: null,
         escrowHeld: escrowCollect || undefined,
@@ -1087,7 +1110,7 @@ export class PaymentsService {
         providerRef: result.providerRef,
         message: result.message ?? 'Confirmez le paiement sur votre téléphone Mobile Money.',
         amountCdf,
-        currency: 'CDF',
+        ...(amountUsdCents ? { currency: 'USD', amountUsd: amountUsdCents / 100 } : { currency: 'CDF' }),
         ...(clientSafePaymentUrl(result.paymentUrl) ? { paymentUrl: clientSafePaymentUrl(result.paymentUrl) } : {}),
         // Never return ussdCode — clients must not tel:-dial (Cancel loop on all MM ops).
       };
@@ -2206,6 +2229,8 @@ export class PaymentsService {
     message?: string,
     altRefs: string[] = [],
     confirmedAmountCdf?: number,
+    /** Montant brut de l'agrégateur : lu en dollars pour un paiement de service en USD. */
+    confirmedAmountRaw?: unknown,
   ) {
     const refs = [
       ...new Set(
@@ -2300,7 +2325,7 @@ export class PaymentsService {
     });
     if (servicePayment && MOBILE_MONEY_METHODS.has(servicePayment.method)) {
       if (servicePayment.status === PaymentStatus.FAILED && outcome === 'COMPLETED') {
-        return this.recoverLateServiceMobileMoney(servicePayment, confirmedAmountCdf);
+        return this.recoverLateServiceMobileMoney(servicePayment, confirmedAmountCdf, confirmedAmountRaw);
       }
       if (servicePayment.status === PaymentStatus.COMPLETED || servicePayment.status === PaymentStatus.FAILED) {
         return {
@@ -2316,10 +2341,10 @@ export class PaymentsService {
         return { success: false, message: `Statut service inattendu: ${servicePayment.status}` };
       }
 
-      const amountReject = this.mobileMoneyAmountMismatchReason(
-        'service',
-        servicePayment.amountCdf,
+      const amountReject = this.serviceAmountMismatchReason(
+        servicePayment,
         confirmedAmountCdf,
+        confirmedAmountRaw,
         `${servicePayment.referenceType}/${servicePayment.referenceId}`,
       );
       const effectiveOutcome = amountReject ? 'FAILED' : outcome;
@@ -2452,8 +2477,11 @@ export class PaymentsService {
       status: PaymentStatus;
       providerRef: string | null;
       failureReason: string | null;
+      currency?: string | null;
+      amountUsdCents?: number | null;
     },
     confirmedAmountCdf?: number,
+    confirmedAmountRaw?: unknown,
   ): Promise<LateMobileMoneyResult> {
     const unchanged: LateMobileMoneyResult = {
       success: true,
@@ -2465,7 +2493,7 @@ export class PaymentsService {
     };
     if (isMobileMoneyAmountMismatchReason(row.failureReason)) return unchanged;
     const label = `${row.referenceType}/${row.referenceId}`;
-    if (this.mobileMoneyAmountMismatchReason('service', row.amountCdf, confirmedAmountCdf, label)) {
+    if (this.serviceAmountMismatchReason(row, confirmedAmountCdf, confirmedAmountRaw, label)) {
       return unchanged;
     }
     // Unreachable ride-service → throw: the callback is answered with an error and retried.
@@ -2516,6 +2544,31 @@ export class PaymentsService {
       referenceId: row.referenceId,
       lateSuccess: true,
     };
+  }
+
+  /** USD service payment (ex. courant Enka) : montant à encaisser en centimes, sinon null. */
+  private serviceUsdCents(info: { currency?: string; amountUsd?: number }): number | null {
+    if (String(info.currency ?? '').toUpperCase() !== 'USD') return null;
+    const cents = Math.round(Number(info.amountUsd) * 100);
+    return Number.isFinite(cents) && cents > 0 ? cents : null;
+  }
+
+  /** Contrôle du montant d'un service : en dollars (montant brut) pour un paiement USD, sinon en FC. */
+  private serviceAmountMismatchReason(
+    row: { amountCdf: number; currency?: string | null; amountUsdCents?: number | null },
+    confirmedAmountCdf: number | undefined,
+    confirmedAmountRaw: unknown,
+    refLabel: string,
+  ): string | null {
+    if (row.currency !== 'USD' || !row.amountUsdCents) {
+      return this.mobileMoneyAmountMismatchReason('service', row.amountCdf, confirmedAmountCdf, refLabel);
+    }
+    const expected = row.amountUsdCents / 100;
+    const confirmed = parseHubConfirmedAmount(confirmedAmountRaw, 'USD');
+    const decision = hubAmountDecision(expected, confirmed, 'USD');
+    if (decision === 'ok' || decision === 'unknown') return null;
+    this.logger.error(`Service MM USD amount mismatch ref=${refLabel} expected=${expected} paid=${confirmed} decision=${decision}`);
+    return hubAmountMismatchMessage(expected, confirmed as number, decision, 'USD');
   }
 
   /**

@@ -30,9 +30,22 @@ export type ElectricityConfig = {
   /** Emplacement de la tuile « Sombela nga Courant » dans l'app passager. */
   tilePlacement: ElectricityTilePlacement;
   providerName: string;
+  /**
+   * Enka vend en dollars et fixe son taux : FC pour 1 $ (0 = pas encore réglé, service fermé).
+   * Mis à jour par un responsable ; la date est posée par le serveur.
+   */
+  enkaRateCdfPerUsd: number;
+  /** ISO, date de la dernière modification du taux (posée par le serveur). */
+  enkaRateUpdatedAt: string | null;
   feeMode: ElectricityFeeMode;
-  feeFixedCdf: number;
+  /** Frais fixes SENGA, en dollars (mode FIXED). */
+  feeFixedUsd: number;
   feePercent: number;
+  /** Montant de courant, en dollars comme chez Enka. */
+  minAmountUsd: number;
+  maxAmountUsd: number;
+  /** Anciens réglages en FC (avant le passage au dollar) : gardés pour compatibilité, non utilisés. */
+  feeFixedCdf: number;
   minAmountCdf: number;
   maxAmountCdf: number;
   hoursMode: ElectricityHoursMode;
@@ -59,9 +72,14 @@ export const ELECTRICITY_DEFAULTS: ElectricityConfig = {
   enabled: false,
   tilePlacement: 'DELIVERY',
   providerName: 'Enka',
+  enkaRateCdfPerUsd: 0,
+  enkaRateUpdatedAt: null,
   feeMode: 'FIXED',
-  feeFixedCdf: 1000,
+  feeFixedUsd: 0.5,
   feePercent: 5,
+  minAmountUsd: 5,
+  maxAmountUsd: 500,
+  feeFixedCdf: 1000,
   minAmountCdf: 5000,
   maxAmountCdf: 500_000,
   hoursMode: 'OPEN_WITH_NOTICE',
@@ -95,6 +113,14 @@ function num(value: unknown, fallback: number): number {
   return typeof n === 'number' && Number.isFinite(n) ? n : fallback;
 }
 
+function roundUsd(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+function roundRate(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
 /** Fusionne des réglages partiels (base de données / formulaire admin) avec une base complète. */
 export function mergeElectricity(
   base: ElectricityConfig,
@@ -111,9 +137,17 @@ export function mergeElectricity(
       typeof patch.providerName === 'string' && patch.providerName.trim()
         ? patch.providerName.trim().slice(0, 40)
         : base.providerName,
+    enkaRateCdfPerUsd: roundRate(num(patch.enkaRateCdfPerUsd, base.enkaRateCdfPerUsd)),
+    enkaRateUpdatedAt:
+      typeof patch.enkaRateUpdatedAt === 'string' && !Number.isNaN(Date.parse(patch.enkaRateUpdatedAt))
+        ? patch.enkaRateUpdatedAt
+        : base.enkaRateUpdatedAt,
     feeMode: pick(FEE_MODES, patch.feeMode, base.feeMode),
-    feeFixedCdf: Math.round(num(patch.feeFixedCdf, base.feeFixedCdf)),
+    feeFixedUsd: roundUsd(num(patch.feeFixedUsd, base.feeFixedUsd)),
     feePercent: num(patch.feePercent, base.feePercent),
+    minAmountUsd: roundUsd(num(patch.minAmountUsd, base.minAmountUsd)),
+    maxAmountUsd: roundUsd(num(patch.maxAmountUsd, base.maxAmountUsd)),
+    feeFixedCdf: Math.round(num(patch.feeFixedCdf, base.feeFixedCdf)),
     minAmountCdf: Math.round(num(patch.minAmountCdf, base.minAmountCdf)),
     maxAmountCdf: Math.round(num(patch.maxAmountCdf, base.maxAmountCdf)),
     hoursMode: pick(HOURS_MODES, patch.hoursMode, base.hoursMode),
@@ -137,11 +171,14 @@ function invalid(message: string): never {
 
 /** Refuse les réglages incohérents (montants, pourcentages, horaires). */
 export function validateElectricity(c: ElectricityConfig): void {
-  if (c.feeFixedCdf < 0 || c.feeFixedCdf > 100_000) invalid('Courant Enka : frais fixes entre 0 et 100 000 FC.');
+  if (c.enkaRateCdfPerUsd !== 0 && (c.enkaRateCdfPerUsd < 500 || c.enkaRateCdfPerUsd > 20_000)) {
+    invalid('Courant Enka : taux Enka entre 500 et 20 000 FC pour 1 $.');
+  }
+  if (c.feeFixedUsd < 0 || c.feeFixedUsd > 50) invalid('Courant Enka : frais fixes entre 0 et 50 $.');
   if (c.feePercent < 0 || c.feePercent > 50) invalid('Courant Enka : frais en pourcentage entre 0 et 50 %.');
-  if (c.minAmountCdf < 500) invalid('Courant Enka : montant minimum d’au moins 500 FC.');
-  if (c.maxAmountCdf < c.minAmountCdf) invalid('Courant Enka : le maximum doit être supérieur ou égal au minimum.');
-  if (c.maxAmountCdf > 10_000_000) invalid('Courant Enka : montant maximum de 10 000 000 FC au plus.');
+  if (c.minAmountUsd < 1) invalid('Courant Enka : montant minimum d’au moins 1 $.');
+  if (c.maxAmountUsd < c.minAmountUsd) invalid('Courant Enka : le maximum doit être supérieur ou égal au minimum.');
+  if (c.maxAmountUsd > 5_000) invalid('Courant Enka : montant maximum de 5 000 $ au plus.');
   if (c.openDays.length === 0) invalid('Courant Enka : choisissez au moins un jour d’ouverture du guichet.');
   if (c.openHour < 0 || c.openHour > 23 || c.closeHour < 1 || c.closeHour > 24 || c.closeHour <= c.openHour) {
     invalid('Courant Enka : l’heure de fermeture doit venir après l’heure d’ouverture (0 à 24 h).');
@@ -155,11 +192,65 @@ export function validateElectricity(c: ElectricityConfig): void {
   }
 }
 
-/** Frais SENGA pour un montant de courant donné. */
-export function electricityFeeCdf(c: ElectricityConfig, amountCdf: number): number {
+/** Montants proposés au client (en dollars). */
+export const ELECTRICITY_QUICK_AMOUNTS_USD = [5, 10, 20, 50];
+
+/** Au-delà, l'admin signale que le taux Enka n'a pas été vérifié depuis longtemps. */
+export const ENKA_RATE_STALE_DAYS = 7;
+
+/** Le taux Enka n'a pas été mis à jour depuis plus de 7 jours (ou jamais). */
+export function enkaRateStale(c: ElectricityConfig, now = new Date()): boolean {
+  if (!c.enkaRateCdfPerUsd) return true;
+  const at = c.enkaRateUpdatedAt ? Date.parse(c.enkaRateUpdatedAt) : NaN;
+  if (Number.isNaN(at)) return true;
+  return now.getTime() - at > ENKA_RATE_STALE_DAYS * 24 * 60 * 60 * 1000;
+}
+
+/** Frais SENGA (centimes de $) pour un montant de courant (centimes de $). */
+export function electricityFeeUsdCents(c: ElectricityConfig, amountUsdCents: number): number {
   if (c.feeMode === 'FREE') return 0;
-  if (c.feeMode === 'PERCENT') return Math.ceil((amountCdf * c.feePercent) / 100);
-  return Math.max(0, Math.round(c.feeFixedCdf));
+  if (c.feeMode === 'PERCENT') return Math.ceil((amountUsdCents * c.feePercent) / 100);
+  return Math.max(0, Math.round(c.feeFixedUsd * 100));
+}
+
+/** Centimes de $ → FC au taux Enka (arrondi au franc). */
+export function usdCentsToCdf(cents: number, rateCdfPerUsd: number): number {
+  return Math.round((cents * rateCdfPerUsd) / 100);
+}
+
+export type ElectricityQuote = {
+  amountUsdCents: number;
+  feeUsdCents: number;
+  totalUsdCents: number;
+  rateCdfPerUsd: number;
+  amountCdf: number;
+  feeCdf: number;
+  totalCdf: number;
+};
+
+/** Prix d'une commande : tout en dollars (comme Enka), converti en FC au taux Enka. */
+export function electricityQuote(c: ElectricityConfig, amountUsdCents: number): ElectricityQuote {
+  const rate = c.enkaRateCdfPerUsd;
+  const feeUsdCents = electricityFeeUsdCents(c, amountUsdCents);
+  const amountCdf = usdCentsToCdf(amountUsdCents, rate);
+  const feeCdf = usdCentsToCdf(feeUsdCents, rate);
+  return {
+    amountUsdCents,
+    feeUsdCents,
+    totalUsdCents: amountUsdCents + feeUsdCents,
+    rateCdfPerUsd: rate,
+    amountCdf,
+    feeCdf,
+    totalCdf: amountCdf + feeCdf,
+  };
+}
+
+/** « 20 $ », « 20,50 $ » */
+export function formatUsdCents(cents: number): string {
+  const whole = Math.floor(Math.abs(cents) / 100);
+  const rest = Math.abs(cents) % 100;
+  const sign = cents < 0 ? '-' : '';
+  return rest === 0 ? `${sign}${whole} $` : `${sign}${whole},${String(rest).padStart(2, '0')} $`;
 }
 
 /** Part des frais versée à l'agent (0 en mode salaire). */
@@ -194,14 +285,14 @@ export function electricityHoursLabel(c: ElectricityConfig): string {
   return `${dayText}, ${c.openHour} h – ${c.closeHour} h`;
 }
 
-/** Montant valide ? Renvoie le message d'erreur ou null. */
-export function electricityAmountError(c: ElectricityConfig, amountCdf: number): string | null {
-  if (!Number.isInteger(amountCdf) || amountCdf <= 0) return 'Indiquez un montant de courant en FC.';
-  if (amountCdf < c.minAmountCdf) {
-    return `Montant minimum : ${c.minAmountCdf.toLocaleString('fr-CD')} FC.`;
+/** Montant valide (centimes de $) ? Renvoie le message d'erreur ou null. */
+export function electricityAmountError(c: ElectricityConfig, amountUsdCents: number): string | null {
+  if (!Number.isInteger(amountUsdCents) || amountUsdCents <= 0) return 'Indiquez un montant de courant en dollars.';
+  if (amountUsdCents < Math.round(c.minAmountUsd * 100)) {
+    return `Montant minimum : ${formatUsdCents(Math.round(c.minAmountUsd * 100))}.`;
   }
-  if (amountCdf > c.maxAmountCdf) {
-    return `Montant maximum : ${c.maxAmountCdf.toLocaleString('fr-CD')} FC.`;
+  if (amountUsdCents > Math.round(c.maxAmountUsd * 100)) {
+    return `Montant maximum : ${formatUsdCents(Math.round(c.maxAmountUsd * 100))}.`;
   }
   return null;
 }

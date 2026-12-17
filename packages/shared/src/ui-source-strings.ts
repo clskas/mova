@@ -2112,5 +2112,21 @@ export const UI_SOURCE_STRINGS: readonly string[] = [
  "Le chat est fermé pour cette commande. Contactez le service client SENGA.",
  "Agent SENGA",
  "Votre message",
- "Envoyer une photo"
+ "Envoyer une photo",
+ "Indiquez un montant de courant en dollars.",
+ "Montant de courant ($)",
+ "Entre {min} et {max}. {provider} vend le courant en dollars.",
+ "Taux {provider} : 1 $ = {rate}",
+ "Payer en",
+ "Francs (FC)",
+ "Dollars ($)",
+ "Total à payer en FC",
+ "Paiement en dollars par Mobile Money (M-Pesa, Airtel Money ou Orange Money). Si l’achat est impossible, vous êtes remboursé sur votre portefeuille SENGA, en FC au taux de votre commande.",
+ "Payé en FC",
+ "Payé en",
+ "dollars (Mobile Money)",
+ "Courant",
+ "Frais SENGA",
+ "Total",
+ "Payer {total}"
 ];

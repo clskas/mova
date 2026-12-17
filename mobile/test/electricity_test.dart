@@ -6,6 +6,7 @@ import 'package:mova/core/config/client_apps_config.dart';
 import 'package:mova/core/theme/mova_theme.dart';
 import 'package:mova/features/delivery/delivery_hub_screen.dart';
 import 'package:mova/features/electricity/electricity_chat_screen.dart';
+import 'package:mova/features/electricity/electricity_money.dart';
 import 'package:mova/features/electricity/electricity_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -20,6 +21,21 @@ void main() {
   setUp(() {
     TestWidgetsFlutterBinding.ensureInitialized();
     SharedPreferences.setMockInitialValues({});
+  });
+
+  test('amounts in dollars: typed amount, order lines and what the customer pays', () {
+    expect(parseUsdInput('20'), 20);
+    expect(parseUsdInput('7,5'), 7.5);
+    expect(parseUsdInput('12.50'), 12.5);
+    expect(parseUsdInput('1.234'), isNull);
+    expect(parseUsdInput('abc'), isNull);
+    expect(parseUsdInput('0'), isNull);
+    final usdOrder = {'amountUsd': 20, 'amountCdf': 57000, 'totalUsd': 20.5, 'totalCdf': 58425, 'payCurrency': 'USD'};
+    expect(electricityAmount(usdOrder, 'amountUsd', 'amountCdf'), r'20 $');
+    expect(electricityPaidAmount(usdOrder), r'20,50 $');
+    expect(electricityPaidAmount({...usdOrder, 'payCurrency': 'CDF'}), contains('58'));
+    // Ancienne commande, seulement en FC.
+    expect(electricityAmount({'amountCdf': 20000}, 'amountUsd', 'amountCdf'), contains('20'));
   });
 
   test('the tile carries the name chosen by the owner', () {

@@ -25,6 +25,7 @@ import {
   fetchElectricityOrders,
   sendElectricityChat,
   fetchElectricitySummary,
+  formatUsd,
   markElectricityImpossible,
   readElectricityReceipt,
   resendElectricityCodeSms,
@@ -75,6 +76,7 @@ export default function CourantEnkaPage() {
   const [agentsMode, setAgentsMode] = useState<"MULTIPLE" | "SINGLE">("MULTIPLE");
   const [summary, setSummary] = useState<ElectricitySummary | null>(null);
   const [reseller, setReseller] = useState<ResellerStatus>({ enabled: false });
+  const [enkaRate, setEnkaRate] = useState<{ cdfPerUsd: number; updatedAt: string | null; stale: boolean } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -94,6 +96,7 @@ export default function CourantEnkaPage() {
         setOrders(list.orders);
         setAgentsMode(list.agentsMode);
         setReseller(list.reseller ?? { enabled: false });
+        setEnkaRate(list.enkaRate ?? null);
         setUnreadChats(list.unreadChats ?? 0);
         setSummary(sum);
         setError(null);
@@ -152,6 +155,7 @@ export default function CourantEnkaPage() {
       />
 
       {summary ? <SummaryCard summary={summary} /> : null}
+      {enkaRate ? <EnkaRateBanner rate={enkaRate} canEdit={canAccess("courant-enka-reglages")} /> : null}
       {reseller.enabled ? <ResellerBanner reseller={reseller} canSeeBalance={canAccess("courant-enka-solde")} /> : null}
 
       {newCount > 0 ? (
@@ -246,6 +250,40 @@ export default function CourantEnkaPage() {
   );
 }
 
+/** Montant de courant d'une commande : en $ (Enka vend en dollars), ou en FC pour les anciennes commandes. */
+function amountLabel(o: { amountUsd: number | null; amountCdf: number }) {
+  return o.amountUsd != null ? formatUsd(o.amountUsd) : formatCdf(o.amountCdf);
+}
+
+function EnkaRateBanner({
+  rate,
+  canEdit,
+}: {
+  rate: { cdfPerUsd: number; updatedAt: string | null; stale: boolean };
+  canEdit: boolean;
+}) {
+  return (
+    <div
+      className={`rounded-xl px-4 py-3 text-sm ${rate.stale ? "bg-amber-100 text-amber-900" : "bg-gray-50 text-gray-700"}`}
+    >
+      {rate.cdfPerUsd > 0 ? (
+        <>
+          <span className="font-semibold">Taux Enka : 1 $ = {formatCdf(rate.cdfPerUsd)}</span>
+          {rate.updatedAt ? ` (mis à jour le ${new Date(rate.updatedAt).toLocaleDateString("fr-FR")})` : ""}.
+          {rate.stale ? " Plus de 7 jours : vérifiez-le au guichet Enka." : ""}
+        </>
+      ) : (
+        <span className="font-semibold">Taux Enka non réglé : les clients ne peuvent pas commander.</span>
+      )}
+      {canEdit && (rate.stale || !rate.cdfPerUsd) ? (
+        <Link href="/courant-enka/reglages" className="ml-2 underline">
+          Mettre à jour
+        </Link>
+      ) : null}
+    </div>
+  );
+}
+
 function SummaryCard({ summary }: { summary: ElectricitySummary }) {
   return (
     <Card className="p-4">
@@ -253,7 +291,9 @@ function SummaryCard({ summary }: { summary: ElectricitySummary }) {
         <Stat label="À traiter" value={String(summary.openCount)} />
         <Stat
           label="Achetées au guichet aujourd’hui"
-          value={`${summary.completedCount - (summary.resellerCount ?? 0)} · ${formatCdf(summary.boughtCdf)}`}
+          value={`${summary.completedCount - (summary.resellerCount ?? 0)} · ${
+            summary.boughtUsd ? `${formatUsd(summary.boughtUsd)} (${formatCdf(summary.boughtCdf)})` : formatCdf(summary.boughtCdf)
+          }`}
         />
         <Stat label="Remboursées aujourd’hui" value={String(summary.refundedCount)} />
         {summary.resellerCount > 0 ? (
@@ -370,9 +410,12 @@ function OrderCard({
       <div className="flex items-start justify-between gap-2">
         <div>
           <div className="text-xs text-gray-500">Courant à acheter</div>
-          <div className="text-2xl font-bold text-[#1A1A2E]">{formatCdf(o.amountCdf)}</div>
+          <div className="text-2xl font-bold text-[#1A1A2E]">{amountLabel(o)}</div>
           <div className="text-xs text-gray-500">
-            Payé par le client : {formatCdf(o.totalCdf)} (dont frais {formatCdf(o.feeCdf)})
+            {o.payCurrency === "USD" && o.totalUsd != null && o.feeUsd != null
+              ? `Payé en dollars (Mobile Money) : ${formatUsd(o.totalUsd)} (dont frais ${formatUsd(o.feeUsd)})`
+              : `Payé par le client : ${formatCdf(o.totalCdf)} (dont frais ${formatCdf(o.feeCdf)})`}
+            {o.rateCdfPerUsd ? ` · taux ${formatCdf(o.rateCdfPerUsd)} pour 1 $` : ""}
           </div>
         </div>
         <span className={`rounded-full px-3 py-1 text-xs font-medium ${STATUS_COLORS[o.status] ?? ""}`}>{o.statusLabel}</span>
@@ -583,7 +626,9 @@ function BuyModal({
     >
       <div className="space-y-4 text-sm">
         <p>
-          Compteur <span className="font-mono font-semibold">{order.meterNumber}</span> — {formatCdf(order.amountCdf)} — {order.holderName}
+          Compteur <span className="font-mono font-semibold">{order.meterNumber}</span> —{" "}
+          <span className="font-semibold">{order.amountUsd != null ? `acheter ${amountLabel(order)}` : amountLabel(order)}</span> —{" "}
+          {order.holderName}
         </p>
         {reseller.enabled ? (
           <div className="space-y-2">
@@ -811,8 +856,11 @@ function ImpossibleModal({ order, onClose, onDone }: { order: ElectricityOrder |
     >
       <div className="space-y-3 text-sm">
         <p>
-          Le client sera remboursé automatiquement de <strong>{formatCdf(order.totalCdf)}</strong> sur son portefeuille SENGA et
-          recevra un SMS avec le motif.
+          Le client sera remboursé automatiquement de <strong>{formatCdf(order.totalCdf)}</strong> sur son portefeuille SENGA
+          {order.payCurrency === "USD" && order.totalUsd != null
+            ? ` (il a payé ${formatUsd(order.totalUsd)} ; converti au taux de sa commande)`
+            : ""}{" "}
+          et recevra un SMS avec le motif.
         </p>
         <div className="flex flex-wrap gap-2">
           {IMPOSSIBLE_REASONS.map((r) => (

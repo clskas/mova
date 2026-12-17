@@ -10,8 +10,18 @@ export interface PaymentInitResult {
   ussdCode?: string;
   message?: string;
 }
+export interface PaymentInitOptions {
+  currency?: 'CDF' | 'USD';
+}
+
 export interface PaymentProvider {
   readonly name: string;
-  initiatePayment(amountCdf: number, phone: string, reference: string): Promise<PaymentInitResult>;
+  /** With `currency: 'USD'`, `amountCdf` is in dollars (cents allowed). */
+  initiatePayment(
+    amountCdf: number,
+    phone: string,
+    reference: string,
+    options?: PaymentInitOptions,
+  ): Promise<PaymentInitResult>;
   verifyPayment(providerRef: string): Promise<boolean>;
 }

@@ -235,11 +235,11 @@ Utilisateurs → compte staff (rôle Support) → cocher seulement **« Sombela 
 
 1. Ouvrez **Sombela nga Courant**. L'onglet **À traiter** liste les commandes payées, la plus ancienne en premier (un bandeau signale les nouvelles).
 2. Avec plusieurs agents, touchez **Prendre** avant d'aller au guichet : la commande vous est réservée. **Rendre** la remet dans la file.
-3. Achetez le courant (compteur, nom du titulaire et montant sont affichés), puis touchez **Acheté** et prenez la **photo du reçu** : le **code de recharge est lu automatiquement** et pré-rempli (avec une alerte si le compteur ou le montant du reçu ne correspond pas). **Comparez-le avec le reçu** avant d'envoyer ; s'il n'est pas lu, saisissez-le. Le client reçoit le code par notification, dans l'app et par SMS.
+3. Achetez le courant (compteur, nom du titulaire et montant **en $** sont affichés, avec la monnaie payée par le client), puis touchez **Acheté** et prenez la **photo du reçu** : le **code de recharge est lu automatiquement** et pré-rempli (avec une alerte si le compteur ou le montant du reçu ne correspond pas). **Comparez-le avec le reçu** avant d'envoyer ; s'il n'est pas lu, saisissez-le. Le client reçoit le code par notification, dans l'app et par SMS.
    - **SMS non parti** (crédit SMS épuisé…) : la commande l'indique. Le client a quand même le code dans l'app ; sinon touchez **Envoyer par WhatsApp** (message prêt) ou **Renvoyer le SMS** quand le crédit est rechargé.
    - **Chat avec le client** : le bouton **Discuter avec le client** sur la commande ouvre le chat (texte et photos), de la commande payée jusqu'à 48 h après la fin. Un message du client non lu apparaît en rouge sur la commande et dans l'onglet **Messages clients**. Le client voit « Agent SENGA », pas votre nom, et reçoit une notification à chaque réponse.
 4. Photo oubliée : **Ajouter la photo** sur la commande terminée.
-5. Achat impossible (compteur inconnu…) : **Impossible** + la raison. Le client est **remboursé automatiquement** sur son portefeuille SENGA.
+5. Achat impossible (compteur inconnu…) : **Impossible** + la raison. Le client est **remboursé automatiquement** sur son portefeuille SENGA (en FC, au taux de sa commande s'il a payé en $).
 6. Le **point de caisse du jour** est en haut : commandes achetées au guichet, reste de l'avance de caisse ou montant à rembourser à l'agent.
 
 ### Réglages (droit « Sombela nga Courant — réglages »)
@@ -247,8 +247,9 @@ Utilisateurs → compte staff (rôle Support) → cocher seulement **« Sombela 
 **Courant Enka → Réglages** :
 
 - **Service ouvert aux clients** (fermé par défaut) et **emplacement de la tuile** : dans « Livraisons » (défaut) ou sur l'accueil.
-- **1. Frais SENGA** : montant fixe, pourcentage ou gratuit (un exemple de prix s'affiche).
-- **2. Montant** minimum et maximum.
+- **Taux Enka du dollar** (FC pour 1 $) : à recopier depuis le guichet Enka à chaque changement. Tant qu'il n'est pas réglé, le service reste fermé aux clients. Un bandeau avertit quand il a plus de 7 jours. Chaque commande garde le taux du moment où elle est passée.
+- **1. Frais SENGA** : montant fixe en $ (0,50 $ par défaut), pourcentage ou gratuit (un exemple de prix s'affiche, en $ et en FC).
+- **2. Montant** minimum et maximum, en $ (5 $ à 500 $ par défaut). Le client peut payer en FC (portefeuille ou Mobile Money) ou en $ (Mobile Money seulement).
 - **3. Horaires du guichet** (jours, heures) et ce qui se passe hors horaires : accepter (traité à l'ouverture) ou refuser.
 - **4. Agents** : plusieurs (chacun prend sa commande) ou un seul.
 - **5. Rémunération de l'agent** : salaire hors app, ou part des frais versée sur son portefeuille.

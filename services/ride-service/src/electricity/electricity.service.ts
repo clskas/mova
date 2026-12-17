@@ -16,11 +16,15 @@ import { sendPlatformSms } from '../common/sms-notify.util';
 import { PlatformConfigService } from '../platform/platform-config.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  ELECTRICITY_QUICK_AMOUNTS_USD,
   ElectricityConfig,
   electricityAgentShareCdf,
   electricityAmountError,
-  electricityFeeCdf,
   electricityHoursLabel,
+  electricityQuote,
+  enkaRateStale,
+  formatUsdCents,
+  usdCentsToCdf,
   isElectricityCounterOpen,
   isValidMeterNumber,
   isValidRechargeCode,
@@ -40,12 +44,36 @@ export type ElectricityVendSource = 'COUNTER' | 'RESELLER' | 'API';
 /** « Agent » utilisé pour les recharges faites par la connexion Enka. */
 const AUTO_AGENT: ElectricityAgent = { id: 'system:enka-auto', name: 'Recharge automatique' };
 
-export type CreateElectricityOrderInput = {
-  amountCdf: number;
+export type ElectricityAmountInput = {
+  /** Montant de courant en dollars (Enka vend en $). */
+  amountUsd?: number | null;
+  /** Anciennes versions de l'app (avant 1.0.89) : montant en FC, converti en $ au taux Enka. */
+  amountCdf?: number | null;
+};
+
+export type CreateElectricityOrderInput = ElectricityAmountInput & {
   meterNumber: string;
   holderName: string;
   phone: string;
+  /** Monnaie de paiement choisie par le client (défaut FC). */
+  payCurrency?: string | null;
 };
+
+/** Montant demandé en centimes de $ (0 si absent ou taux inconnu). */
+export function requestedUsdCents(c: ElectricityConfig, input: ElectricityAmountInput): number {
+  const usd = Number(input.amountUsd);
+  if (input.amountUsd != null && Number.isFinite(usd)) return Math.round(usd * 100);
+  const cdf = Number(input.amountCdf);
+  if (input.amountCdf != null && Number.isFinite(cdf) && c.enkaRateCdfPerUsd > 0) {
+    return Math.floor((cdf * 100) / c.enkaRateCdfPerUsd);
+  }
+  return 0;
+}
+
+/** Montant d'une commande pour les messages : en $ (nouvelles commandes) ou en FC (anciennes). */
+export function orderAmountLabel(o: Pick<ElectricityOrder, 'amountCdf' | 'amountUsdCents'>): string {
+  return o.amountUsdCents ? formatUsdCents(o.amountUsdCents) : formatCdf(o.amountCdf);
+}
 
 /** Commandes qu'un agent doit encore traiter. */
 const OPEN_STATUSES: ElectricityOrderStatus[] = [
@@ -105,15 +133,26 @@ export class ElectricityService {
   publicConfig() {
     const c = this.config();
     const counterOpen = isElectricityCounterOpen(c);
+    const rate = c.enkaRateCdfPerUsd;
     return {
-      enabled: c.enabled,
+      // Sans taux Enka, impossible de chiffrer une commande : le service reste fermé.
+      enabled: c.enabled && rate > 0,
       tilePlacement: c.tilePlacement,
       providerName: c.providerName,
+      currency: 'USD',
+      enkaRateCdfPerUsd: rate,
+      enkaRateUpdatedAt: c.enkaRateUpdatedAt,
       feeMode: c.feeMode,
-      feeFixedCdf: c.feeFixedCdf,
+      feeFixedUsd: c.feeFixedUsd,
       feePercent: c.feePercent,
-      minAmountCdf: c.minAmountCdf,
-      maxAmountCdf: c.maxAmountCdf,
+      minAmountUsd: c.minAmountUsd,
+      maxAmountUsd: c.maxAmountUsd,
+      quickAmountsUsd: ELECTRICITY_QUICK_AMOUNTS_USD.filter((a) => a >= c.minAmountUsd && a <= c.maxAmountUsd),
+      payCurrencies: ['CDF', 'USD'],
+      // Versions 1.0.86–1.0.88 de l'app : bornes et frais affichés en FC.
+      feeFixedCdf: usdCentsToCdf(Math.round(c.feeFixedUsd * 100), rate),
+      minAmountCdf: Math.ceil(c.minAmountUsd * rate),
+      maxAmountCdf: Math.floor(c.maxAmountUsd * rate),
       hoursMode: c.hoursMode,
       hoursLabel: electricityHoursLabel(c),
       counterOpen,
@@ -129,18 +168,27 @@ export class ElectricityService {
       : `Le guichet ${c.providerName} est fermé : votre commande sera traitée à l’ouverture (${hours}).`;
   }
 
-  estimate(amountCdf: number) {
+  private assertRateSet(c: ElectricityConfig) {
+    if (!(c.enkaRateCdfPerUsd > 0)) {
+      fail(`L’achat de courant ${c.providerName} n’est pas disponible pour le moment (taux ${c.providerName} non réglé).`);
+    }
+  }
+
+  estimate(input: ElectricityAmountInput) {
     const c = this.config();
-    const amount = Math.round(Number(amountCdf));
-    const error = electricityAmountError(c, amount);
+    this.assertRateSet(c);
+    const cents = requestedUsdCents(c, input);
+    const error = electricityAmountError(c, cents);
     if (error) fail(error);
-    const feeCdf = electricityFeeCdf(c, amount);
+    const q = electricityQuote(c, cents);
     const counterOpen = isElectricityCounterOpen(c);
     return {
-      amountCdf: amount,
-      feeCdf,
-      totalCdf: amount + feeCdf,
-      formattedTotal: formatCdf(amount + feeCdf),
+      ...q,
+      amountUsd: q.amountUsdCents / 100,
+      feeUsd: q.feeUsdCents / 100,
+      totalUsd: q.totalUsdCents / 100,
+      formattedTotal: formatCdf(q.totalCdf),
+      formattedTotalUsd: formatUsdCents(q.totalUsdCents),
       counterOpen,
       notice: this.hoursNotice(c, counterOpen),
     };
@@ -149,9 +197,11 @@ export class ElectricityService {
   async create(userId: string, input: CreateElectricityOrderInput) {
     const c = this.config();
     if (!c.enabled) fail(`L’achat de courant ${c.providerName} n’est pas disponible pour le moment.`);
-    const amountCdf = Math.round(Number(input.amountCdf));
-    const amountError = electricityAmountError(c, amountCdf);
+    this.assertRateSet(c);
+    const amountUsdCents = requestedUsdCents(c, input);
+    const amountError = electricityAmountError(c, amountUsdCents);
     if (amountError) fail(amountError);
+    const payCurrency = String(input.payCurrency ?? '').toUpperCase() === 'USD' ? 'USD' : 'CDF';
     const meterNumber = normalizeMeterNumber(input.meterNumber);
     if (!isValidMeterNumber(meterNumber)) {
       fail('Numéro de compteur invalide : 6 à 20 chiffres, tel qu’il est écrit sur votre compteur ou votre carte.');
@@ -176,7 +226,8 @@ export class ElectricityService {
       fail('Vous avez déjà des commandes de courant non payées : payez-les ou annulez-les d’abord.');
     }
 
-    const feeCdf = electricityFeeCdf(c, amountCdf);
+    // Taux figé à la commande : le client paie ce qu'il a vu, l'agent achète le montant en $ indiqué.
+    const q = electricityQuote(c, amountUsdCents);
     const order = await this.prisma.electricityOrder.create({
       data: {
         userId,
@@ -184,9 +235,14 @@ export class ElectricityService {
         meterNumber,
         holderName,
         phone,
-        amountCdf,
-        feeCdf,
-        totalCdf: amountCdf + feeCdf,
+        amountCdf: q.amountCdf,
+        feeCdf: q.feeCdf,
+        totalCdf: q.totalCdf,
+        amountUsdCents: q.amountUsdCents,
+        feeUsdCents: q.feeUsdCents,
+        totalUsdCents: q.totalUsdCents,
+        rateCdfPerUsd: q.rateCdfPerUsd,
+        payCurrency,
         outsideHours: !counterOpen,
       },
     });
@@ -246,6 +302,12 @@ export class ElectricityService {
       amountCdf: o.amountCdf,
       feeCdf: o.feeCdf,
       totalCdf: o.totalCdf,
+      amountUsd: o.amountUsdCents != null ? o.amountUsdCents / 100 : null,
+      feeUsd: o.feeUsdCents != null ? o.feeUsdCents / 100 : null,
+      totalUsd: o.totalUsdCents != null ? o.totalUsdCents / 100 : null,
+      rateCdfPerUsd: o.rateCdfPerUsd,
+      payCurrency: o.payCurrency,
+      amountLabel: orderAmountLabel(o),
       paymentReady: o.status === ElectricityOrderStatus.AWAITING_PAYMENT,
       outsideHours: o.outsideHours,
       rechargeCode: o.status === ElectricityOrderStatus.COMPLETED ? o.rechargeCode : null,
@@ -274,6 +336,8 @@ export class ElectricityService {
       referenceId: o.id,
       userId: o.userId,
       amountCdf: o.totalCdf,
+      // Payé en dollars : Mobile Money USD ; amountCdf reste l'équivalent FC (remboursement au même taux).
+      ...(o.payCurrency === 'USD' && o.totalUsdCents ? { currency: 'USD', amountUsd: o.totalUsdCents / 100 } : {}),
       status: o.status,
       paymentReady: o.status === ElectricityOrderStatus.AWAITING_PAYMENT,
       driverId: null,
@@ -448,8 +512,15 @@ export class ElectricityService {
         orderBy = { paidAt: 'asc' };
     }
     const rows = await this.prisma.electricityOrder.findMany({ where, orderBy, take: 200 });
+    const c = this.config();
     return {
-      agentsMode: this.config().agentsMode,
+      agentsMode: c.agentsMode,
+      /** Taux Enka utilisé pour les nouvelles commandes (l'agent le vérifie au guichet). */
+      enkaRate: {
+        cdfPerUsd: c.enkaRateCdfPerUsd,
+        updatedAt: c.enkaRateUpdatedAt,
+        stale: enkaRateStale(c),
+      },
       reseller: await this.resellerStatus(),
       orders: rows.map((o) => this.formatForAgent(o, agent)),
     };
@@ -642,11 +713,16 @@ export class ElectricityService {
       data: { status: ElectricityOrderStatus.REFUNDED, refundedAt: new Date() },
     });
     const done = await this.loadForAgent(id);
+    // Payé en $ : remboursé en FC au taux de la commande (le portefeuille SENGA est en francs).
+    const refunded =
+      done.payCurrency === 'USD' && done.totalUsdCents
+        ? `${formatCdf(done.totalCdf)} (${formatUsdCents(done.totalUsdCents)} au taux de votre commande)`
+        : formatCdf(done.totalCdf);
     await this.notifyClient(
       done,
-      `Achat de courant impossible (${why}). ${formatCdf(done.totalCdf)} ont été remboursés sur votre portefeuille SENGA.`,
+      `Achat de courant impossible (${why}). ${refunded} ont été remboursés sur votre portefeuille SENGA.`,
       `SENGA: achat de courant impossible pour le compteur ${done.meterNumber} (${why}). ` +
-        `${formatCdf(done.totalCdf)} remboursés sur votre portefeuille SENGA.`,
+        `${refunded} remboursés sur votre portefeuille SENGA.`,
     );
     return this.formatForAgent(done, agent);
   }
@@ -684,6 +760,7 @@ export class ElectricityService {
       rechargeCode?: string | null;
       meterNumber?: string | null;
       amountCdf?: number | null;
+      amountUsd?: number | null;
       notes?: string;
     };
     const warnings: string[] = [];
@@ -695,7 +772,17 @@ export class ElectricityService {
     if (readMeter && readMeter !== order.meterNumber) {
       warnings.push(`Le compteur du reçu (${readMeter}) n’est pas celui de la commande (${order.meterNumber}).`);
     }
-    if (typeof r.amountCdf === 'number' && r.amountCdf > 0 && Math.abs(r.amountCdf - order.amountCdf) > Math.max(100, order.amountCdf * 0.02)) {
+    if (order.amountUsdCents) {
+      // Enka imprime le montant en dollars (« Montant encaissé : 20,00 $ »).
+      if (typeof r.amountUsd === 'number' && r.amountUsd > 0) {
+        const readCents = Math.round(r.amountUsd * 100);
+        if (Math.abs(readCents - order.amountUsdCents) > Math.max(50, Math.round(order.amountUsdCents * 0.02))) {
+          warnings.push(
+            `Montant du reçu (${formatUsdCents(readCents)}) différent de la commande (${formatUsdCents(order.amountUsdCents)}).`,
+          );
+        }
+      }
+    } else if (typeof r.amountCdf === 'number' && r.amountCdf > 0 && Math.abs(r.amountCdf - order.amountCdf) > Math.max(100, order.amountCdf * 0.02)) {
       warnings.push(`Montant du reçu (${formatCdf(r.amountCdf)}) différent de la commande (${formatCdf(order.amountCdf)}).`);
     }
     return { available: true, rechargeCode: usable ? code : null, warnings, notes: r.notes ?? null };
@@ -727,9 +814,9 @@ export class ElectricityService {
   }
 
   /** Texte du SMS contenant le code de recharge (réutilisé pour WhatsApp). */
-  codeMessage(order: Pick<ElectricityOrder, 'amountCdf' | 'meterNumber' | 'rechargeCode'>) {
+  codeMessage(order: Pick<ElectricityOrder, 'amountCdf' | 'amountUsdCents' | 'meterNumber' | 'rechargeCode'>) {
     return (
-      `SENGA: courant ${this.config().providerName} ${formatCdf(order.amountCdf)} pour le compteur ${order.meterNumber}. ` +
+      `SENGA: courant ${this.config().providerName} ${orderAmountLabel(order)} pour le compteur ${order.meterNumber}. ` +
       `Code de recharge : ${order.rechargeCode ?? ''}`
     );
   }
@@ -751,6 +838,7 @@ export class ElectricityService {
         where: { status: ElectricityOrderStatus.COMPLETED, completedAt: { gte: start, lt: end } },
         select: {
           amountCdf: true,
+          amountUsdCents: true,
           feeCdf: true,
           agentShareCdf: true,
           agentUserId: true,
@@ -767,6 +855,8 @@ export class ElectricityService {
     const atCounter = completed.filter((o) => !o.vendSource || o.vendSource === 'COUNTER');
     const fromReseller = completed.filter((o) => o.vendSource === 'RESELLER' || o.vendSource === 'API');
     const boughtCdf = atCounter.reduce((s, o) => s + o.amountCdf, 0);
+    // Enka encaisse en dollars : ce que l'agent a acheté au guichet, en $ (commandes en $ seulement).
+    const boughtUsdCents = atCounter.reduce((s, o) => s + (o.amountUsdCents ?? 0), 0);
     const resellerSoldCdf = fromReseller.reduce((s, o) => s + o.amountCdf, 0);
     const feesCdf = completed.reduce((s, o) => s + o.feeCdf, 0);
     const agentSharesCdf = completed.reduce((s, o) => s + (o.agentShareCdf ?? 0), 0);
@@ -784,6 +874,7 @@ export class ElectricityService {
       refundedCount: refunded,
       openCount: open,
       boughtCdf,
+      boughtUsd: boughtUsdCents / 100,
       feesCdf,
       agentSharesCdf,
       resellerSoldCdf,
@@ -800,6 +891,7 @@ export class ElectricityService {
   getSettings() {
     return {
       settings: this.config(),
+      rateStale: enkaRateStale(this.config()),
       hoursLabel: electricityHoursLabel(this.config()),
       counterOpen: isElectricityCounterOpen(this.config()),
       vendorConnected: this.enkaClient.isConnected(),
@@ -862,7 +954,16 @@ export class ElectricityService {
   }
 
   async updateSettings(patch: Partial<ElectricityConfig>) {
-    await this.platformConfig.update({ electricity: patch });
+    // La date du taux est posée ici, jamais par le formulaire.
+    const { enkaRateUpdatedAt: _ignored, ...rest } = patch ?? {};
+    const next: Partial<ElectricityConfig> = { ...rest };
+    if (rest.enkaRateCdfPerUsd !== undefined) {
+      const rate = Math.round(Number(rest.enkaRateCdfPerUsd) * 100) / 100;
+      if (Number.isFinite(rate) && rate !== this.config().enkaRateCdfPerUsd) {
+        next.enkaRateUpdatedAt = new Date().toISOString();
+      }
+    }
+    await this.platformConfig.update({ electricity: next });
     return this.getSettings();
   }
 }

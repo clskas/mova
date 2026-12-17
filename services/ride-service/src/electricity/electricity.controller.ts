@@ -25,7 +25,7 @@ export class ElectricityController {
   @Post('estimate')
   @ApiOperation({ summary: 'Total à payer (courant + frais SENGA)' })
   estimate(@Body() dto: EstimateElectricityDto) {
-    return this.electricity.estimate(dto.amountCdf);
+    return this.electricity.estimate(dto);
   }
 
   @Post('orders')

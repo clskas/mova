@@ -22,6 +22,14 @@ export type ElectricityOrder = {
   amountCdf: number;
   feeCdf: number;
   totalCdf: number;
+  /** Enka vend en dollars : montants en $ (null = ancienne commande en FC). */
+  amountUsd: number | null;
+  feeUsd: number | null;
+  totalUsd: number | null;
+  /** Taux Enka figé à la commande (FC pour 1 $). */
+  rateCdfPerUsd: number | null;
+  /** Monnaie choisie par le client. */
+  payCurrency: "CDF" | "USD";
   outsideHours: boolean;
   rechargeCode: string | null;
   receiptPhotoUrl: string | null;
@@ -56,6 +64,8 @@ export type ElectricitySummary = {
   refundedCount: number;
   openCount: number;
   boughtCdf: number;
+  /** Acheté au guichet, en dollars (Enka encaisse en $). */
+  boughtUsd: number;
   feesCdf: number;
   agentSharesCdf: number;
   /** Codes payés sur le solde SENGA chez Enka (pas sur la caisse de l'agent). */
@@ -73,11 +83,16 @@ export type ElectricitySettings = {
   /** Tuile dans « Livraisons » (défaut) ou directement sur l'accueil de l'app. */
   tilePlacement: "DELIVERY" | "HOME";
   providerName: string;
+  /** Taux Enka : FC pour 1 $ (0 = pas encore réglé : le service reste fermé). */
+  enkaRateCdfPerUsd: number;
+  /** Date de la dernière modification du taux (posée par le serveur). */
+  enkaRateUpdatedAt: string | null;
   feeMode: "FIXED" | "PERCENT" | "FREE";
-  feeFixedCdf: number;
+  /** Frais fixes SENGA en dollars. */
+  feeFixedUsd: number;
   feePercent: number;
-  minAmountCdf: number;
-  maxAmountCdf: number;
+  minAmountUsd: number;
+  maxAmountUsd: number;
   hoursMode: "OPEN_WITH_NOTICE" | "BLOCK_OUTSIDE";
   openDays: number[];
   openHour: number;
@@ -142,6 +157,8 @@ export function fetchElectricityOrders(filter: ElectricityFilter, day?: string) 
   const q = new URLSearchParams({ filter, ...(day ? { day } : {}) });
   return apiFetch<{
     agentsMode: "MULTIPLE" | "SINGLE";
+    /** Taux Enka des nouvelles commandes (stale = plus de 7 jours ou jamais réglé). */
+    enkaRate?: { cdfPerUsd: number; updatedAt: string | null; stale: boolean };
     reseller?: ResellerStatus;
     unreadChats?: number;
     orders: ElectricityOrder[];
@@ -212,6 +229,8 @@ type SettingsResponse = {
   counterOpen: boolean;
   /** La connexion automatique Enka est-elle branchée ? */
   vendorConnected?: boolean;
+  /** Taux Enka absent ou pas mis à jour depuis plus de 7 jours. */
+  rateStale?: boolean;
 };
 
 export function fetchElectricitySettings() {
@@ -278,9 +297,21 @@ export const DAY_OPTIONS = [
   { value: 7, label: "Dim" },
 ];
 
-/** Frais SENGA affichés en aperçu (même calcul que le serveur). */
-export function previewFeeCdf(s: Pick<ElectricitySettings, "feeMode" | "feeFixedCdf" | "feePercent">, amountCdf: number) {
+/** Frais SENGA en aperçu, en centimes de $ (même calcul que le serveur). */
+export function previewFeeUsdCents(
+  s: Pick<ElectricitySettings, "feeMode" | "feeFixedUsd" | "feePercent">,
+  amountUsdCents: number,
+) {
   if (s.feeMode === "FREE") return 0;
-  if (s.feeMode === "PERCENT") return Math.ceil((amountCdf * s.feePercent) / 100);
-  return Math.max(0, Math.round(s.feeFixedCdf));
+  if (s.feeMode === "PERCENT") return Math.ceil((amountUsdCents * s.feePercent) / 100);
+  return Math.max(0, Math.round(s.feeFixedUsd * 100));
+}
+
+/** « 20 $ », « 20,50 $ » */
+export function formatUsd(amount: number): string {
+  const cents = Math.round(Math.abs(amount) * 100);
+  const whole = Math.floor(cents / 100);
+  const rest = cents % 100;
+  const sign = amount < 0 ? "-" : "";
+  return rest === 0 ? `${sign}${whole} $` : `${sign}${whole},${String(rest).padStart(2, "0")} $`;
 }

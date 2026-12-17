@@ -117,15 +117,15 @@ Achetez du courant prépayé Enka sans aller au guichet : vous payez dans l'app,
 
 1. Appuyez sur **Livraisons**, puis **Sombela nga Courant** (selon le réglage de SENGA, la tuile peut aussi être directement sur l'accueil).
 2. Saisissez le **numéro du compteur** (tel qu'il est écrit sur votre compteur ou votre carte), le **nom du titulaire** et le **téléphone** qui recevra le code par SMS.
-3. Indiquez le **montant de courant** en FC (entre le minimum et le maximum affichés). L'app affiche les frais SENGA et le **total à payer**.
-4. Appuyez sur **Payer** : portefeuille SENGA ou Mobile Money.
+3. Indiquez le **montant de courant en dollars** (Enka vend le courant en $), entre le minimum et le maximum affichés, ou touchez un montant proposé (5, 10, 20, 50 $). L'app affiche le taux Enka, les frais SENGA et le **total**.
+4. Choisissez **Payer en** : **Francs (FC)** — le total est converti au taux Enka, payé par portefeuille SENGA ou Mobile Money — ou **Dollars ($)** — payé par Mobile Money (M-Pesa, Airtel Money ou Orange Money). Le taux est **figé** à la commande. Appuyez sur **Payer**.
 5. Un agent SENGA achète votre courant. Si le guichet Enka est fermé, la commande est traitée à l'ouverture (l'app vous prévient avant de payer).
 6. Vous recevez le **code de recharge** par notification et par SMS ; il reste visible dans **Mes commandes de courant** (bouton **Copier le code**), avec la **photo du reçu** si l'agent l'a envoyée.
 7. Tapez le code sur le clavier de votre compteur.
 
 - **Annuler** : possible tant que la commande n'est pas payée.
 - **Discuter avec l'agent** : après le paiement, ce bouton ouvre un chat avec l'agent SENGA (texte et photo, par exemple l'écran de votre compteur). Vous êtes prévenu par notification à chaque réponse. Le chat reste ouvert 48 h après la fin de la commande, par exemple si le code ne marche pas.
-- **Achat impossible** (compteur inconnu chez Enka, par exemple) : vous êtes **remboursé automatiquement** sur votre portefeuille SENGA, avec la raison.
+- **Achat impossible** (compteur inconnu chez Enka, par exemple) : vous êtes **remboursé automatiquement** sur votre portefeuille SENGA, avec la raison. Payé en dollars : le remboursement est en FC, au taux de votre commande.
 - Si le service affiche « pas encore disponible », SENGA ne l'a pas encore ouvert dans votre ville.
 
 ## 6. Courses & commissions

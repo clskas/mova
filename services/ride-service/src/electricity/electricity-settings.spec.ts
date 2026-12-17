@@ -2,8 +2,11 @@ import {
   ELECTRICITY_DEFAULTS,
   electricityAgentShareCdf,
   electricityAmountError,
-  electricityFeeCdf,
+  electricityFeeUsdCents,
   electricityHoursLabel,
+  electricityQuote,
+  enkaRateStale,
+  formatUsdCents,
   isElectricityCounterOpen,
   isValidMeterNumber,
   isValidRechargeCode,
@@ -15,10 +18,33 @@ import {
 const base = () => mergeElectricity(ELECTRICITY_DEFAULTS);
 
 describe('electricity-settings', () => {
-  it('frais : fixe, pourcentage ou gratuit', () => {
-    expect(electricityFeeCdf(base(), 20000)).toBe(1000);
-    expect(electricityFeeCdf(mergeElectricity(base(), { feeMode: 'PERCENT', feePercent: 5 }), 20001)).toBe(1001);
-    expect(electricityFeeCdf(mergeElectricity(base(), { feeMode: 'FREE' }), 20000)).toBe(0);
+  it('frais en $ (centimes) : fixe, pourcentage ou gratuit', () => {
+    expect(electricityFeeUsdCents(base(), 2000)).toBe(50);
+    expect(electricityFeeUsdCents(mergeElectricity(base(), { feeMode: 'PERCENT', feePercent: 5 }), 2001)).toBe(101);
+    expect(electricityFeeUsdCents(mergeElectricity(base(), { feeMode: 'FREE' }), 2000)).toBe(0);
+  });
+
+  it('prix : tout en $, converti en FC au taux Enka', () => {
+    const c = mergeElectricity(base(), { enkaRateCdfPerUsd: 2850 });
+    expect(electricityQuote(c, 2000)).toEqual({
+      amountUsdCents: 2000,
+      feeUsdCents: 50,
+      totalUsdCents: 2050,
+      rateCdfPerUsd: 2850,
+      amountCdf: 57000,
+      feeCdf: 1425,
+      totalCdf: 58425,
+    });
+    expect(formatUsdCents(2050)).toBe('20,50 $');
+    expect(formatUsdCents(2000)).toBe('20 $');
+  });
+
+  it('taux Enka : ancien de plus de 7 jours ou jamais réglé', () => {
+    const now = new Date('2026-12-17T10:00:00Z');
+    expect(enkaRateStale(base(), now)).toBe(true);
+    const fresh = mergeElectricity(base(), { enkaRateCdfPerUsd: 2850, enkaRateUpdatedAt: '2026-12-15T10:00:00Z' });
+    expect(enkaRateStale(fresh, now)).toBe(false);
+    expect(enkaRateStale({ ...fresh, enkaRateUpdatedAt: '2026-12-01T10:00:00Z' }, now)).toBe(true);
   });
 
   it('part agent : 0 en salaire, % des frais sinon', () => {
@@ -28,10 +54,10 @@ describe('electricity-settings', () => {
     expect(electricityAgentShareCdf(share, 0)).toBe(0);
   });
 
-  it('montant min / max', () => {
-    expect(electricityAmountError(base(), 4999)).toMatch(/minimum/);
-    expect(electricityAmountError(base(), 500_001)).toMatch(/maximum/);
-    expect(electricityAmountError(base(), 5000)).toBeNull();
+  it('montant min / max en $ (centimes)', () => {
+    expect(electricityAmountError(base(), 499)).toMatch(/minimum : 5 \$/);
+    expect(electricityAmountError(base(), 50_001)).toMatch(/maximum : 500 \$/);
+    expect(electricityAmountError(base(), 500)).toBeNull();
     expect(electricityAmountError(base(), 12.5)).toMatch(/montant/i);
   });
 
@@ -53,7 +79,9 @@ describe('electricity-settings', () => {
 
   it('validation : refuse les réglages incohérents', () => {
     expect(() => validateElectricity(base())).not.toThrow();
-    expect(() => validateElectricity(mergeElectricity(base(), { maxAmountCdf: 1000 }))).toThrow(/maximum/);
+    expect(() => validateElectricity(mergeElectricity(base(), { maxAmountUsd: 2 }))).toThrow(/maximum/);
+    expect(() => validateElectricity(mergeElectricity(base(), { enkaRateCdfPerUsd: 12 }))).toThrow(/taux/);
+    expect(() => validateElectricity(mergeElectricity(base(), { enkaRateCdfPerUsd: 2850 }))).not.toThrow();
     expect(() => validateElectricity(mergeElectricity(base(), { openHour: 18, closeHour: 8 }))).toThrow(/fermeture/);
     expect(() => validateElectricity(mergeElectricity(base(), { feePercent: 80 }))).toThrow(/pourcentage/);
     expect(() => validateElectricity({ ...base(), openDays: [] })).toThrow(/jour/);

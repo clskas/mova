@@ -13,7 +13,7 @@ import {
   serdiPayInitiateMobileMoney,
   useAfricasTalkingMobileMoney,
 } from '@mova/shared';
-import { PaymentInitResult, PaymentProvider } from './payment-provider.interface';
+import { PaymentInitOptions, PaymentInitResult, PaymentProvider } from './payment-provider.interface';
 
 @Injectable()
 export class MockPaymentProvider implements PaymentProvider {
@@ -55,6 +55,7 @@ export async function initiateViaGateway(
   phone: string,
   reference: string,
   purpose = 'pay',
+  currency: 'CDF' | 'USD' = 'CDF',
 ): Promise<PaymentInitResult | null> {
   const get = envGetter(config);
   const gateway = mobileMoneyGateway(config);
@@ -65,6 +66,14 @@ export async function initiateViaGateway(
 
   const hubProcess = isAfrisoftPayHubMode(get);
   const hubClient = isAfrisoftPayHubClientConfigured(get);
+  // Dollars: only through the AfriSoft Pay hub (SerdiPay USD merchant balance).
+  if (currency === 'USD' && (hubProcess || !hubClient)) {
+    return {
+      success: false,
+      transactionId: '',
+      message: 'Paiement en dollars indisponible pour le moment : payez en francs (FC).',
+    };
+  }
 
   if (!hubProcess && hubClient) {
     // Unique hub invoice per attempt (like wallet top-up). Never key idempotency on
@@ -79,6 +88,7 @@ export async function initiateViaGateway(
       purpose,
       metadata: { original_reference: reference },
       idempotencyKey: `senga:${purpose}:${merchantRef}`,
+      ...(currency === 'USD' ? { currency: 'USD' as const } : {}),
     });
     return {
       success: result.success,
@@ -178,8 +188,21 @@ export class OrangeMoneyProvider implements PaymentProvider {
     return Boolean(this.config.get('ORANGE_MONEY_API_KEY') && this.config.get('ORANGE_MONEY_MERCHANT_ID'));
   }
 
-  async initiatePayment(amountCdf: number, phone: string, reference: string): Promise<PaymentInitResult> {
-    const viaGateway = await initiateViaGateway(this.config, 'ORANGE_MONEY', amountCdf, phone, reference, 'pay');
+  async initiatePayment(
+    amountCdf: number,
+    phone: string,
+    reference: string,
+    options?: PaymentInitOptions,
+  ): Promise<PaymentInitResult> {
+    const viaGateway = await initiateViaGateway(
+      this.config,
+      'ORANGE_MONEY',
+      amountCdf,
+      phone,
+      reference,
+      'pay',
+      options?.currency === 'USD' ? 'USD' : 'CDF',
+    );
     if (viaGateway) return viaGateway;
     if (mobileMoneyGateway(this.config) !== 'legacy' || !this.isLegacyConfigured()) {
       return {
@@ -214,8 +237,21 @@ export class MpesaProvider implements PaymentProvider {
     );
   }
 
-  async initiatePayment(amountCdf: number, phone: string, reference: string): Promise<PaymentInitResult> {
-    const viaGateway = await initiateViaGateway(this.config, 'MPESA', amountCdf, phone, reference, 'pay');
+  async initiatePayment(
+    amountCdf: number,
+    phone: string,
+    reference: string,
+    options?: PaymentInitOptions,
+  ): Promise<PaymentInitResult> {
+    const viaGateway = await initiateViaGateway(
+      this.config,
+      'MPESA',
+      amountCdf,
+      phone,
+      reference,
+      'pay',
+      options?.currency === 'USD' ? 'USD' : 'CDF',
+    );
     if (viaGateway) return viaGateway;
     if (mobileMoneyGateway(this.config) !== 'legacy' || !this.isLegacyConfigured()) {
       return {
@@ -246,8 +282,21 @@ export class AirtelMoneyProvider implements PaymentProvider {
     return Boolean(this.config.get('AIRTEL_MONEY_CLIENT_ID') && this.config.get('AIRTEL_MONEY_CLIENT_SECRET'));
   }
 
-  async initiatePayment(amountCdf: number, phone: string, reference: string): Promise<PaymentInitResult> {
-    const viaGateway = await initiateViaGateway(this.config, 'AIRTEL_MONEY', amountCdf, phone, reference, 'pay');
+  async initiatePayment(
+    amountCdf: number,
+    phone: string,
+    reference: string,
+    options?: PaymentInitOptions,
+  ): Promise<PaymentInitResult> {
+    const viaGateway = await initiateViaGateway(
+      this.config,
+      'AIRTEL_MONEY',
+      amountCdf,
+      phone,
+      reference,
+      'pay',
+      options?.currency === 'USD' ? 'USD' : 'CDF',
+    );
     if (viaGateway) return viaGateway;
     if (mobileMoneyGateway(this.config) !== 'legacy' || !this.isLegacyConfigured()) {
       return {

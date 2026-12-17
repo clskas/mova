@@ -12,12 +12,15 @@ import '../../core/theme/mova_colors.dart';
 import '../../core/widgets/mova_screen.dart';
 import '../../core/widgets/mova_widgets.dart';
 import '../booking/payment_screen.dart';
+import '../../core/config/dual_currency.dart';
+import 'electricity_money.dart';
 import 'electricity_order_screen.dart';
 
 /// Nom de la tuile et du service (courant prépayé Enka acheté par un agent SENGA).
 const kElectricityServiceName = 'Sombela nga Courant';
 
-const _quickAmounts = [5000, 10000, 20000, 50000];
+/// Montants proposés (en $) si le serveur n'en donne pas.
+const _quickAmountsUsd = [5, 10, 20, 50];
 
 /// Commande de courant prépayé : le client paie, un agent SENGA achète au guichet
 /// et lui envoie le code de recharge (notification + SMS).
@@ -38,6 +41,8 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
   List<Map<String, dynamic>> _orders = [];
   bool _loading = true;
   bool _submitting = false;
+  /// Monnaie de paiement choisie : FC (portefeuille ou Mobile Money) ou $ (Mobile Money).
+  String _payCurrency = 'CDF';
   String? _error;
   Timer? _debounce;
 
@@ -84,7 +89,8 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
     });
   }
 
-  int? get _amount => int.tryParse(_amountController.text.replaceAll(RegExp(r'\D'), ''));
+  /// Montant de courant en dollars (Enka vend en $).
+  double? get _amount => parseUsdInput(_amountController.text);
 
   void _onAmountChanged() {
     _debounce?.cancel();
@@ -94,10 +100,10 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
     _debounce = Timer(const Duration(milliseconds: 400), () => _fetchEstimate(amount));
   }
 
-  Future<void> _fetchEstimate(int amount) async {
+  Future<void> _fetchEstimate(double amount) async {
     final result = await ref.read(apiClientProvider).post(
           '/electricity/estimate',
-          {'amountCdf': amount},
+          {'amountUsd': amount},
           retries: 1,
           skipOffline: true,
         );
@@ -120,7 +126,7 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
     final holder = _holderController.text.trim();
     final phone = _phoneController.text.trim();
     if (amount == null || amount <= 0) {
-      setState(() => _error = tr('Indiquez un montant de courant en FC.'));
+      setState(() => _error = tr('Indiquez un montant de courant en dollars.'));
       return;
     }
     if (meter.isEmpty || holder.isEmpty || phone.isEmpty) {
@@ -133,7 +139,13 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
     });
     final result = await ref.read(apiClientProvider).post(
           '/electricity/orders',
-          {'amountCdf': amount, 'meterNumber': meter, 'holderName': holder, 'phone': phone},
+          {
+            'amountUsd': amount,
+            'payCurrency': _payCurrency,
+            'meterNumber': meter,
+            'holderName': holder,
+            'phone': phone,
+          },
           retries: 1,
           skipOffline: true,
         );
@@ -144,7 +156,7 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
         setState(() => _error = error.message);
       case Success(:final data):
         final id = data['id']?.toString() ?? '';
-        final total = (data['totalCdf'] as num?)?.toInt() ?? amount;
+        final total = (data['totalCdf'] as num?)?.toInt() ?? 0;
         await Navigator.push(
           context,
           MaterialPageRoute(
@@ -205,11 +217,22 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
   }
 
   List<Widget> _form(ThemeData theme, Map<String, dynamic> config) {
-    final min = (config['minAmountCdf'] as num?)?.toInt() ?? 0;
-    final max = (config['maxAmountCdf'] as num?)?.toInt() ?? 0;
+    final min = (config['minAmountUsd'] as num?) ?? 0;
+    final max = (config['maxAmountUsd'] as num?) ?? 0;
+    final rate = (config['enkaRateCdfPerUsd'] as num?) ?? 0;
+    final quick = (config['quickAmountsUsd'] is List)
+        ? (config['quickAmountsUsd'] as List).whereType<num>().toList()
+        : _quickAmountsUsd.where((a) => a >= min && (max == 0 || a <= max)).toList();
     final notice = (_estimate?['notice'] ?? config['notice'])?.toString();
-    final total = (_estimate?['totalCdf'] as num?)?.toInt();
-    final fee = (_estimate?['feeCdf'] as num?)?.toInt();
+    final totalCdf = (_estimate?['totalCdf'] as num?)?.toInt();
+    final totalUsd = _estimate?['totalUsd'] as num?;
+    final feeUsd = _estimate?['feeUsd'] as num?;
+    final amountUsd = _estimate?['amountUsd'] as num?;
+    final payLabel = totalUsd == null
+        ? null
+        : _payCurrency == 'USD'
+            ? DualCurrency.formatUsd(totalUsd)
+            : MarketConfig.formatCdf(totalCdf ?? 0);
     return [
       if (notice != null && notice.isNotEmpty)
         Container(
@@ -223,13 +246,14 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
         ),
       TextField(
         controller: _amountController,
-        keyboardType: TextInputType.number,
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
         decoration: InputDecoration(
-          labelText: tr('Montant de courant (FC)'),
-          helperText: trf('Entre {min} et {max}', {
-            'min': MarketConfig.formatCdf(min),
-            'max': MarketConfig.formatCdf(max),
+          labelText: tr('Montant de courant (\$)'),
+          helperText: trf('Entre {min} et {max}. {provider} vend le courant en dollars.', {
+            'min': DualCurrency.formatUsd(min),
+            'max': DualCurrency.formatUsd(max),
+            'provider': config['providerName']?.toString() ?? 'Enka',
           }),
         ),
         onChanged: (_) => _onAmountChanged(),
@@ -238,14 +262,42 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
       Wrap(
         spacing: 8,
         children: [
-          for (final a in _quickAmounts.where((a) => a >= min && (max == 0 || a <= max)))
+          for (final a in quick)
             ActionChip(
-              label: Text(MarketConfig.formatCdf(a)),
+              label: Text(DualCurrency.formatUsd(a)),
               onPressed: () {
-                _amountController.text = '$a';
+                _amountController.text = a == a.roundToDouble() ? '${a.round()}' : '$a';
                 _onAmountChanged();
               },
             ),
+        ],
+      ),
+      if (rate > 0) ...[
+        const SizedBox(height: 4),
+        Text(
+          trf('Taux {provider} : 1 \$ = {rate}', {
+            'provider': config['providerName']?.toString() ?? 'Enka',
+            'rate': MarketConfig.formatCdf(rate.round()),
+          }),
+          style: theme.textTheme.bodySmall?.copyWith(color: MovaColors.textSecondary),
+        ),
+      ],
+      const SizedBox(height: 12),
+      Text(tr('Payer en'), style: theme.textTheme.titleSmall),
+      const SizedBox(height: 4),
+      Wrap(
+        spacing: 8,
+        children: [
+          ChoiceChip(
+            label: Text(tr('Francs (FC)')),
+            selected: _payCurrency == 'CDF',
+            onSelected: (_) => setState(() => _payCurrency = 'CDF'),
+          ),
+          ChoiceChip(
+            label: Text(tr('Dollars (\$)')),
+            selected: _payCurrency == 'USD',
+            onSelected: (_) => setState(() => _payCurrency = 'USD'),
+          ),
         ],
       ),
       const SizedBox(height: 12),
@@ -273,28 +325,30 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
         ),
       ),
       const SizedBox(height: 16),
-      if (total != null)
+      if (totalUsd != null && payLabel != null)
         MovaCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _line(tr('Courant'), MarketConfig.formatCdf(_amount ?? 0)),
-              _line(tr('Frais SENGA'), MarketConfig.formatCdf(fee ?? 0)),
+              _line(tr('Courant'), DualCurrency.formatUsd(amountUsd ?? 0)),
+              _line(tr('Frais SENGA'), DualCurrency.formatUsd(feeUsd ?? 0)),
               const Divider(),
-              _line(tr('Total à payer'), MarketConfig.formatCdf(total), bold: true),
+              _line(tr('Total'), DualCurrency.formatUsd(totalUsd), bold: _payCurrency == 'USD'),
+              if (_payCurrency == 'CDF')
+                _line(tr('Total à payer en FC'), MarketConfig.formatCdf(totalCdf ?? 0), bold: true),
             ],
           ),
         ),
       const SizedBox(height: 16),
       MovaButton(
-        label: total != null
-            ? trf('Payer {total}', {'total': MarketConfig.formatCdf(total)})
-            : tr('Continuer'),
+        label: payLabel != null ? trf('Payer {total}', {'total': payLabel}) : tr('Continuer'),
         onPressed: _submitting ? null : _order,
       ),
       const SizedBox(height: 8),
       Text(
-        tr('Paiement par portefeuille SENGA ou Mobile Money. Si l’achat est impossible, vous êtes remboursé sur votre portefeuille SENGA.'),
+        _payCurrency == 'USD'
+            ? tr('Paiement en dollars par Mobile Money (M-Pesa, Airtel Money ou Orange Money). Si l’achat est impossible, vous êtes remboursé sur votre portefeuille SENGA, en FC au taux de votre commande.')
+            : tr('Paiement par portefeuille SENGA ou Mobile Money. Si l’achat est impossible, vous êtes remboursé sur votre portefeuille SENGA.'),
         style: theme.textTheme.bodySmall?.copyWith(color: MovaColors.textSecondary),
       ),
     ];
@@ -348,7 +402,7 @@ class _OrderTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${MarketConfig.formatCdf((order['amountCdf'] as num?)?.toInt() ?? 0)} — ${order['meterNumber'] ?? ''}',
+                  '${electricityAmount(order, 'amountUsd', 'amountCdf')} — ${order['meterNumber'] ?? ''}',
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 Text(tr(order['statusLabel']?.toString() ?? status), style: TextStyle(color: color, fontSize: 13)),

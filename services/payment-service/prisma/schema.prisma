@@ -116,6 +116,11 @@ model ServicePayment {
   cashDisputeReason      String?
   passengerClaimedPaidAt DateTime?
   autoConfirmedAt        DateTime?
+  /// Monnaie encaissée : CDF (défaut) ou USD (Mobile Money en dollars, ex. courant Enka).
+  /// amountCdf reste l'équivalent en FC (remboursement sur le portefeuille, au taux de la commande).
+  currency               String        @default("CDF")
+  /// Montant réellement encaissé en USD, en centimes (null pour CDF).
+  amountUsdCents         Int?
   createdAt              DateTime      @default(now())
   updatedAt              DateTime      @updatedAt
 

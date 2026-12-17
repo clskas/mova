@@ -182,6 +182,7 @@ export class PaymentsWebhookController {
       failure,
       [],
       confirmedAmountCdf,
+      this.extractConfirmedAmountRaw(payload),
     );
     if (!result.success) {
       this.logger.warn(`SerdiPay webhook unknown ref=${providerRef} — ACK 200 (no retry storm)`);
@@ -393,6 +394,7 @@ export class PaymentsWebhookController {
       pickString(payload, ['failure_reason', 'message']),
       [paymentId ?? '', reference ?? ''],
       confirmedAmountCdf,
+      this.extractConfirmedAmountRaw(payload),
     );
   }
 }

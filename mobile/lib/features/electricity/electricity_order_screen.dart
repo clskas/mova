@@ -12,6 +12,7 @@ import '../../core/theme/mova_colors.dart';
 import '../../core/widgets/mova_screen.dart';
 import '../../core/widgets/mova_widgets.dart';
 import '../booking/payment_screen.dart';
+import 'electricity_money.dart';
 import 'electricity_chat_screen.dart';
 import 'electricity_screen.dart';
 
@@ -184,9 +185,12 @@ class _ElectricityOrderScreenState extends ConsumerState<ElectricityOrderScreen>
             children: [
               _line(tr('Compteur'), o['meterNumber']?.toString() ?? ''),
               _line(tr('Titulaire'), o['holderName']?.toString() ?? ''),
-              _line(tr('Courant'), MarketConfig.formatCdf((o['amountCdf'] as num?)?.toInt() ?? 0)),
-              _line(tr('Frais SENGA'), MarketConfig.formatCdf((o['feeCdf'] as num?)?.toInt() ?? 0)),
-              _line(tr('Total'), MarketConfig.formatCdf((o['totalCdf'] as num?)?.toInt() ?? 0), bold: true),
+              _line(tr('Courant'), electricityAmount(o, 'amountUsd', 'amountCdf')),
+              _line(tr('Frais SENGA'), electricityAmount(o, 'feeUsd', 'feeCdf')),
+              _line(tr('Total'), electricityAmount(o, 'totalUsd', 'totalCdf'), bold: true),
+              if (o['totalUsd'] is num && o['payCurrency'] != 'USD')
+                _line(tr('Payé en FC'), MarketConfig.formatCdf((o['totalCdf'] as num?)?.toInt() ?? 0)),
+              if (o['payCurrency'] == 'USD') _line(tr('Payé en'), tr('dollars (Mobile Money)')),
             ],
           ),
         ),
@@ -208,7 +212,7 @@ class _ElectricityOrderScreenState extends ConsumerState<ElectricityOrderScreen>
         if (status == 'AWAITING_PAYMENT') ...[
           const SizedBox(height: 16),
           MovaButton(
-            label: trf('Payer {total}', {'total': MarketConfig.formatCdf((o['totalCdf'] as num?)?.toInt() ?? 0)}),
+            label: trf('Payer {total}', {'total': electricityPaidAmount(o)}),
             onPressed: _busy ? null : _pay,
           ),
           TextButton(

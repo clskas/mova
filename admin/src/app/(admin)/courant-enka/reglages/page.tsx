@@ -8,27 +8,30 @@ import { formatCdf } from "@/lib/api";
 import {
   DAY_OPTIONS,
   fetchElectricitySettings,
-  previewFeeCdf,
+  formatUsd,
+  previewFeeUsdCents,
   saveElectricitySettings,
   type ElectricitySettings,
 } from "@/lib/electricity";
 
 /** Champs numériques saisis en texte, convertis à l'enregistrement. */
 type NumKey =
-  | "feeFixedCdf"
+  | "enkaRateCdfPerUsd"
+  | "feeFixedUsd"
   | "feePercent"
-  | "minAmountCdf"
-  | "maxAmountCdf"
+  | "minAmountUsd"
+  | "maxAmountUsd"
   | "openHour"
   | "closeHour"
   | "agentSharePercent"
   | "dailyAdvanceCdf"
   | "resellerLowThresholdCdf";
 const NUM_KEYS: NumKey[] = [
-  "feeFixedCdf",
+  "enkaRateCdfPerUsd",
+  "feeFixedUsd",
   "feePercent",
-  "minAmountCdf",
-  "maxAmountCdf",
+  "minAmountUsd",
+  "maxAmountUsd",
   "openHour",
   "closeHour",
   "agentSharePercent",
@@ -57,13 +60,20 @@ export default function CourantEnkaReglagesPage() {
   const [nums, setNums] = useState<Record<NumKey, string>>({} as Record<NumKey, string>);
   const [hoursLabel, setHoursLabel] = useState("");
   const [vendorConnected, setVendorConnected] = useState(false);
+  const [rateStale, setRateStale] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const apply = (res: { settings: ElectricitySettings; hoursLabel: string; vendorConnected?: boolean }) => {
+  const apply = (res: {
+    settings: ElectricitySettings;
+    hoursLabel: string;
+    vendorConnected?: boolean;
+    rateStale?: boolean;
+  }) => {
     setForm(res.settings);
     setVendorConnected(res.vendorConnected === true);
+    setRateStale(res.rateStale === true);
     setHoursLabel(res.hoursLabel);
     setNums(Object.fromEntries(NUM_KEYS.map((k) => [k, String(res.settings[k])])) as Record<NumKey, string>);
   };
@@ -92,13 +102,16 @@ export default function CourantEnkaReglagesPage() {
     <label className="block">
       <FieldLabel>{label}</FieldLabel>
       <div className="flex items-center gap-2">
-        <TextInput value={nums[key] ?? ""} onChange={(v) => setNum(key, v)} inputMode="numeric" disabled={readOnly} />
+        <TextInput value={nums[key] ?? ""} onChange={(v) => setNum(key, v)} inputMode="decimal" disabled={readOnly} />
         {suffix ? <span className="text-sm text-gray-500">{suffix}</span> : null}
       </div>
     </label>
   );
 
-  const preview = { ...form, feeFixedCdf: numVal("feeFixedCdf"), feePercent: numVal("feePercent") };
+  const preview = { ...form, feeFixedUsd: numVal("feeFixedUsd"), feePercent: numVal("feePercent") };
+  const rate = numVal("enkaRateCdfPerUsd");
+  const exampleFeeCents = previewFeeUsdCents(preview, 2000);
+  const inCdf = (cents: number) => (rate > 0 ? ` = ${formatCdf(Math.round((cents * rate) / 100))}` : "");
   const save = async () => {
     setSaving(true);
     setError(null);
@@ -160,6 +173,25 @@ export default function CourantEnkaReglagesPage() {
         />
       </Card>
 
+      <Card className="p-5 space-y-3">
+        <div>
+          <h2 className="font-semibold text-[#1A1A2E]">Taux Enka du dollar</h2>
+          <p className="text-sm text-gray-500">
+            Enka vend le courant en dollars et fixe son taux. Le client choisit un montant en $ et paie en FC
+            (portefeuille ou Mobile Money) ou en $ (Mobile Money). Le taux est figé à chaque commande.
+          </p>
+        </div>
+        {numField("enkaRateCdfPerUsd", "Taux Enka : 1 $ =", "FC")}
+        <p className={`text-sm ${rateStale ? "text-amber-700 font-medium" : "text-gray-600"}`}>
+          {!form.enkaRateCdfPerUsd
+            ? "Taux non réglé : le service reste fermé aux clients tant qu’il n’est pas renseigné."
+            : form.enkaRateUpdatedAt
+              ? `Dernière mise à jour : ${new Date(form.enkaRateUpdatedAt).toLocaleString("fr-FR")}.`
+              : "Date de mise à jour inconnue."}
+          {form.enkaRateCdfPerUsd && rateStale ? " Plus de 7 jours : vérifiez le taux au guichet Enka." : ""}
+        </p>
+      </Card>
+
       <Section n={1} title="Frais SENGA par commande" help="Ajoutés au montant du courant, payés par le client.">
         <SelectInput
           value={form.feeMode}
@@ -171,18 +203,18 @@ export default function CourantEnkaReglagesPage() {
             { value: "FREE", label: "Gratuit" },
           ]}
         />
-        {form.feeMode === "FIXED" ? numField("feeFixedCdf", "Frais fixes", "FC") : null}
+        {form.feeMode === "FIXED" ? numField("feeFixedUsd", "Frais fixes", "$") : null}
         {form.feeMode === "PERCENT" ? numField("feePercent", "Pourcentage", "%") : null}
         <p className="text-sm text-gray-600">
-          Exemple : pour 20 000 FC de courant, le client paie {formatCdf(20000 + previewFeeCdf(preview, 20000))} (frais{" "}
-          {formatCdf(previewFeeCdf(preview, 20000))}).
+          Exemple : pour 20 $ de courant, le client paie {formatUsd((2000 + exampleFeeCents) / 100)}
+          {inCdf(2000 + exampleFeeCents)} (frais {formatUsd(exampleFeeCents / 100)}).
         </p>
       </Section>
 
-      <Section n={2} title="Montant de courant" help="Limites du montant que le client peut commander.">
+      <Section n={2} title="Montant de courant" help="Limites du montant que le client peut commander, en dollars comme chez Enka.">
         <div className="grid gap-3 sm:grid-cols-2">
-          {numField("minAmountCdf", "Minimum", "FC")}
-          {numField("maxAmountCdf", "Maximum", "FC")}
+          {numField("minAmountUsd", "Minimum", "$")}
+          {numField("maxAmountUsd", "Maximum", "$")}
         </div>
       </Section>
 

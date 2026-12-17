@@ -129,11 +129,15 @@ export const AI_VISION_TASKS: Record<
           description: 'Code de recharge (token) exactement comme imprimé, chiffres groupés par des espaces ; null si absent ou illisible',
         },
         meterNumber: { type: ['string', 'null'], description: 'Numéro de compteur imprimé, chiffres seulement' },
-        amountCdf: { type: ['integer', 'null'], description: 'Montant payé en francs congolais' },
+        amountUsd: {
+          type: ['number', 'null'],
+          description: 'Montant encaissé en dollars (Enka imprime « Montant encaissé : 20,00 $ ») ; null si le reçu n’est pas en $',
+        },
+        amountCdf: { type: ['integer', 'null'], description: 'Montant en francs congolais, seulement si le reçu est en FC ; sinon null' },
         kwh: { type: ['number', 'null'], description: 'Quantité d’énergie (kWh) si elle est imprimée' },
         notes: { type: 'string', description: 'Une phrase en français (ex. chiffres peu lisibles)' },
       },
-      required: ['isReceipt', 'readable', 'rechargeCode', 'meterNumber', 'amountCdf', 'kwh', 'notes'],
+      required: ['isReceipt', 'readable', 'rechargeCode', 'meterNumber', 'amountUsd', 'amountCdf', 'kwh', 'notes'],
       additionalProperties: false,
     },
     prompt: (ctx) =>
@@ -142,6 +146,7 @@ export const AI_VISION_TASKS: Record<
         'Recopie le CODE DE RECHARGE (token, souvent 20 chiffres en groupes de 4) exactement comme imprimé, sans rien deviner ni corriger.',
         'Ne confonds pas le code avec le numéro de compteur, le numéro de transaction ou la date.',
         'Si un seul chiffre du code est douteux ou masqué, mets readable à false et rechargeCode à null.',
+        'Enka encaisse en dollars : recopie le « Montant encaissé » en $ dans amountUsd (ex. 50,00 $ → 50). Ne convertis rien.',
         ctx.meterNumber ? `Numéro de compteur attendu (pour information) : ${String(ctx.meterNumber).slice(0, 30)}` : '',
       ]
         .filter(Boolean)

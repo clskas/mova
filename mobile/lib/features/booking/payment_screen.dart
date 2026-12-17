@@ -73,11 +73,20 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
   /// The passenger's company, when it pays their rides (Admin → Comptes entreprises).
   String? _companyName;
 
+  /// Service payé en dollars (courant Enka) : montant en $, Mobile Money seulement.
+  double? _amountUsd;
+
+  String get _amountLabel =>
+      _amountUsd != null ? DualCurrency.formatUsd(_amountUsd!) : DualCurrency.label(_amountCdf);
+
   List<(String, String, IconData, Color)> get _paymentMethods => [
         // Company first: rides only (services are paid another way).
-        if (_companyName != null && widget.rideId != null)
+        if (_companyName != null && widget.rideId != null && _amountUsd == null)
           ('CORPORATE', trf('Payé par {company}', {'company': _companyName!}), Icons.business, MovaColors.violet),
-        ..._allPaymentMethods.where((m) => !_mobileMoneyMethods.contains(m.$1) || _enabledMm.contains(m.$1)),
+        ..._allPaymentMethods
+            .where((m) => !_mobileMoneyMethods.contains(m.$1) || _enabledMm.contains(m.$1))
+            // En dollars : le portefeuille SENGA (en FC) et les espèces ne sont pas proposés.
+            .where((m) => _amountUsd == null || _mobileMoneyMethods.contains(m.$1)),
       ];
 
   Future<void> _loadCompany() async {
@@ -114,7 +123,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
           setState(() {
             _enabledMm = next;
             if (_mobileMoneyMethods.contains(_method) && !_enabledMm.contains(_method)) {
-              _method = 'WALLET';
+              _method = _amountUsd != null ? _enabledMm.first : 'WALLET';
             }
           });
         }
@@ -144,9 +153,16 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
       if (preview case Success(:final data)) {
         final amount = data['amountCdf'] as int?;
         final ready = data['paymentReady'] != false;
+        final usd = data['currency'] == 'USD' ? (data['amountUsd'] as num?)?.toDouble() : null;
         if (mounted) {
           setState(() {
             if (amount != null && amount > 0) _amountCdf = amount;
+            if (usd != null && usd > 0) {
+              _amountUsd = usd;
+              if (!_mobileMoneyMethods.contains(_method)) {
+                _method = _paymentMethods.isNotEmpty ? _paymentMethods.first.$1 : 'MPESA';
+              }
+            }
             _paymentReady = ready;
             _escrowCollect = data['escrowCollect'] == true;
             _cashAllowed = data['cashAllowed'] != false;
@@ -434,7 +450,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
                 Text(tr('Montant à payer'), style: TextStyle(color: MovaColors.textSecondary)),
                 const SizedBox(height: 8),
                 Text(
-                  DualCurrency.label(_amountCdf),
+                  _amountLabel,
                   style: const TextStyle(
                     fontSize: 28,
                     fontWeight: FontWeight.bold,
@@ -558,7 +574,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      DualCurrency.label(_amountCdf),
+                      _amountLabel,
                       style: const TextStyle(color: MovaColors.green, fontWeight: FontWeight.w600),
                     ),
                   ],
@@ -606,7 +622,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
           MovaButton(
             label: _awaitingMobileMoney
                 ? tr('En attente de confirmation…')
-                : trf('Payer {v1}', {'v1': DualCurrency.label(_amountCdf)}),
+                : trf('Payer {v1}', {'v1': _amountLabel}),
             isLoading: _loading,
             icon: Icons.lock_outline,
             onPressed: _loading || !_paymentReady || _awaitingMobileMoney ? null : _pay,

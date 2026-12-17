@@ -913,6 +913,76 @@ describe('PaymentsService', () => {
       expect(wallet.credit).not.toHaveBeenCalled();
     });
 
+    it('payé en dollars : Mobile Money USD, montant FC gardé pour le remboursement', async () => {
+      global.fetch = jest.fn().mockImplementation(async (url: string) =>
+        String(url).includes('/payout')
+          ? { ok: true, status: 200, json: async () => ({ driverId: null, driverNetCdf: 0 }) }
+          : paymentInfo({ currency: 'USD', amountUsd: 10.5 }),
+      ) as jest.Mock;
+      const res = await service.payService('ELECTRICITY', 'elec-1', 'user-1', PaymentMethod.MPESA, '0812345678');
+      expect(res.success).toBe(true);
+      expect(prisma.servicePayment.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({ amountCdf: 21000, currency: 'USD', amountUsdCents: 1050 }),
+        }),
+      );
+      expect(wallet.consumeHoldOrDebit).not.toHaveBeenCalled();
+    });
+
+    it('payé en dollars : le portefeuille (en FC) est refusé', async () => {
+      global.fetch = jest.fn().mockResolvedValue(paymentInfo({ currency: 'USD', amountUsd: 10.5 })) as jest.Mock;
+      await expect(
+        service.payService('ELECTRICITY', 'elec-1', 'user-1', PaymentMethod.WALLET),
+      ).rejects.toMatchObject({ response: { message: expect.stringMatching(/dollars/i) } });
+      expect(wallet.consumeHoldOrDebit).not.toHaveBeenCalled();
+    });
+
+    it('aperçu du paiement : indique la monnaie et le montant en dollars', async () => {
+      global.fetch = jest.fn().mockResolvedValue(paymentInfo({ currency: 'USD', amountUsd: 10.5 })) as jest.Mock;
+      expect(await service.getServicePaymentPreview('ELECTRICITY', 'elec-1', 'user-1')).toMatchObject({
+        amountCdf: 21000,
+        currency: 'USD',
+        amountUsd: 10.5,
+      });
+    });
+
+    describe('confirmation Mobile Money en dollars', () => {
+      const pendingUsd = {
+        id: 'sp-usd',
+        referenceType: 'ELECTRICITY',
+        referenceId: 'elec-1',
+        userId: 'user-1',
+        amountCdf: 21000,
+        currency: 'USD',
+        amountUsdCents: 1050,
+        method: PaymentMethod.MPESA,
+        status: 'PENDING',
+        providerRef: 'hub_usd_1',
+        failureReason: null,
+      };
+
+      it('montant payé en $ conforme : paiement validé', async () => {
+        prisma.servicePayment.findFirst.mockResolvedValueOnce(pendingUsd);
+        prisma.servicePayment.updateMany.mockResolvedValue({ count: 1 });
+        // 10.5 lu par le parseur FC deviendrait 10 500 : le contrôle USD lit le montant brut.
+        await service.completeMobileMoneyFromWebhook('hub_usd_1', 'COMPLETED', undefined, [], 10500, 10.5);
+        expect(prisma.servicePayment.updateMany).toHaveBeenCalledWith(
+          expect.objectContaining({ data: expect.objectContaining({ status: 'COMPLETED' }) }),
+        );
+      });
+
+      it('moins de dollars que prévu : paiement refusé', async () => {
+        prisma.servicePayment.findFirst.mockResolvedValueOnce(pendingUsd);
+        prisma.servicePayment.updateMany.mockResolvedValue({ count: 1 });
+        await service.completeMobileMoneyFromWebhook('hub_usd_1', 'COMPLETED', undefined, [], 5000, '5.00');
+        expect(prisma.servicePayment.updateMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({ status: 'FAILED', failureReason: expect.stringMatching(/insuffisant.*5\.00 USD.*10\.50 USD/) }),
+          }),
+        );
+      });
+    });
+
     it('refuse le remboursement wallet pour un autre type de service', async () => {
       await expect(service.refundServiceToWallet('DELIVERY', 'del-1', 'x')).rejects.toBeInstanceOf(MovaHttpException);
       expect(wallet.credit).not.toHaveBeenCalled();

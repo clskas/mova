@@ -62,6 +62,10 @@ export class InternalController {
     private moderation: ModerationService,
     private referral: ReferralService,
   ) {}
+  @Get('otp-delivery-stats')
+  otpDeliveryStats(@Query('days') days?: string) {
+    return this.auth.otpDeliveryStats(Number(days) || 7);
+  }
   @Get('referrals/pending')
   referralsPending(@Query('max') max?: string) {
     return this.referral.pending(Math.max(1, Number(max) || 20));

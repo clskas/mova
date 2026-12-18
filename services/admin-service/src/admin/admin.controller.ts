@@ -1758,6 +1758,13 @@ export class AdminController {
     return this.adminService.updateMovingVehicleCategory(category, body, req.user.role);
   }
 
+  @Get('otp-delivery-stats')
+  @RequirePermissions(AdminPermission.SYSTEM_READ)
+  @ApiOperation({ summary: 'Codes SMS : codes reçus et perdus par opérateur' })
+  otpDeliveryStats(@Query('days') days?: string) {
+    return this.adminService.otpDeliveryStats(Number(days) || 7);
+  }
+
   @Get('external-platforms')
   @RequirePermissions(AdminPermission.SYSTEM_READ)
   @ApiOperation({ summary: 'Plateformes externes : état de configuration et échéances (SuperAdmin)' })

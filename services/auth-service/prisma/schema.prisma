@@ -69,9 +69,12 @@ model OtpCode {
   code      String
   expiresAt DateTime
   used      Boolean  @default(false)
+  /// Set when this code was typed back successfully (SMS delivery monitoring).
+  verifiedAt DateTime?
   createdAt DateTime @default(now())
 
   @@index([phone])
+  @@index([createdAt])
   @@map("otp_codes")
 }
 

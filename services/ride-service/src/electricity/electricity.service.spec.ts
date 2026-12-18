@@ -436,6 +436,25 @@ describe('ElectricityService', () => {
       });
     });
 
+    it('frais SENGA versés à la trésorerie comme une commission (et rattrapage idempotent)', async () => {
+      cfg.agentPayMode = 'FEE_SHARE';
+      cfg.agentSharePercent = 50;
+      const created = await paidOrder();
+      const done = await service.complete(created.id, agentA, { rechargeCode: '12345678' });
+      const fee = calls('/internal/platform/fee');
+      expect(fee).toHaveLength(1);
+      expect(JSON.parse(fee[0][1].body)).toMatchObject({
+        amountCdf: done.feeCdf,
+        reference: `PLATFORM_FEE:ELECTRICITY:${created.id}`,
+      });
+      expect(done.feeCdf).toBeGreaterThan(0);
+      // Rattrapage : même référence (payment-service ne crédite qu'une fois).
+      expect(await service.backfillPlatformFees()).toEqual({ orders: 1 });
+      const again = calls('/internal/platform/fee');
+      expect(again).toHaveLength(2);
+      expect(JSON.parse(again[1][1].body).reference).toBe(`PLATFORM_FEE:ELECTRICITY:${created.id}`);
+    });
+
     it('photo du reçu ajoutée après coup', async () => {
       const created = await paidOrder();
       await expect(service.setReceiptPhoto(created.id, agentA, '/api/uploads/electricity/r.jpg')).rejects.toThrow(/Acheté/);

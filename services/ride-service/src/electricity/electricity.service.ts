@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { ElectricityOrder, ElectricityOrderStatus, Prisma } from '@prisma/client';
 import {
   MOVA_EVENTS,
@@ -33,7 +33,7 @@ import {
   normalizeMeterNumber,
   normalizeRechargeCode,
 } from './electricity-settings';
-import { ELECTRICITY_REFERENCE_TYPE, creditAgentShare, refundServiceToWallet } from './electricity-payment.util';
+import { ELECTRICITY_REFERENCE_TYPE, creditAgentShare, refundServiceToWallet, creditPlatformElectricityFee } from './electricity-payment.util';
 import { ElectricityVendorService } from './electricity-vendor.service';
 import { EnkaVendorClient } from './enka-vendor.client';
 
@@ -114,7 +114,7 @@ export function kinshasaDayBounds(day?: string, now = new Date()): { start: Date
 }
 
 @Injectable()
-export class ElectricityService {
+export class ElectricityService implements OnApplicationBootstrap {
   private readonly logger = new Logger(ElectricityService.name);
 
   constructor(
@@ -124,6 +124,14 @@ export class ElectricityService {
     private vendor: ElectricityVendorService,
     private enkaClient: EnkaVendorClient,
   ) {}
+
+  /** Au démarrage (payment-service prêt) : rattrape les frais pas encore versés à la trésorerie. */
+  onApplicationBootstrap() {
+    if (process.env.NODE_ENV === 'test') return;
+    setTimeout(() => {
+      void this.backfillPlatformFees().catch((e) => this.logger.warn(`backfill frais courant : ${(e as Error).message}`));
+    }, 60_000).unref();
+  }
 
   config(): ElectricityConfig {
     return mergeElectricity(this.platformConfig.get().electricity);
@@ -462,6 +470,7 @@ export class ElectricityService {
       return false;
     }
     const completed = await this.loadForAgent(id);
+    await this.creditFee(completed);
     const smsSent = await this.notifyClient(
       completed,
       `Votre courant ${c.providerName} est prêt. Code de recharge : ${rechargeCode}.`,
@@ -672,6 +681,7 @@ export class ElectricityService {
         .recordSale(c.providerName, id, done.amountCdf, { userId: agent.id, name: agent.name }, c.resellerLowThresholdCdf)
         .catch((e) => this.logger.error(`vendor sale ${id}: ${(e as Error).message}`));
     }
+    await this.creditFee(done);
     if (shareCdf > 0 && done.agentUserId) {
       await creditAgentShare(done.agentUserId, shareCdf, id).catch((e) =>
         this.logger.warn(`agent share ${id}: ${(e as Error).message}`),
@@ -820,6 +830,30 @@ export class ElectricityService {
       fail('Photo du reçu invalide : téléversez-la depuis cette page.');
     }
     return v.slice(0, 500);
+  }
+
+  /** Frais SENGA de la commande → trésorerie (comme une commission). Une erreur n'arrête pas la livraison du code. */
+  private async creditFee(order: Pick<ElectricityOrder, 'id' | 'feeCdf'>) {
+    await creditPlatformElectricityFee(order.id, order.feeCdf).catch((e) =>
+      this.logger.warn(`platform fee ${order.id}: ${(e as Error).message}`),
+    );
+  }
+
+  /**
+   * Rattrapage : verse dans la trésorerie les frais des commandes terminées avant ce versement
+   * automatique (ou dont le versement a échoué). Idempotent : une seule fois par commande.
+   */
+  async backfillPlatformFees(): Promise<{ orders: number }> {
+    const done = await this.prisma.electricityOrder.findMany({
+      where: { ...(await this.realCustomersOnly()), status: ElectricityOrderStatus.COMPLETED },
+      select: { id: true, feeCdf: true },
+      orderBy: { completedAt: 'asc' },
+      take: 5000,
+    });
+    const withFee = done.filter((o) => o.feeCdf > 0);
+    for (const o of withFee) await this.creditFee(o);
+    if (withFee.length) this.logger.log(`Frais courant : ${withFee.length} commande(s) vérifiée(s) pour la trésorerie`);
+    return { orders: withFee.length };
   }
 
   private async notifyClient(

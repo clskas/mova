@@ -340,6 +340,34 @@ describe('serdipay Public API', () => {
     expect(body.clientPhone).toBe('243970000001');
   });
 
+  it('B2C (retrait) en USD : devise USD et centimes envoyés à SerdiPay', async () => {
+    env.SERDIPAY_EMAIL = 'm@example.com';
+    env.SERDIPAY_PASSWORD = 'secret';
+    env.SERDIPAY_API_ID = 'APIX';
+    env.SERDIPAY_API_PASSWORD = 'apipw';
+    env.SERDIPAY_MERCHANT_CODE = '466551';
+    env.SERDIPAY_MERCHANT_PIN = '1234';
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ access_token: 'tok-usd-b2c' }) })
+      .mockResolvedValueOnce({ ok: true, status: 102, json: async () => ({ message: 'ok', payment: { transactionId: 'SERDUSDB2C' } }) });
+    (global as unknown as { fetch: typeof fetch }).fetch = fetchMock as unknown as typeof fetch;
+
+    const res = await serdiPayDisburseMobileMoney(get, {
+      operator: 'MPESA',
+      amountCdf: 1.5,
+      phone: '0812345678',
+      reference: 'usd_withdraw_1',
+      currency: 'USD',
+    });
+    expect(fetchMock.mock.calls[1][0]).toBe('https://apis.serdipay.com/api/public-api/v1/merchant/payment-client');
+    const body = JSON.parse(fetchMock.mock.calls[1][1].body as string);
+    expect(body.currency).toBe('USD');
+    expect(body.amount).toBe(1.5);
+    expect(body.telecom).toBe('MP');
+    expect(res.success).toBe(true);
+  });
+
   it('maps SerdiPay merchant-float English to French (not the user SENGA wallet)', () => {
     expect(isSerdiPayMerchantFloatLowError('Your Balance is low')).toBe(true);
     expect(mapSerdiPayPaymentFailure(400, 'Your Balance is low', 'Your Balance is low', undefined, 'b2c')).toBe(

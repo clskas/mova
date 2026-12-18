@@ -2,7 +2,7 @@ import { SerdiPayUsdTestService } from './serdipay-usd-test.service';
 import { HubAdminProxyService } from './hub-admin-proxy.service';
 import { SERDIPAY_MIN_AMOUNT_CDF } from '@mova/shared';
 import { CorporateService } from '../corporate/corporate.service';
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { TestVoidService } from '../wallet/test-void.service';
 import { ApiTags } from '@nestjs/swagger';
 import { SubscriptionStatus, SubscriptionTarget } from '@prisma/client';
@@ -179,6 +179,18 @@ export class InternalController {
     @Query('kind') kind?: string,
   ) {
     return this.wallet.listTransactionsAdmin(Number(skip ?? 0), Number(take ?? 50), userId, kind);
+  }
+
+  /** Revenu SENGA hors commission de course (ex. frais du courant prépayé), idempotent par référence. */
+  @Post('platform/fee')
+  async platformFee(@Body() body: { amountCdf?: number; description?: string; reference?: string }) {
+    const amount = Math.round(Number(body?.amountCdf ?? 0));
+    const reference = String(body?.reference ?? '').trim();
+    if (!(amount > 0) || !reference.startsWith('PLATFORM_FEE:')) {
+      throw new BadRequestException('Montant positif et référence PLATFORM_FEE:… requis.');
+    }
+    const tx = await this.wallet.creditPlatformFee(amount, String(body?.description ?? 'Frais SENGA'), reference);
+    return { credited: Boolean(tx), amountCdf: amount };
   }
 
   @Post('wallets/:userId/platform-bonus')

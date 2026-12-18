@@ -197,6 +197,7 @@ class _ElectricityOrderScreenState extends ConsumerState<ElectricityOrderScreen>
             children: [
               _line(tr('Compteur'), o['meterNumber']?.toString() ?? ''),
               _line(tr('Titulaire'), o['holderName']?.toString() ?? ''),
+              if ((o['cityName']?.toString() ?? '').isNotEmpty) _line(tr('Ville'), o['cityName'].toString()),
               _line(tr('Courant'), electricityAmount(o, 'amountUsd', 'amountCdf')),
               _line(tr('Frais SENGA'), electricityAmount(o, 'feeUsd', 'feeCdf')),
               _line(tr('Total'), electricityAmount(o, 'totalUsd', 'totalCdf'), bold: true),

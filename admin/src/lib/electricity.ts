@@ -19,6 +19,9 @@ export type ElectricityOrder = {
   meterNumber: string;
   holderName: string;
   phone: string;
+  /** Ville du compteur (null = commande d'une ancienne version de l'app). */
+  city?: string | null;
+  cityName?: string | null;
   amountCdf: number;
   feeCdf: number;
   totalCdf: number;
@@ -106,6 +109,10 @@ export type ElectricitySettings = {
   resellerEnabled: boolean;
   resellerMode: "PORTAL" | "API";
   resellerLowThresholdCdf: number;
+  /** Villes servies (ids des zones SENGA, ex. beni) : le client choisit celle de son compteur. */
+  cities: string[];
+  /** Ville de chaque agent (id utilisateur → ville) ; absent = l'agent voit toutes les villes. */
+  agentCities: Record<string, string>;
 };
 
 /** État du compte revendeur affiché à l'agent. */
@@ -157,6 +164,9 @@ export function fetchElectricityOrders(filter: ElectricityFilter, day?: string) 
   const q = new URLSearchParams({ filter, ...(day ? { day } : {}) });
   return apiFetch<{
     agentsMode: "MULTIPLE" | "SINGLE";
+    /** Ville de l'agent connecté (null = toutes les villes). */
+    agentCity?: string | null;
+    agentCityName?: string | null;
     /** Taux Enka des nouvelles commandes (stale = plus de 7 jours ou jamais réglé). */
     enkaRate?: { cdfPerUsd: number; updatedAt: string | null; stale: boolean };
     reseller?: ResellerStatus;
@@ -314,4 +324,9 @@ export function formatUsd(amount: number): string {
   const rest = cents % 100;
   const sign = amount < 0 ? "-" : "";
   return rest === 0 ? `${sign}${whole} $` : `${sign}${whole},${String(rest).padStart(2, "0")} $`;
+}
+
+/** Id de zone SENGA d'une ville (« Mbuji-Mayi » → « mbuji-mayi »). */
+export function cityIdOf(name: string): string {
+  return name.trim().toLowerCase().replace(/\s+/g, "-");
 }

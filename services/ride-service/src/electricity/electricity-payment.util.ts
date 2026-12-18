@@ -46,3 +46,23 @@ export async function creditAgentShare(agentUserId: string, amountCdf: number, o
   });
   if (!res.ok) throw new Error(`platform-bonus HTTP ${res.status}`);
 }
+
+/**
+ * Verse les frais SENGA de la commande dans la trésorerie, comme une commission
+ * (idempotent : une seule fois par commande). La part de l'agent en sort déjà à part
+ * ({@link creditAgentShare}) : la trésorerie garde frais − part agent.
+ */
+export async function creditPlatformElectricityFee(orderId: string, feeCdf: number) {
+  if (!(feeCdf > 0)) return;
+  const res = await fetch(serviceUrl('payment', '/internal/platform/fee'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-internal-api-key': INTERNAL_API_KEY },
+    body: JSON.stringify({
+      amountCdf: Math.round(feeCdf),
+      description: `Frais courant prépayé ${orderId.slice(0, 8)}`,
+      reference: `PLATFORM_FEE:ELECTRICITY:${orderId}`,
+    }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) throw new Error(`platform fee HTTP ${res.status}`);
+}

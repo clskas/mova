@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { ElectricityOrder, ElectricityOrderStatus, Prisma } from '@prisma/client';
 import {
   MOVA_EVENTS,
@@ -20,6 +20,7 @@ import {
   ELECTRICITY_QUICK_AMOUNTS_USD,
   ElectricityConfig,
   electricityAgentShareCdf,
+  electricityCityName,
   electricityAmountError,
   electricityHoursLabel,
   electricityQuote,
@@ -33,7 +34,7 @@ import {
   normalizeMeterNumber,
   normalizeRechargeCode,
 } from './electricity-settings';
-import { ELECTRICITY_REFERENCE_TYPE, creditAgentShare, refundServiceToWallet } from './electricity-payment.util';
+import { ELECTRICITY_REFERENCE_TYPE, creditAgentShare, refundServiceToWallet, creditPlatformElectricityFee } from './electricity-payment.util';
 import { ElectricityVendorService } from './electricity-vendor.service';
 import { EnkaVendorClient } from './enka-vendor.client';
 
@@ -58,6 +59,8 @@ export type CreateElectricityOrderInput = ElectricityAmountInput & {
   phone: string;
   /** Monnaie de paiement choisie par le client (défaut FC). */
   payCurrency?: string | null;
+  /** Ville du compteur (zone SENGA) ; absente pour les anciennes versions de l'app. */
+  city?: string | null;
 };
 
 /** Montant demandé en centimes de $ (0 si absent ou taux inconnu). */
@@ -114,7 +117,7 @@ export function kinshasaDayBounds(day?: string, now = new Date()): { start: Date
 }
 
 @Injectable()
-export class ElectricityService {
+export class ElectricityService implements OnApplicationBootstrap {
   private readonly logger = new Logger(ElectricityService.name);
 
   constructor(
@@ -124,6 +127,14 @@ export class ElectricityService {
     private vendor: ElectricityVendorService,
     private enkaClient: EnkaVendorClient,
   ) {}
+
+  /** Au démarrage (payment-service prêt) : rattrape les frais pas encore versés à la trésorerie. */
+  onApplicationBootstrap() {
+    if (process.env.NODE_ENV === 'test') return;
+    setTimeout(() => {
+      void this.backfillPlatformFees().catch((e) => this.logger.warn(`backfill frais courant : ${(e as Error).message}`));
+    }, 60_000).unref();
+  }
 
   config(): ElectricityConfig {
     return mergeElectricity(this.platformConfig.get().electricity);
@@ -151,6 +162,8 @@ export class ElectricityService {
       maxAmountUsd: c.maxAmountUsd,
       quickAmountsUsd: ELECTRICITY_QUICK_AMOUNTS_USD.filter((a) => a >= c.minAmountUsd && a <= c.maxAmountUsd),
       payCurrencies: ['CDF', 'USD'],
+      // Villes servies : le client choisit celle de son compteur (la commande va à l'agent de cette ville).
+      cities: c.cities.map((id) => ({ id, name: electricityCityName(id) })),
       // Versions 1.0.86–1.0.88 de l'app : bornes et frais affichés en FC.
       feeFixedCdf: usdCentsToCdf(Math.round(c.feeFixedUsd * 100), rate),
       minAmountCdf: Math.ceil(c.minAmountUsd * rate),
@@ -168,6 +181,17 @@ export class ElectricityService {
     return c.hoursMode === 'BLOCK_OUTSIDE'
       ? `Le guichet ${c.providerName} est fermé. Commandes possibles ${hours}.`
       : `Le guichet ${c.providerName} est fermé : votre commande sera traitée à l’ouverture (${hours}).`;
+  }
+
+  /** Ville du compteur : une des villes servies ; absente (anciennes apps) = toutes les villes. */
+  private orderCity(c: ElectricityConfig, raw: string | null | undefined): string | null {
+    const id = String(raw ?? '').trim().toLowerCase();
+    if (!id) return null;
+    if (c.cities.length > 0 && !c.cities.includes(id)) {
+      const names = c.cities.map((x) => electricityCityName(x)).join(', ');
+      fail(`${c.providerName} ne sert pas encore cette ville. Villes servies : ${names}.`);
+    }
+    return id;
   }
 
   private assertRateSet(c: ElectricityConfig) {
@@ -230,6 +254,8 @@ export class ElectricityService {
     const phone = normalizePhoneRdc(String(input.phone ?? ''));
     if (!validatePhoneRdc(phone)) fail('Numéro de téléphone invalide (ex. 0812345678).');
 
+    const city = this.orderCity(c, input.city);
+
     const counterOpen = isElectricityCounterOpen(c);
     if (!counterOpen && c.hoursMode === 'BLOCK_OUTSIDE') {
       fail(this.hoursNotice(c, false) ?? 'Guichet fermé.');
@@ -253,6 +279,7 @@ export class ElectricityService {
         provider: c.providerName.toUpperCase(),
         meterNumber,
         holderName,
+        city,
         phone,
         amountCdf: q.amountCdf,
         feeCdf: q.feeCdf,
@@ -318,6 +345,8 @@ export class ElectricityService {
       meterNumber: o.meterNumber,
       holderName: o.holderName,
       phone: o.phone,
+      city: o.city,
+      cityName: electricityCityName(o.city),
       amountCdf: o.amountCdf,
       feeCdf: o.feeCdf,
       totalCdf: o.totalCdf,
@@ -462,6 +491,7 @@ export class ElectricityService {
       return false;
     }
     const completed = await this.loadForAgent(id);
+    await this.creditFee(completed);
     const smsSent = await this.notifyClient(
       completed,
       `Votre courant ${c.providerName} est prêt. Code de recharge : ${rechargeCode}.`,
@@ -531,14 +561,25 @@ export class ElectricityService {
         where = { status: { in: OPEN_STATUSES } };
         orderBy = { paidAt: 'asc' };
     }
+    const c = this.config();
+    // Agent rattaché à une ville : seulement les commandes de sa ville (et celles sans ville,
+    // passées depuis une ancienne version de l'app). Sans ville : toutes les commandes.
+    const agentCity = c.agentCities[agent.id] ?? null;
     const rows = await this.prisma.electricityOrder.findMany({
-      where: { ...where, ...(await this.realCustomersOnly()) },
+      where: {
+        AND: [
+          where,
+          await this.realCustomersOnly(),
+          ...(agentCity ? [{ OR: [{ city: agentCity }, { city: null }] }] : []),
+        ],
+      },
       orderBy,
       take: 200,
     });
-    const c = this.config();
     return {
       agentsMode: c.agentsMode,
+      agentCity,
+      agentCityName: electricityCityName(agentCity),
       /** Taux Enka utilisé pour les nouvelles commandes (l'agent le vérifie au guichet). */
       enkaRate: {
         cdfPerUsd: c.enkaRateCdfPerUsd,
@@ -672,6 +713,7 @@ export class ElectricityService {
         .recordSale(c.providerName, id, done.amountCdf, { userId: agent.id, name: agent.name }, c.resellerLowThresholdCdf)
         .catch((e) => this.logger.error(`vendor sale ${id}: ${(e as Error).message}`));
     }
+    await this.creditFee(done);
     if (shareCdf > 0 && done.agentUserId) {
       await creditAgentShare(done.agentUserId, shareCdf, id).catch((e) =>
         this.logger.warn(`agent share ${id}: ${(e as Error).message}`),
@@ -820,6 +862,30 @@ export class ElectricityService {
       fail('Photo du reçu invalide : téléversez-la depuis cette page.');
     }
     return v.slice(0, 500);
+  }
+
+  /** Frais SENGA de la commande → trésorerie (comme une commission). Une erreur n'arrête pas la livraison du code. */
+  private async creditFee(order: Pick<ElectricityOrder, 'id' | 'feeCdf'>) {
+    await creditPlatformElectricityFee(order.id, order.feeCdf).catch((e) =>
+      this.logger.warn(`platform fee ${order.id}: ${(e as Error).message}`),
+    );
+  }
+
+  /**
+   * Rattrapage : verse dans la trésorerie les frais des commandes terminées avant ce versement
+   * automatique (ou dont le versement a échoué). Idempotent : une seule fois par commande.
+   */
+  async backfillPlatformFees(): Promise<{ orders: number }> {
+    const done = await this.prisma.electricityOrder.findMany({
+      where: { ...(await this.realCustomersOnly()), status: ElectricityOrderStatus.COMPLETED },
+      select: { id: true, feeCdf: true },
+      orderBy: { completedAt: 'asc' },
+      take: 5000,
+    });
+    const withFee = done.filter((o) => o.feeCdf > 0);
+    for (const o of withFee) await this.creditFee(o);
+    if (withFee.length) this.logger.log(`Frais courant : ${withFee.length} commande(s) vérifiée(s) pour la trésorerie`);
+    return { orders: withFee.length };
   }
 
   private async notifyClient(

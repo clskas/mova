@@ -36,6 +36,12 @@ export class CreateElectricityOrderDto extends EstimateElectricityDto {
   @IsOptional()
   @IsIn(['CDF', 'USD'])
   payCurrency?: 'CDF' | 'USD';
+
+  @ApiPropertyOptional({ example: 'beni', description: 'Ville du compteur (zone SENGA) : la commande va aux agents de cette ville' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  city?: string;
 }
 
 /** Corps envoyé par admin-service (agent identifié par le JWT staff). */

@@ -89,6 +89,8 @@ Des champs OCR (nom, numéro permis…) peuvent apparaître si le service d’an
 
 **Micro automatique (super admin)** : dans **Services SENGA → Micro automatique**, deux interrupteurs : SENGA Driver (le micro s'ouvre quand une course arrive) et **SENGA (passager)** (le micro s'ouvre quelques secondes à l'écran de commande, quand le chauffeur arrive et à la fin de la course ou de la livraison). Prend effet à la prochaine ouverture de l'app ; chaque utilisateur peut aussi le couper sur son téléphone.
 
+**Ordre des tuiles de l'accueil SENGA (super admin)** : dans **Services SENGA → Ordre des tuiles sur l'accueil SENGA**, montez ou descendez chaque tuile avec les flèches ↑ ↓, puis **Enregistrer l'ordre**. Les tuiles s'affichent deux par ligne, de gauche à droite. Une tuile dont le service est coupé reste cachée. **Ordre par défaut** remet l'ordre d'origine. Les clients voient le nouvel ordre à la prochaine ouverture de l'accueil (application 1.0.91 ou plus récente).
+
 **Couper l'IA (super admin)** : dans **Services SENGA**, l'interrupteur **Intelligence artificielle** coupe toute utilisation de l'IA en une minute, même s'il reste du crédit : pré-remplissage des documents, contrôle anti-falsification, assistant, scan des menus et annonces, contrôle des tickets, traductions automatiques et analyses IA. La plateforme continue de fonctionner : les documents sont vérifiés à la main, les formulaires remplis à la main, les textes restent en français.
 
 **Vérification d'identité Smile ID** : dans la fiche chauffeur, le bouton **Créer le lien de vérification** prépare un lien Smile ID. Envoyez-le au chauffeur (**Copier le lien** ou **Envoyer par WhatsApp**). Le chauffeur l'ouvre sur son téléphone, photographie sa carte d'électeur, son passeport ou son permis, puis prend un selfie en direct. Smile ID contrôle l'authenticité du document et compare le visage du selfie à la photo de la pièce. Le résultat s'affiche dans la fiche : **Identité vérifiée**, **À vérifier de près** ou **Refusé par Smile ID**, avec le nom et le numéro lus sur le document et un reçu PDF. Le badge **Test (Sandbox)** signifie que le compte Smile ID est encore en mode test : les résultats ne sont pas réels.
@@ -230,6 +232,8 @@ Le client paie son courant dans l'app ; un agent SENGA l'achète et lui envoie l
 ### Créer un agent
 
 Utilisateurs → compte staff (rôle Support) → cocher seulement **« Sombela nga Courant — traiter les commandes (agent Enka) »**.
+
+**Agents par ville (Beni, Butembo…)** : dans **Courant Enka → Réglages → Agents**, choisissez les **villes servies** (le client choisit la ville de son compteur dans l'app) et la **ville de chaque agent**, puis **Enregistrer**. Un agent rattaché à une ville ne voit que les commandes de sa ville (plus celles passées depuis une ancienne version de l'app, sans ville). Un agent sans ville, et le responsable, voient toutes les commandes. En haut de sa page, l'agent voit « Vous recevez les commandes de … ».
 
 ### Traiter les commandes (agent)
 

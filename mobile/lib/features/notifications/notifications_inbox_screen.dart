@@ -9,6 +9,8 @@ import '../../core/theme/mova_colors.dart';
 import '../../core/widgets/mova_screen.dart';
 import '../../core/widgets/mova_widgets.dart';
 import '../chat/chat_alert_service.dart';
+import '../electricity/electricity_chat_screen.dart';
+import '../electricity/electricity_order_screen.dart';
 import '../sos/notification_tap_router.dart';
 import '../sos/sos_alert_screen.dart';
 import '../../core/i18n/i18n.dart';
@@ -103,6 +105,23 @@ class _NotificationsInboxScreenState extends ConsumerState<NotificationsInboxScr
             referenceId: data['referenceId']?.toString(),
             forOps: data['forOps'] == true,
           ),
+        ),
+      );
+      if (mounted) await _load();
+      return;
+    }
+
+    // Courant (Sombela nga Courant) : ouvre la commande, ou directement le chat quand c'est
+    // un message de l'agent.
+    final electricityId = data['referenceId']?.toString() ?? '';
+    if (data['serviceType']?.toString() == 'ELECTRICITY' && electricityId.isNotEmpty) {
+      final isChat = data['chat'] == true || data['chat']?.toString() == '1';
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => isChat
+              ? ElectricityChatScreen(orderId: electricityId)
+              : ElectricityOrderScreen(orderId: electricityId),
         ),
       );
       if (mounted) await _load();

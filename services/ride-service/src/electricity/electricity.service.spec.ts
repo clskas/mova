@@ -92,6 +92,8 @@ describe('ElectricityService', () => {
   let payStatus: Record<string, { isPaid: boolean; paymentStatus: string | null }>;
   let refundOk = true;
   let smsOk = true;
+  /** Réponse d'auth-service : 200 avec { success: false } quand le SMS n'est pas parti. */
+  let smsSuccess = true;
   let visionResult: Record<string, unknown> | null = null;
   /** Solde SENGA chez Enka (faux service revendeur). */
   let vendorBalance = 0;
@@ -129,6 +131,7 @@ describe('ElectricityService', () => {
     payStatus = {};
     refundOk = true;
     smsOk = true;
+    smsSuccess = true;
     visionResult = null;
     vendorBalance = 0;
     Object.values(vendor).forEach((f) => f.mockClear());
@@ -147,7 +150,7 @@ describe('ElectricityService', () => {
         const id = u.split('/').slice(-2)[0];
         return { ok: true, json: async () => payStatus[id] ?? { isPaid: false, paymentStatus: null } };
       }
-      if (u.includes('/internal/sms')) return { ok: smsOk, json: async () => ({}) };
+      if (u.includes('/internal/sms')) return { ok: smsOk, json: async () => ({ success: smsSuccess }) };
       if (u.includes('/internal/ai/vision')) {
         return { ok: true, json: async () => ({ available: !!visionResult, result: visionResult }) };
       }
@@ -583,6 +586,22 @@ describe('ElectricityService', () => {
       await expect(service.resendCodeSms(created.id, agentA)).rejects.toThrow(/WhatsApp/);
       smsOk = true;
       expect((await service.resendCodeSms(created.id, agentA)).codeSmsSent).toBe(true);
+    });
+
+    it('le SMS du code part avec le motif « electricity_code » (autorisé comme un code d’accès)', async () => {
+      const created = await paidOrder();
+      await service.complete(created.id, agentA, { rechargeCode: '1234 5678 9012' });
+      await service.resendCodeSms(created.id, agentA);
+      const purposes = calls('/internal/sms').map(([, init]) => JSON.parse(String((init as { body?: string }).body)).purpose);
+      expect(purposes).toEqual(['electricity_code', 'electricity_code']);
+    });
+
+    it('SMS refusé par auth-service (200 mais success: false) : compté comme non parti', async () => {
+      smsSuccess = false;
+      const created = await paidOrder();
+      const done = await service.complete(created.id, agentA, { rechargeCode: '1234 5678 9012' });
+      expect(done.codeSmsSent).toBe(false);
+      await expect(service.resendCodeSms(created.id, agentA)).rejects.toThrow(/WhatsApp/);
     });
 
     it('le renvoi du SMS exige une commande terminée', async () => {

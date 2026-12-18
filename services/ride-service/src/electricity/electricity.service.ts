@@ -466,6 +466,7 @@ export class ElectricityService {
       completed,
       `Votre courant ${c.providerName} est prêt. Code de recharge : ${rechargeCode}.`,
       this.codeMessage(completed),
+      'electricity_code',
     );
     await this.saveSmsResult(id, smsSent);
     return true;
@@ -681,6 +682,7 @@ export class ElectricityService {
       `Votre courant ${this.config().providerName} est prêt. Code de recharge : ${rechargeCode}` +
         (receiptPhotoUrl ? ' — photo du reçu dans l’app.' : '.'),
       this.codeMessage(done),
+      'electricity_code',
     );
     await this.saveSmsResult(id, smsSent);
     return this.formatForAgent(await this.loadForAgent(id), agent);
@@ -757,7 +759,7 @@ export class ElectricityService {
       fail('Le code n’a pas encore été envoyé : utilisez d’abord « Acheté ».');
     }
     this.assertNotOtherAgent(order, agent, override);
-    const res = await sendPlatformSms(order.phone, this.codeMessage(order), 'electricity');
+    const res = await sendPlatformSms(order.phone, this.codeMessage(order), 'electricity_code');
     await this.saveSmsResult(id, res.sent);
     if (!res.sent) {
       fail('Le SMS n’est toujours pas parti (crédit SMS épuisé ?). Envoyez le code par WhatsApp ou appelez le client.');
@@ -820,7 +822,13 @@ export class ElectricityService {
     return v.slice(0, 500);
   }
 
-  private async notifyClient(order: ElectricityOrder, message: string, sms?: string): Promise<boolean | null> {
+  private async notifyClient(
+    order: ElectricityOrder,
+    message: string,
+    sms?: string,
+    /** `electricity_code` : SMS du code de recharge, toujours envoyé (c'est ce que le client a payé). */
+    smsPurpose: 'electricity' | 'electricity_code' = 'electricity',
+  ): Promise<boolean | null> {
     await this.redis
       .publish(MOVA_EVENTS.SERVICE_STATUS_UPDATED, {
         serviceType: 'ELECTRICITY',
@@ -831,7 +839,7 @@ export class ElectricityService {
       })
       .catch((e: unknown) => this.logger.warn(`notify ${order.id}: ${(e as Error).message}`));
     if (!sms) return null;
-    const res = await sendPlatformSms(order.phone, sms, 'electricity');
+    const res = await sendPlatformSms(order.phone, sms, smsPurpose);
     if (!res.sent) this.logger.warn(`SMS courant non envoyé pour ${order.id}`);
     return res.sent;
   }

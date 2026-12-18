@@ -136,6 +136,7 @@ export class ElectricityChatService {
         userId: order.userId,
         status: order.status,
         message: `Message de l’agent SENGA : ${preview}`,
+        chat: true,
       })
       .catch((e: unknown) => this.logger.warn(`chat notify ${order.id}: ${(e as Error).message}`));
     return this.listForAgent(orderId);

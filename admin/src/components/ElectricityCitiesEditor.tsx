@@ -59,7 +59,7 @@ export function ElectricityCitiesEditor({
   return (
     <div className="space-y-3">
       <div>
-        <FieldLabel>Villes servies (le client choisit la ville de son compteur)</FieldLabel>
+        <FieldLabel>Villes servies (la ville où se trouve le client, lue par sa position)</FieldLabel>
         <div className="flex flex-wrap gap-2">
           {cities.map((id) => (
             <span key={id} className="inline-flex items-center gap-1 rounded-full bg-[#6C63FF] px-3 py-1 text-sm text-white">

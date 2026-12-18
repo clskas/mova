@@ -10,6 +10,7 @@ import {
 import { useAdmin } from "@/components/AdminProvider";
 import { DEFAULT_SEAT_LIMITS, SeatLimitsEditor } from "@/components/SeatLimitsEditor";
 import { DualCurrencySettings } from "@/components/DualCurrencySettings";
+import { HomeTileOrderEditor } from "@/components/HomeTileOrderEditor";
 import { BtnPrimary, ErrorBanner, LoadingState, PageHeader } from "@/components/ui";
 
 const SERVICES: { id: PassengerServiceId; label: string }[] = [
@@ -379,6 +380,12 @@ export default function ServicesSengaPage() {
       <section className="space-y-2">
         <h2 className="text-sm font-semibold text-slate-800">Nombre de places</h2>
         {config && <SeatLimitsEditor config={config} canEdit={canEditSeats} onSaved={setConfig} />}
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-sm font-semibold text-slate-800">Ordre des tuiles sur l&apos;accueil SENGA</h2>
+        {!canEditServices && <p className="text-sm text-amber-700">Réservé au super administrateur.</p>}
+        <HomeTileOrderEditor config={config} readOnly={!canEditServices} onSaved={setConfig} />
       </section>
 
       <section className="space-y-2">

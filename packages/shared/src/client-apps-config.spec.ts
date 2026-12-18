@@ -132,3 +132,25 @@ describe('dual currency (FC + USD)', () => {
     expect(usdToCdf(5, 0)).toBe(0);
   });
 });
+
+describe('ordre des tuiles de l’accueil SENGA', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { mergeClientAppsConfig, normalizeHomeTileOrder, HOME_TILE_IDS } = require('./client-apps-config');
+
+  it('ordre par défaut quand rien n’est réglé', () => {
+    expect(mergeClientAppsConfig(undefined).homeTileOrder).toEqual([...HOME_TILE_IDS]);
+  });
+
+  it('garde l’ordre choisi, ignore les inconnus et les doublons, ajoute les oubliés à la fin', () => {
+    const order = normalizeHomeTileOrder(['wallet', 'taxi', 'inconnu', 'wallet', 'electricity']);
+    expect(order.slice(0, 3)).toEqual(['wallet', 'taxi', 'electricity']);
+    expect(order).toHaveLength(HOME_TILE_IDS.length);
+    expect(order.slice(3)).toEqual(HOME_TILE_IDS.filter((id: string) => !['wallet', 'taxi', 'electricity'].includes(id)));
+  });
+
+  it('relit l’ordre enregistré', () => {
+    const cfg = mergeClientAppsConfig({ homeTileOrder: ['moving', 'taxi'] });
+    expect(cfg.homeTileOrder[0]).toBe('moving');
+    expect(cfg.homeTileOrder[1]).toBe('taxi');
+  });
+});

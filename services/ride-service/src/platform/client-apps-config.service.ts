@@ -70,6 +70,8 @@ export class ClientAppsConfigService implements OnModuleInit, OnModuleDestroy {
       mobileMoney: this.config.mobileMoney,
       maintenance: this.config.maintenance,
       passengerServices: this.config.passengerServices,
+      // Order of the home tiles (admin › Services SENGA).
+      homeTileOrder: this.config.homeTileOrder,
       features: this.config.features,
       sosEmergencyContacts: enabledSosEmergencyContacts(this.config),
       // Offline SOS: the app offers to text this number (empty = call buttons only).
@@ -120,6 +122,7 @@ export class ClientAppsConfigService implements OnModuleInit, OnModuleDestroy {
       passengerServices: patch.passengerServices
         ? { ...this.config.passengerServices, ...patch.passengerServices }
         : this.config.passengerServices,
+      homeTileOrder: patch.homeTileOrder !== undefined ? patch.homeTileOrder : this.config.homeTileOrder,
       features: patch.features
         ? { ...this.config.features, ...patch.features }
         : this.config.features,

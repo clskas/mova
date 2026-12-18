@@ -87,6 +87,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
           };
         }
         _electricityOnHome = electricityTileOnHome(data);
+        final order = data['homeTileOrder'];
+        if (order is List) _tileOrder = [for (final id in order) id.toString()];
         if (features is Map && features['sengaPlusVisible'] == false) {
           _sengaPlusVisible = false;
         } else {
@@ -97,6 +99,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
   }
 
   bool _svc(String id) => _serviceFlags[id] != false;
+
+  /// Ordre des tuiles choisi dans l'admin (Services SENGA) ; vide = ordre par défaut.
+  List<String> _tileOrder = const [];
 
   /// Admin → Sombela nga Courant → Réglages : tuile sur l'accueil (sinon dans Livraisons).
   bool _electricityOnHome = false;
@@ -745,9 +750,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                         _svc('food') ||
                         _svc('express') ||
                         _svc('errand');
-                    final cards = <Widget>[
+                    final tiles = <String, Widget>{
                       if (_svc('taxi'))
-                        ServiceCard(
+                        'taxi': ServiceCard(
                           icon: PassengerServiceIcon.taxi(size: compactCards ? 52 : 58),
                           brandedIcon: true,
                           iconColor: MovaColors.violet,
@@ -757,7 +762,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                           compact: compactCards,
                         ),
                       if (showDelivery)
-                        ServiceCard(
+                        'delivery': ServiceCard(
                           icon: PassengerServiceIcon.delivery(size: compactCards ? 52 : 58),
                           brandedIcon: true,
                           iconColor: MovaColors.green,
@@ -767,7 +772,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                           compact: compactCards,
                         ),
                       if (_electricityOnHome)
-                        ServiceCard(
+                        'electricity': ServiceCard(
                           icon: Icon(Icons.electric_meter_outlined, color: MovaColors.violet, size: compactCards ? 30 : 34),
                           iconColor: MovaColors.violet,
                           title: kElectricityServiceName,
@@ -776,7 +781,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                           compact: compactCards,
                         ),
                       if (_svc('scheduled'))
-                        ServiceCard(
+                        'scheduled': ServiceCard(
                           icon: PassengerServiceIcon.scheduled(size: compactCards ? 52 : 58),
                           brandedIcon: true,
                           iconColor: MovaColors.violet,
@@ -786,7 +791,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                           compact: compactCards,
                         ),
                       if (_svc('carpool'))
-                        ServiceCard(
+                        'carpool': ServiceCard(
                           icon: PassengerServiceIcon.carpool(size: compactCards ? 52 : 58),
                           brandedIcon: true,
                           iconColor: MovaColors.midnight,
@@ -796,7 +801,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                           compact: compactCards,
                         ),
                       if (_svc('rental'))
-                        ServiceCard(
+                        'rental': ServiceCard(
                           icon: PassengerServiceIcon.rental(size: compactCards ? 52 : 58),
                           brandedIcon: true,
                           iconColor: MovaColors.violet,
@@ -806,7 +811,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                           compact: compactCards,
                         ),
                       if (_svc('moving'))
-                        ServiceCard(
+                        'moving': ServiceCard(
                           icon: PassengerServiceIcon.moving(size: compactCards ? 52 : 58),
                           brandedIcon: true,
                           iconColor: MovaColors.midnight,
@@ -816,7 +821,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                           compact: compactCards,
                         ),
                       if (_svc('wallet'))
-                        ServiceCard(
+                        'wallet': ServiceCard(
                           icon: MovaServiceIcon.wallet(color: MovaColors.midnight),
                           iconColor: MovaColors.midnight,
                           title: tr('Wallet SENGA'),
@@ -824,7 +829,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                           onTap: () => _open(context, const WalletScreen()),
                           compact: compactCards,
                         ),
-                      ServiceCard(
+                      'history': ServiceCard(
                         icon: MovaServiceIcon.history(color: MovaColors.orange),
                         iconColor: MovaColors.orange,
                         title: tr('Historique'),
@@ -832,7 +837,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                         onTap: () => _open(context, const HistoryScreen()),
                         compact: compactCards,
                       ),
-                    ];
+                    };
+                    final cards = orderedHomeTiles(tiles, _tileOrder);
                     final rows = <Widget>[];
                     for (var i = 0; i < cards.length; i += 2) {
                       if (i > 0) rows.add(SizedBox(height: spacing));
@@ -852,4 +858,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
       ),
     );
   }
+}
+
+/// Tuiles de l'accueil dans l'ordre choisi dans l'admin ; celles qu'il ne cite pas suivent,
+/// dans leur ordre par défaut (ordre d'insertion de [tiles]).
+List<Widget> orderedHomeTiles(Map<String, Widget> tiles, List<String> order) {
+  final out = <Widget>[];
+  final used = <String>{};
+  for (final id in order) {
+    final w = tiles[id];
+    if (w != null && used.add(id)) out.add(w);
+  }
+  for (final e in tiles.entries) {
+    if (used.add(e.key)) out.add(e.value);
+  }
+  return out;
 }

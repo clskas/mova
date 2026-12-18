@@ -2484,6 +2484,10 @@ export class AdminService {
   startSerdiPayUsdTest(body: { amountUsd: number; provider: string; phone: string; direction?: 'COLLECT' | 'PAYOUT' }) {
     return this.proxy('payment', `/internal/serdipay/usd-test`, { method: 'POST', body: JSON.stringify(body) });
   }
+  /** Super admin: real withdrawal from the merchant USD balance at SerdiPay. */
+  serdiPayUsdWithdraw(body: { amountUsd: number; provider: string; phone: string }) {
+    return this.proxy('payment', `/internal/serdipay/usd-withdraw`, { method: 'POST', body: JSON.stringify(body) });
+  }
   /** Payment hub back office (all apps), read-only: `summary` or `payments`. */
   hubAdmin(what: 'summary' | 'payments', query: Record<string, string | undefined>) {
     const q = new URLSearchParams();

@@ -31,6 +31,19 @@ describe('SerdiPayUsdTestService', () => {
     await expect(service.status(out.reference)).resolves.toMatchObject({ status: 'COMPLETED' });
   });
 
+  it('retrait trésorerie : vrais dollars, centimes acceptés, jusqu’à 5 000 $', async () => {
+    const out = await service.withdrawTreasury({ phone: '+243810000001', provider: 'MPESA', amountUsd: 120.5 });
+    expect(initiate).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ kind: 'B2C', currency: 'USD', amountCdf: 120.5, purpose: 'treasury_usd_withdraw' }),
+    );
+    expect(out.reference).toMatch(/^senga_usdwithdraw_/);
+    await expect(service.status(out.reference)).resolves.toMatchObject({ status: 'COMPLETED' });
+    await expect(service.withdrawTreasury({ phone: '+243810000001', provider: 'MPESA', amountUsd: 0.5 })).rejects.toBeDefined();
+    await expect(service.withdrawTreasury({ phone: '+243810000001', provider: 'MPESA', amountUsd: 5001 })).rejects.toBeDefined();
+    await expect(service.withdrawTreasury({ phone: '+243810000001', provider: 'AFRIMONEY', amountUsd: 10 })).rejects.toBeDefined();
+  });
+
   it('refuses more than 5 $ and other references', async () => {
     await expect(service.start({ phone: '+243810000001', provider: 'MPESA', amountUsd: 6 })).rejects.toBeDefined();
     await expect(service.status('senga_topup_abc')).rejects.toBeDefined();

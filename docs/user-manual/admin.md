@@ -242,6 +242,10 @@ Utilisateurs → compte staff (rôle Support) → cocher seulement **« Sombela 
 5. Achat impossible (compteur inconnu…) : **Impossible** + la raison. Le client est **remboursé automatiquement** sur son portefeuille SENGA (en FC, au taux de sa commande s'il a payé en $).
 6. Le **point de caisse du jour** est en haut : commandes achetées au guichet, reste de l'avance de caisse ou montant à rembourser à l'agent.
 
+### Retirer les dollars encaissés (super admin)
+
+Les clients qui paient en $ remplissent le **solde USD SerdiPay**, réparti par opérateur (M-Pesa, Airtel, Orange). Ce solde n'est pas dans la trésorerie SENGA en FC. Pour le retirer : **Portefeuille → Retirer des dollars (solde USD SerdiPay)**. Choisissez l'opérateur, le numéro de la société et le montant (1 à 5 000 $, centimes acceptés), puis confirmez. Il faut assez de dollars chez **cet** opérateur, frais compris. **Actualiser le statut** montre si SerdiPay a envoyé l'argent. Chaque retrait est inscrit au journal d'audit.
+
 ### Réglages (droit « Sombela nga Courant — réglages »)
 
 **Courant Enka → Réglages** :

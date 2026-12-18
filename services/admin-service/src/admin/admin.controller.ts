@@ -1647,6 +1647,16 @@ export class AdminController {
     return this.adminService.serdiPayUsdWithdraw(body);
   }
 
+  @Get('recharges-portefeuille')
+  @RequirePermissions(AdminPermission.WALLETS_READ)
+  @ApiOperation({ summary: 'Recharges du portefeuille de tous les utilisateurs, filtres et totaux — SuperAdmin' })
+  walletTopUps(@Request() req: { user: AdminJwtUser }, @Query() q: Record<string, string>) {
+    if (req.user.role !== 'SUPER_ADMIN') {
+      throw new ForbiddenException('Seul le super administrateur peut voir toutes les recharges.');
+    }
+    return this.adminService.listWalletTopUps(q);
+  }
+
   @Get('hub-paiement/summary')
   @RequirePermissions(AdminPermission.WALLETS_READ)
   @ApiOperation({ summary: 'Hub de paiement : totaux par application et opérateur — SuperAdmin' })

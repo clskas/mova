@@ -250,6 +250,8 @@ Utilisateurs → compte staff (rôle Support) → cocher seulement **« Sombela 
 
 Les clients qui paient en $ remplissent le **solde USD SerdiPay**, réparti par opérateur (M-Pesa, Airtel, Orange). Ce solde n'est pas dans la trésorerie SENGA en FC. Pour le retirer : **Portefeuille → Retirer des dollars (solde USD SerdiPay)**. Choisissez l'opérateur, le numéro de la société et le montant (1 à 5 000 $, centimes acceptés), puis confirmez. Il faut assez de dollars chez **cet** opérateur, frais compris. **Actualiser le statut** montre si SerdiPay a envoyé l'argent. Chaque retrait est inscrit au journal d'audit.
 
+**Recharges du portefeuille** (menu Portefeuille, super admin seulement) : toutes les recharges Mobile Money des portefeuilles (clients, chauffeurs, partenaires, trésorerie). Filtres : période (Aujourd'hui, Hier, 7 jours, 30 jours, Ce mois, Tout, ou dates Du / Au), statut (réussie, en attente, échouée, annulée par l'utilisateur), opérateur, utilisateur (nom, téléphone ou ID SENGA) et montant min / max. Les quatre cases du haut donnent le total et le nombre par statut pour ces filtres (cliquez une case pour filtrer). Cliquez une ligne pour le détail : date et heure de Kinshasa, compte, type de compte, montant, opérateur, référence, solde actuel.
+
 **Dollars reçus** (Portefeuille, super admin) : total payé en $ par les clients, total retiré depuis SENGA, et le reste estimé. C'est un calcul SENGA : les frais de retrait SerdiPay et les opérations faites directement chez SerdiPay n'y sont pas ; le solde exact est dans l'espace SerdiPay.
 
 ### Réglages (droit « Sombela nga Courant — réglages »)

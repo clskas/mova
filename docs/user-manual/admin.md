@@ -233,7 +233,7 @@ Le client paie son courant dans l'app ; un agent SENGA l'achète et lui envoie l
 
 Utilisateurs → compte staff (rôle Support) → cocher seulement **« Sombela nga Courant — traiter les commandes (agent Enka) »**.
 
-**Agents par ville (Beni, Butembo…)** : dans **Courant Enka → Réglages → Agents**, choisissez les **villes servies** (le client choisit la ville de son compteur dans l'app) et la **ville de chaque agent**, puis **Enregistrer**. Un agent rattaché à une ville ne voit que les commandes de sa ville (plus celles passées depuis une ancienne version de l'app, sans ville). Un agent sans ville, et le responsable, voient toutes les commandes. En haut de sa page, l'agent voit « Vous recevez les commandes de … ».
+**Agents par ville (Beni, Butembo…)** : dans **Courant Enka → Réglages → Agents**, choisissez les **villes servies** (l'app prend la ville où se trouve le client, d'après sa position ; sans position, il la choisit) et la **ville de chaque agent**, puis **Enregistrer**. Un agent rattaché à une ville ne voit que les commandes de sa ville (plus celles passées depuis une ancienne version de l'app, sans ville). Un agent sans ville, et le responsable, voient toutes les commandes. En haut de sa page, l'agent voit « Vous recevez les commandes de … ».
 
 ### Traiter les commandes (agent)
 

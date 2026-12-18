@@ -8,7 +8,10 @@ import '../../core/api/api_client.dart';
 import '../../core/config/market_config.dart';
 import '../../core/error/result.dart';
 import '../../core/i18n/i18n.dart';
+import '../../core/location/location_service.dart';
+import '../../core/location/service_area_gps.dart';
 import '../../core/location/service_area_prefs.dart';
+import '../../core/location/service_areas.dart';
 import '../../core/theme/mova_colors.dart';
 import '../../core/widgets/mova_screen.dart';
 import '../../core/widgets/mova_widgets.dart';
@@ -51,6 +54,10 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
   String _inputCurrency = 'USD';
   /// Ville du compteur (Beni, Butembo…) : la commande va à l'agent Enka de cette ville.
   String? _city;
+  /// Ville où se trouve le client (GPS). Null : position pas encore lue ou introuvable.
+  ServiceArea? _gpsArea;
+  bool _locating = false;
+  bool _gpsTried = false;
   String? _error;
   Timer? _debounce;
 
@@ -96,7 +103,30 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
         _phoneController.text = phone ?? (_orders.isNotEmpty ? _orders.first['phone']?.toString() ?? '' : '');
       }
     });
+    if (!_gpsTried && _cities.isNotEmpty) _locate();
   }
+
+  /// La commande va à l'agent de la ville où se trouve le client : on la lit au GPS.
+  /// Sans position (GPS coupé, refusé, iPad sans GPS), le client choisit sa ville.
+  Future<void> _locate() async {
+    setState(() => _locating = true);
+    final location = await LocationService.getCurrentLocation();
+    if (!mounted) return;
+    final pos = location?.position;
+    final area = pos != null && MarketConfig.isInDrcTerritory(pos.latitude, pos.longitude)
+        ? ServiceAreaGps.areaForCoords(pos)
+        : null;
+    setState(() {
+      _locating = false;
+      _gpsTried = true;
+      _gpsArea = area;
+      if (area != null) _city = _gpsServed ? area.id : null;
+    });
+  }
+
+  bool get _gpsServed => _gpsArea != null && _cities.any((c) => c['id']?.toString() == _gpsArea!.id);
+
+  String get _servedNames => _cities.map((c) => c['name']?.toString() ?? '').join(', ');
 
   /// Villes servies par le fournisseur (vide = pas de choix de ville).
   List<Map<String, dynamic>> get _cities => [
@@ -167,6 +197,13 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
       setState(() => _error = _inputCurrency == 'CDF'
           ? tr('Indiquez un montant en FC d’au moins 1 \$ de courant.')
           : tr('Indiquez un montant de courant en dollars.'));
+      return;
+    }
+    if (_cities.isNotEmpty && _gpsArea != null && !_gpsServed) {
+      setState(() => _error = trf('Sombela nga Courant n’est pas encore disponible à {city}. Villes servies : {cities}.', {
+            'city': _gpsArea!.name,
+            'cities': _servedNames,
+          }));
       return;
     }
     if (_cities.isNotEmpty && _city == null) {
@@ -397,9 +434,45 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
         ],
       ),
       const SizedBox(height: 12),
-      if (_cities.isNotEmpty) ...[
+      if (_cities.isNotEmpty && _locating) ...[
+        Row(children: [
+          const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+          const SizedBox(width: 8),
+          Expanded(child: Text(tr('Recherche de votre ville…'))),
+        ]),
+        const SizedBox(height: 12),
+      ] else if (_cities.isNotEmpty && _gpsArea != null) ...[
+        Row(children: [
+          Icon(_gpsServed ? Icons.location_on : Icons.location_off,
+              size: 20, color: _gpsServed ? theme.colorScheme.primary : theme.colorScheme.error),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _gpsServed
+                  ? trf('Votre ville : {city} (selon votre position)', {'city': _gpsArea!.name})
+                  : trf('Sombela nga Courant n’est pas encore disponible à {city}. Villes servies : {cities}.', {
+                      'city': _gpsArea!.name,
+                      'cities': _servedNames,
+                    }),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: _gpsServed ? null : theme.colorScheme.error,
+              ),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 12),
+      ] else if (_cities.isNotEmpty) ...[
         Text(tr('Ville du compteur'), style: theme.textTheme.titleSmall),
-        const SizedBox(height: 4),
+        Text(
+          tr('Position introuvable : choisissez votre ville.'),
+          style: theme.textTheme.bodySmall?.copyWith(color: MovaColors.textSecondary),
+        ),
+        TextButton.icon(
+          onPressed: _locate,
+          icon: const Icon(Icons.my_location, size: 18),
+          label: Text(tr('Utiliser ma position')),
+        ),
         Wrap(
           spacing: 8,
           children: [

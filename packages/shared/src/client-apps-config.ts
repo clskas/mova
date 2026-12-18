@@ -26,6 +26,49 @@ export const PASSENGER_SERVICE_IDS = [
 ] as const;
 export type PassengerServiceId = (typeof PASSENGER_SERVICE_IDS)[number];
 
+/**
+ * Tiles of the SENGA passenger home, in their default order. The admin can reorder them
+ * (Services SENGA › Ordre des tuiles); a tile still shows only if its service is on.
+ */
+export const HOME_TILE_IDS = [
+  'taxi',
+  'delivery',
+  'electricity',
+  'scheduled',
+  'carpool',
+  'rental',
+  'moving',
+  'wallet',
+  'history',
+] as const;
+export type HomeTileId = (typeof HOME_TILE_IDS)[number];
+
+export const HOME_TILE_LABELS_FR: Record<HomeTileId, string> = {
+  taxi: 'Taxi / Moto-taxi',
+  delivery: 'Livraisons',
+  electricity: 'Sombela nga Courant (si placée sur l’accueil)',
+  scheduled: 'Réservation planifiée',
+  carpool: 'Covoiturage',
+  rental: 'Location véhicule',
+  moving: 'Déménagement',
+  wallet: 'Wallet SENGA',
+  history: 'Historique',
+};
+
+/** Known ids once each, in the given order; tiles left out keep their default order at the end. */
+export function normalizeHomeTileOrder(raw: unknown): HomeTileId[] {
+  const known = new Set<string>(HOME_TILE_IDS);
+  const out: HomeTileId[] = [];
+  if (Array.isArray(raw)) {
+    for (const v of raw) {
+      const id = String(v ?? '').trim();
+      if (known.has(id) && !out.includes(id as HomeTileId)) out.push(id as HomeTileId);
+    }
+  }
+  for (const id of HOME_TILE_IDS) if (!out.includes(id)) out.push(id);
+  return out;
+}
+
 export type MaintenanceConfig = {
   messageFr: string;
   apps: Record<ClientAppId, boolean>;
@@ -133,6 +176,8 @@ export type ClientAppsConfig = {
   maintenance: MaintenanceConfig;
   /** When false, tile is hidden on SENGA passenger home. Default all true. */
   passengerServices: Record<PassengerServiceId, boolean>;
+  /** Order of the tiles on the SENGA passenger home (admin). */
+  homeTileOrder: HomeTileId[];
   features: ClientAppsFeatures;
   /**
    * SuperAdmin-selected staff user IDs that receive SOS alerts.
@@ -306,6 +351,7 @@ export const DEFAULT_CLIENT_APPS_CONFIG: ClientAppsConfig = {
     },
   },
   passengerServices: defaultPassengerServices(),
+  homeTileOrder: [...HOME_TILE_IDS],
   features: { sengaPlusVisible: true, passengerCountEnabled: false, familialeEnabled: false, tricycleEnabled: false },
   sosAlertUserIds: [],
   sosAlertAudiences: [],
@@ -464,6 +510,7 @@ export function mergeClientAppsConfig(raw: unknown): ClientAppsConfig {
     base.walletWithdraw,
   );
   base.currency = normalizeCurrencyConfig((src as { currency?: unknown }).currency, base.currency);
+  base.homeTileOrder = normalizeHomeTileOrder((src as { homeTileOrder?: unknown }).homeTileOrder);
 
   return base;
 }

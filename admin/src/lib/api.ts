@@ -3102,6 +3102,18 @@ export type PassengerServiceId =
   | "moving"
   | "wallet";
 
+/** Tiles of the SENGA passenger home, in the order the admin can change. */
+export type HomeTileId =
+  | "taxi"
+  | "delivery"
+  | "electricity"
+  | "scheduled"
+  | "carpool"
+  | "rental"
+  | "moving"
+  | "wallet"
+  | "history";
+
 export type SosEmergencyContact = {
   id: string;
   label: string;
@@ -3117,6 +3129,8 @@ export type ClientAppsConfig = {
     apps: Record<ClientAppId, boolean>;
   };
   passengerServices: Record<PassengerServiceId, boolean>;
+  /** Order of the home tiles (super admin). */
+  homeTileOrder?: HomeTileId[];
   features?: {
     sengaPlusVisible?: boolean;
     passengerCountEnabled?: boolean;

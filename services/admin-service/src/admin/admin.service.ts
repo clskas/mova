@@ -763,6 +763,12 @@ export class AdminService {
   }
   /** Phones / ids typed by the admin → user ids (test accounts). */
   // ---------- External platforms (super admin) ----------
+  /** SMS code delivery per operator (no phone numbers leave auth-service). */
+  otpDeliveryStats(days?: number) {
+    const d = Math.min(Math.max(Math.floor(Number(days)) || 7, 1), 31);
+    return this.fetchJson<unknown>('auth', `/internal/otp-delivery-stats?days=${d}`);
+  }
+
   async externalPlatforms(actorRole?: string) {
     if (actorRole !== UserRole.SUPER_ADMIN) {
       throw new MovaHttpException(MovaErrorCode.AUTH_FORBIDDEN, HttpStatus.FORBIDDEN, 'Réservé au super administrateur.');

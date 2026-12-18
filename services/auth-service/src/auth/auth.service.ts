@@ -1,4 +1,5 @@
 import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
+import { computeOtpDeliveryStats } from './otp-delivery-stats';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { User, UserRole, UserStatus } from '@prisma/client';
@@ -1525,6 +1526,8 @@ export class AuthService {
       throw new MovaHttpException(MovaErrorCode.AUTH_INVALID_OTP);
     }
     if (otp) {
+      // The code reached the person: feeds the SMS delivery monitoring.
+      await this.prisma.otpCode.update({ where: { id: otp.id }, data: { used: true, verifiedAt: new Date() } });
       // Signed in: no code sent to this number may be used again.
       await this.prisma.otpCode.updateMany({ where: { phone: normalized, used: false }, data: { used: true } });
     }
@@ -2022,6 +2025,26 @@ export class AuthService {
    * last OTP_LIVE_CODES codes valid until they expire (10 min) or one of them is used; older
    * ones are cancelled. Guessing stays bounded by OTP_FAIL_MAX failures per number.
    */
+  /** SMS code delivery monitoring (admin « Codes SMS »). */
+  async otpDeliveryStats(days = 7) {
+    const span = Math.min(Math.max(Math.floor(days) || 7, 1), 31);
+    const to = new Date();
+    const from = new Date(to.getTime() - span * 24 * 3600 * 1000);
+    const first = await this.prisma.otpCode.findFirst({
+      where: { verifiedAt: { not: null } },
+      orderBy: { createdAt: 'asc' },
+      select: { createdAt: true },
+    });
+    const rows = first
+      ? await this.prisma.otpCode.findMany({
+          where: { createdAt: { gte: from > first.createdAt ? from : first.createdAt, lte: to } },
+          select: { phone: true, createdAt: true, verifiedAt: true },
+          take: 50_000,
+        })
+      : [];
+    return computeOtpDeliveryStats(rows, from, to, first?.createdAt ?? null);
+  }
+
   private async retireOlderOtpCodes(destination: string) {
     const live = await this.prisma.otpCode.findMany({
       where: { phone: destination, used: false, expiresAt: { gt: new Date() } },

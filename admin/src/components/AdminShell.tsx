@@ -60,6 +60,7 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   "/alertes-sos": IncidentsIcon,
   "/automatisations": IncidentsIcon,
   "/plateformes": IncidentsIcon,
+  "/codes-sms": IncidentsIcon,
   "/entreprises": IncidentsIcon,
   "/langues": SettingsIcon,
   "/maintenance": SettingsIcon,

@@ -1336,6 +1336,8 @@ model ElectricityOrder {
   meterNumber      String
   holderName       String
   phone            String
+  /// Ville du compteur (zone SENGA, ex. beni) : la commande va aux agents de cette ville. Null = toutes.
+  city             String?
   /// Montant de courant à acheter au guichet.
   amountCdf        Int
   /// Frais SENGA.
@@ -1375,6 +1377,7 @@ model ElectricityOrder {
   @@index([userId])
   @@index([status])
   @@index([agentUserId])
+  @@index([city, status])
   @@map("electricity_orders")
 }
 

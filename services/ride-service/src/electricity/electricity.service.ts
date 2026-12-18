@@ -20,6 +20,7 @@ import {
   ELECTRICITY_QUICK_AMOUNTS_USD,
   ElectricityConfig,
   electricityAgentShareCdf,
+  electricityCityName,
   electricityAmountError,
   electricityHoursLabel,
   electricityQuote,
@@ -58,6 +59,8 @@ export type CreateElectricityOrderInput = ElectricityAmountInput & {
   phone: string;
   /** Monnaie de paiement choisie par le client (défaut FC). */
   payCurrency?: string | null;
+  /** Ville du compteur (zone SENGA) ; absente pour les anciennes versions de l'app. */
+  city?: string | null;
 };
 
 /** Montant demandé en centimes de $ (0 si absent ou taux inconnu). */
@@ -159,6 +162,8 @@ export class ElectricityService implements OnApplicationBootstrap {
       maxAmountUsd: c.maxAmountUsd,
       quickAmountsUsd: ELECTRICITY_QUICK_AMOUNTS_USD.filter((a) => a >= c.minAmountUsd && a <= c.maxAmountUsd),
       payCurrencies: ['CDF', 'USD'],
+      // Villes servies : le client choisit celle de son compteur (la commande va à l'agent de cette ville).
+      cities: c.cities.map((id) => ({ id, name: electricityCityName(id) })),
       // Versions 1.0.86–1.0.88 de l'app : bornes et frais affichés en FC.
       feeFixedCdf: usdCentsToCdf(Math.round(c.feeFixedUsd * 100), rate),
       minAmountCdf: Math.ceil(c.minAmountUsd * rate),
@@ -176,6 +181,17 @@ export class ElectricityService implements OnApplicationBootstrap {
     return c.hoursMode === 'BLOCK_OUTSIDE'
       ? `Le guichet ${c.providerName} est fermé. Commandes possibles ${hours}.`
       : `Le guichet ${c.providerName} est fermé : votre commande sera traitée à l’ouverture (${hours}).`;
+  }
+
+  /** Ville du compteur : une des villes servies ; absente (anciennes apps) = toutes les villes. */
+  private orderCity(c: ElectricityConfig, raw: string | null | undefined): string | null {
+    const id = String(raw ?? '').trim().toLowerCase();
+    if (!id) return null;
+    if (c.cities.length > 0 && !c.cities.includes(id)) {
+      const names = c.cities.map((x) => electricityCityName(x)).join(', ');
+      fail(`${c.providerName} ne sert pas encore cette ville. Villes servies : ${names}.`);
+    }
+    return id;
   }
 
   private assertRateSet(c: ElectricityConfig) {
@@ -238,6 +254,8 @@ export class ElectricityService implements OnApplicationBootstrap {
     const phone = normalizePhoneRdc(String(input.phone ?? ''));
     if (!validatePhoneRdc(phone)) fail('Numéro de téléphone invalide (ex. 0812345678).');
 
+    const city = this.orderCity(c, input.city);
+
     const counterOpen = isElectricityCounterOpen(c);
     if (!counterOpen && c.hoursMode === 'BLOCK_OUTSIDE') {
       fail(this.hoursNotice(c, false) ?? 'Guichet fermé.');
@@ -261,6 +279,7 @@ export class ElectricityService implements OnApplicationBootstrap {
         provider: c.providerName.toUpperCase(),
         meterNumber,
         holderName,
+        city,
         phone,
         amountCdf: q.amountCdf,
         feeCdf: q.feeCdf,
@@ -326,6 +345,8 @@ export class ElectricityService implements OnApplicationBootstrap {
       meterNumber: o.meterNumber,
       holderName: o.holderName,
       phone: o.phone,
+      city: o.city,
+      cityName: electricityCityName(o.city),
       amountCdf: o.amountCdf,
       feeCdf: o.feeCdf,
       totalCdf: o.totalCdf,
@@ -540,14 +561,25 @@ export class ElectricityService implements OnApplicationBootstrap {
         where = { status: { in: OPEN_STATUSES } };
         orderBy = { paidAt: 'asc' };
     }
+    const c = this.config();
+    // Agent rattaché à une ville : seulement les commandes de sa ville (et celles sans ville,
+    // passées depuis une ancienne version de l'app). Sans ville : toutes les commandes.
+    const agentCity = c.agentCities[agent.id] ?? null;
     const rows = await this.prisma.electricityOrder.findMany({
-      where: { ...where, ...(await this.realCustomersOnly()) },
+      where: {
+        AND: [
+          where,
+          await this.realCustomersOnly(),
+          ...(agentCity ? [{ OR: [{ city: agentCity }, { city: null }] }] : []),
+        ],
+      },
       orderBy,
       take: 200,
     });
-    const c = this.config();
     return {
       agentsMode: c.agentsMode,
+      agentCity,
+      agentCityName: electricityCityName(agentCity),
       /** Taux Enka utilisé pour les nouvelles commandes (l'agent le vérifie au guichet). */
       enkaRate: {
         cdfPerUsd: c.enkaRateCdfPerUsd,

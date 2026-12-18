@@ -2117,6 +2117,8 @@ const Map<String, String> kStringsEn = {
   "Montant de courant (\$)": "Electricity amount (\$)",
   "Entre {min} et {max}. {provider} vend le courant en dollars.": "Between {min} and {max}. {provider} sells electricity in dollars.",
   "Taux {provider} : 1 \$ = {rate}": "{provider} rate: 1 \$ = {rate}",
+  "Ville du compteur": "Meter city",
+  "Choisissez la ville du compteur.": "Choose the city of the meter.",
   "Payer en": "Pay in",
   "Francs (FC)": "Francs (FC)",
   "Dollars (\$)": "Dollars (\$)",

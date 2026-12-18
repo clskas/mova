@@ -2117,6 +2117,8 @@ export const UI_SOURCE_STRINGS: readonly string[] = [
  "Montant de courant ($)",
  "Entre {min} et {max}. {provider} vend le courant en dollars.",
  "Taux {provider} : 1 $ = {rate}",
+ "Ville du compteur",
+ "Choisissez la ville du compteur.",
  "Payer en",
  "Francs (FC)",
  "Dollars ($)",

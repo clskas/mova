@@ -1,5 +1,5 @@
 import { HttpStatus } from '@nestjs/common';
-import { MovaErrorCode, MovaHttpException } from '@mova/shared';
+import { MovaErrorCode, MovaHttpException, getServiceArea } from '@mova/shared';
 import { kinshasaNowParts } from '../common/restaurant-hours.util';
 
 /** Frais SENGA ajoutés au montant du courant. */
@@ -66,6 +66,13 @@ export type ElectricityConfig = {
   resellerMode: ElectricityResellerMode;
   /** Alerte quand le solde SENGA chez Enka passe sous ce montant. */
   resellerLowThresholdCdf: number;
+  /**
+   * Villes où Enka sert les clients (ids des zones SENGA, ex. beni, butembo). Le client choisit
+   * la ville de son compteur ; vide = pas de choix de ville.
+   */
+  cities: string[];
+  /** Ville de chaque agent (id utilisateur → ville) : il ne reçoit que les commandes de sa ville. */
+  agentCities: Record<string, string>;
 };
 
 export const ELECTRICITY_DEFAULTS: ElectricityConfig = {
@@ -94,6 +101,8 @@ export const ELECTRICITY_DEFAULTS: ElectricityConfig = {
   resellerEnabled: false,
   resellerMode: 'PORTAL',
   resellerLowThresholdCdf: 100_000,
+  cities: ['beni', 'butembo'],
+  agentCities: {},
 };
 
 const PLACEMENTS: ElectricityTilePlacement[] = ['DELIVERY', 'HOME'];
@@ -126,7 +135,12 @@ export function mergeElectricity(
   base: ElectricityConfig,
   patch?: Partial<ElectricityConfig> | null,
 ): ElectricityConfig {
-  if (!patch) return { ...base, openDays: [...base.openDays] };
+  if (!patch) return { ...base, openDays: [...base.openDays], cities: [...base.cities], agentCities: { ...base.agentCities } };
+  const cities = Array.isArray(patch.cities) ? normalizeElectricityCities(patch.cities) : [...base.cities];
+  const agentCities =
+    patch.agentCities && typeof patch.agentCities === 'object' && !Array.isArray(patch.agentCities)
+      ? normalizeAgentCities(patch.agentCities)
+      : { ...base.agentCities };
   const openDays = Array.isArray(patch.openDays)
     ? [...new Set(patch.openDays.map((d) => Math.round(Number(d))).filter((d) => d >= 1 && d <= 7))].sort()
     : [...base.openDays];
@@ -162,7 +176,34 @@ export function mergeElectricity(
     resellerEnabled: patch.resellerEnabled !== undefined ? patch.resellerEnabled === true : base.resellerEnabled,
     resellerMode: pick(RESELLER_MODES, patch.resellerMode, base.resellerMode),
     resellerLowThresholdCdf: Math.round(num(patch.resellerLowThresholdCdf, base.resellerLowThresholdCdf)),
+    cities,
+    agentCities,
   };
+}
+
+/** Ids de zones SENGA connus, une seule fois, en minuscules. */
+export function normalizeElectricityCities(raw: unknown[]): string[] {
+  const out: string[] = [];
+  for (const v of raw) {
+    const id = String(v ?? '').trim().toLowerCase();
+    if (id && getServiceArea(id) && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
+function normalizeAgentCities(raw: object): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [userId, city] of Object.entries(raw as Record<string, unknown>)) {
+    const id = String(city ?? '').trim().toLowerCase();
+    if (userId.trim() && id && getServiceArea(id)) out[userId.trim()] = id;
+  }
+  return out;
+}
+
+/** Nom affiché d'une ville (zone SENGA), ex. « Beni ». */
+export function electricityCityName(id: string | null | undefined): string | null {
+  if (!id) return null;
+  return getServiceArea(id)?.name ?? id;
 }
 
 function invalid(message: string): never {

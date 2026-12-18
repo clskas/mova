@@ -806,6 +806,7 @@ export class NotificationsService implements OnModuleInit {
         serviceType: 'ELECTRICITY',
         referenceId: payload.referenceId,
         status: payload.status,
+        ...(payload.chat ? { chat: '1' } : {}),
       });
     }
   }

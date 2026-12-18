@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../../core/navigation/mova_navigator.dart';
+import '../electricity/electricity_chat_screen.dart';
+import '../electricity/electricity_order_screen.dart';
 import 'sos_alert_screen.dart';
 import '../../core/i18n/i18n.dart';
 
@@ -86,6 +88,20 @@ class NotificationTapRouter {
     String? body,
   }) {
     final type = data['type']?.toString() ?? '';
+    final electricityId = data['referenceId']?.toString() ?? '';
+    final nav = movaNavigatorKey.currentState;
+    if (data['serviceType']?.toString() == 'ELECTRICITY' && electricityId.isNotEmpty && nav != null) {
+      // Courant : message de l'agent → le chat ; sinon la commande (code de recharge…).
+      final isChat = data['chat']?.toString() == '1' || data['chat'] == true;
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => isChat
+              ? ElectricityChatScreen(orderId: electricityId)
+              : ElectricityOrderScreen(orderId: electricityId),
+        ),
+      );
+      return;
+    }
     final jobKind = data['jobKind']?.toString() ?? type;
     final refId = data['referenceId']?.toString() ??
         data['rideId']?.toString() ??

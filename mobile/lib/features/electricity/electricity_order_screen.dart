@@ -138,6 +138,18 @@ class _ElectricityOrderScreenState extends ConsumerState<ElectricityOrderScreen>
           ),
         ),
         const SizedBox(height: 12),
+        // En haut de l'écran : le client doit voir tout de suite qu'il peut répondre à l'agent.
+        if (o['chatOpen'] == true) ...[
+          FilledButton.tonalIcon(
+            icon: const Icon(Icons.chat_bubble_outline),
+            label: Text(tr('Discuter avec l’agent')),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => ElectricityChatScreen(orderId: widget.orderId)),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         if (status == 'COMPLETED' && code != null) ...[
           MovaCard(
             child: Column(
@@ -194,17 +206,6 @@ class _ElectricityOrderScreenState extends ConsumerState<ElectricityOrderScreen>
             ],
           ),
         ),
-        if (o['chatOpen'] == true) ...[
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            icon: const Icon(Icons.chat_bubble_outline),
-            label: Text(tr('Discuter avec l’agent')),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => ElectricityChatScreen(orderId: widget.orderId)),
-            ),
-          ),
-        ],
         if (_error != null) ...[
           const SizedBox(height: 12),
           MovaErrorBanner(message: _error!),

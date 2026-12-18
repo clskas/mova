@@ -12,7 +12,11 @@ export async function sendPlatformSms(phone: string | undefined | null, text: st
       },
       body: JSON.stringify({ phone: dest, text, purpose }),
     });
-    return { sent: res.ok };
+    if (!res.ok) return { sent: false as const };
+    // auth-service answers 200/201 with { success: false } when the SMS did not leave
+    // (purpose not allowed, SMS hub down…): that is not « sent ».
+    const body = (await res.json().catch(() => null)) as { success?: unknown } | null;
+    return { sent: body?.success !== false };
   } catch {
     return { sent: false as const };
   }

@@ -158,6 +158,8 @@ export interface ServiceStatusUpdatedPayload {
   status: string;
   /** Texte prêt à afficher (ex. code de recharge Enka) — prioritaire sur le message par défaut. */
   message?: string;
+  /** Message de l'agent dans le chat de la commande (courant) : le toucher ouvre le chat. */
+  chat?: boolean;
 }
 
 export type RentalBookingEventKind = 'NEW_BOOKING' | 'CONFIRMED' | 'CANCELLED' | 'LOGISTICS_ASSIGNED';

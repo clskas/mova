@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useAdmin } from "@/components/AdminProvider";
 import { BtnPrimary, Card, ErrorBanner, FieldLabel, LoadingState, PageHeader, SelectInput, TextInput } from "@/components/ui";
 import { formatCdf } from "@/lib/api";
+import { ElectricityCitiesEditor } from "@/components/ElectricityCitiesEditor";
 import {
   DAY_OPTIONS,
   fetchElectricitySettings,
@@ -269,6 +270,14 @@ export default function CourantEnkaReglagesPage() {
             { value: "MULTIPLE", label: "Plusieurs agents : chacun « prend » une commande avant d’aller au guichet" },
             { value: "SINGLE", label: "Un seul agent : il traite directement les commandes" },
           ]}
+        />
+        <ElectricityCitiesEditor
+          form={form}
+          readOnly={readOnly}
+          onChange={(next) => {
+            setSaved(false);
+            setForm({ ...form, ...next });
+          }}
         />
       </Section>
 

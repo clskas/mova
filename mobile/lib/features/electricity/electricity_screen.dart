@@ -8,6 +8,7 @@ import '../../core/api/api_client.dart';
 import '../../core/config/market_config.dart';
 import '../../core/error/result.dart';
 import '../../core/i18n/i18n.dart';
+import '../../core/location/service_area_prefs.dart';
 import '../../core/theme/mova_colors.dart';
 import '../../core/widgets/mova_screen.dart';
 import '../../core/widgets/mova_widgets.dart';
@@ -48,6 +49,8 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
   String _payCurrency = 'CDF';
   /// Monnaie dans laquelle le client tape le montant : $ ou FC (converti en $ entiers).
   String _inputCurrency = 'USD';
+  /// Ville du compteur (Beni, Butembo…) : la commande va à l'agent Enka de cette ville.
+  String? _city;
   String? _error;
   Timer? _debounce;
 
@@ -77,6 +80,7 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
       _loading = false;
       if (config case Success(:final data) when data is Map) {
         _config = Map<String, dynamic>.from(data);
+        _city ??= _defaultCity();
       } else if (config case Failure(:final error)) {
         _error = error.message;
       }
@@ -92,6 +96,21 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
         _phoneController.text = phone ?? (_orders.isNotEmpty ? _orders.first['phone']?.toString() ?? '' : '');
       }
     });
+  }
+
+  /// Villes servies par le fournisseur (vide = pas de choix de ville).
+  List<Map<String, dynamic>> get _cities => [
+        for (final c in (_config?['cities'] as List?) ?? const [])
+          if (c is Map) Map<String, dynamic>.from(c),
+      ];
+
+  /// Ville proposée : celle de la dernière commande, sinon la ville choisie dans l'app.
+  String? _defaultCity() {
+    final ids = _cities.map((c) => c['id']?.toString()).toSet();
+    final last = _orders.isNotEmpty ? _orders.first['city']?.toString() : null;
+    if (last != null && ids.contains(last)) return last;
+    final area = ref.read(selectedServiceAreaProvider).id;
+    return ids.contains(area) ? area : null;
   }
 
   num get _rate => (_config?['enkaRateCdfPerUsd'] as num?) ?? 0;
@@ -150,6 +169,10 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
           : tr('Indiquez un montant de courant en dollars.'));
       return;
     }
+    if (_cities.isNotEmpty && _city == null) {
+      setState(() => _error = tr('Choisissez la ville du compteur.'));
+      return;
+    }
     if (meter.isEmpty || holder.isEmpty || phone.isEmpty) {
       setState(() => _error = tr('Remplissez le numéro du compteur, le nom du titulaire et le téléphone.'));
       return;
@@ -166,6 +189,7 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
             'meterNumber': meter,
             'holderName': holder,
             'phone': phone,
+            if (_city != null) 'city': _city,
           },
           retries: 1,
           skipOffline: true,
@@ -373,6 +397,22 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
         ],
       ),
       const SizedBox(height: 12),
+      if (_cities.isNotEmpty) ...[
+        Text(tr('Ville du compteur'), style: theme.textTheme.titleSmall),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final c in _cities)
+              ChoiceChip(
+                label: Text(c['name']?.toString() ?? c['id']?.toString() ?? ''),
+                selected: _city == c['id']?.toString(),
+                onSelected: (_) => setState(() => _city = c['id']?.toString()),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+      ],
       TextField(
         controller: _meterController,
         keyboardType: TextInputType.number,

@@ -76,6 +76,7 @@ export default function CourantEnkaPage() {
   const [agentsMode, setAgentsMode] = useState<"MULTIPLE" | "SINGLE">("MULTIPLE");
   const [summary, setSummary] = useState<ElectricitySummary | null>(null);
   const [reseller, setReseller] = useState<ResellerStatus>({ enabled: false });
+  const [agentCityName, setAgentCityName] = useState<string | null>(null);
   const [enkaRate, setEnkaRate] = useState<{ cdfPerUsd: number; updatedAt: string | null; stale: boolean } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -97,6 +98,7 @@ export default function CourantEnkaPage() {
         setAgentsMode(list.agentsMode);
         setReseller(list.reseller ?? { enabled: false });
         setEnkaRate(list.enkaRate ?? null);
+        setAgentCityName(list.agentCityName ?? null);
         setUnreadChats(list.unreadChats ?? 0);
         setSummary(sum);
         setError(null);
@@ -154,6 +156,11 @@ export default function CourantEnkaPage() {
         }
       />
 
+      {agentCityName ? (
+        <p className="rounded-xl bg-indigo-50 px-4 py-2 text-sm text-indigo-900">
+          Vous recevez les commandes de <strong>{agentCityName}</strong>.
+        </p>
+      ) : null}
       {summary ? <SummaryCard summary={summary} /> : null}
       {enkaRate ? <EnkaRateBanner rate={enkaRate} canEdit={canAccess("courant-enka-reglages")} /> : null}
       {reseller.enabled ? <ResellerBanner reseller={reseller} canSeeBalance={canAccess("courant-enka-solde")} /> : null}
@@ -440,6 +447,7 @@ function OrderCard({
           <CopyButton value={o.meterNumber} />
         </div>
         <div>Titulaire : <span className="font-medium">{o.holderName}</span></div>
+        {o.cityName ? <div>Ville : <span className="font-medium">{o.cityName}</span></div> : null}
         <div>
           Téléphone :{" "}
           <a className="text-[#6C63FF]" href={`tel:${o.phone}`}>

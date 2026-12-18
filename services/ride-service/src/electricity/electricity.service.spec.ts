@@ -9,9 +9,11 @@ type Row = ElectricityOrder;
 function memoryPrisma() {
   const rows = new Map<string, Row>();
   let seq = 0;
-  const matches = (row: Row, where: Record<string, unknown>) =>
+  const matches = (row: Row, where: Record<string, unknown>): boolean =>
     Object.entries(where).every(([k, v]) => {
-      const val = (row as Record<string, unknown>)[k];
+      if (k === 'AND') return (v as Record<string, unknown>[]).every((w) => matches(row, w));
+      if (k === 'OR') return (v as Record<string, unknown>[]).some((w) => matches(row, w));
+      const val = (row as Record<string, unknown>)[k] ?? null;
       if (v && typeof v === 'object' && 'in' in (v as object)) return (v as { in: unknown[] }).in.includes(val);
       if (v && typeof v === 'object' && 'notIn' in (v as object)) return !(v as { notIn: unknown[] }).notIn.includes(val);
       if (v && typeof v === 'object' && 'gte' in (v as object)) return true;
@@ -361,6 +363,39 @@ describe('ElectricityService', () => {
       await service.onPaymentCompleted(created.id);
       expect(calls('/refund-to-wallet')).toHaveLength(1);
       expect(db.rows.get(created.id)?.status).toBe('CANCELLED');
+    });
+  });
+
+  describe('villes (Beni, Butembo…)', () => {
+    it('la config publique liste les villes servies', () => {
+      expect(service.publicConfig().cities).toEqual([
+        { id: 'beni', name: 'Beni' },
+        { id: 'butembo', name: 'Butembo' },
+      ]);
+    });
+
+    it('refuse une ville non servie, garde la ville choisie', async () => {
+      await expect(service.create('user-1', { ...order, city: 'kinshasa' })).rejects.toThrow(/Beni, Butembo/);
+      const res = await service.create('user-1', { ...order, city: 'Beni' });
+      expect(res).toMatchObject({ city: 'beni', cityName: 'Beni' });
+    });
+
+    it('chaque agent ne voit que les commandes de sa ville (et celles sans ville)', async () => {
+      cfg.agentCities = { 'agent-beni': 'beni', 'agent-butembo': 'butembo' };
+      const beni = await service.create('user-1', { ...order, city: 'beni' });
+      const butembo = await service.create('user-2', { ...order, city: 'butembo' });
+      const old = await service.create('user-3', order);
+      for (const o of [beni, butembo, old]) {
+        payStatus[o.id] = { isPaid: true, paymentStatus: 'COMPLETED' };
+        await service.onPaymentCompleted(o.id);
+      }
+      const ids = async (agentId: string) =>
+        (await service.agentList('open', { id: agentId })).orders.map((o) => o.id).sort();
+      expect(await ids('agent-beni')).toEqual([beni.id, old.id].sort());
+      expect(await ids('agent-butembo')).toEqual([butembo.id, old.id].sort());
+      // Sans ville (propriétaire, responsable) : toutes les commandes.
+      expect(await ids('owner')).toEqual([beni.id, butembo.id, old.id].sort());
+      expect((await service.agentList('open', { id: 'agent-beni' })).agentCityName).toBe('Beni');
     });
   });
 

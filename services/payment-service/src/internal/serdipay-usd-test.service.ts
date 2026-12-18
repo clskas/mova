@@ -13,6 +13,8 @@ import {
 const OPERATORS: MobileMoneyOperator[] = ['MPESA', 'AIRTEL_MONEY', 'ORANGE_MONEY'];
 /** A test, not a sale: keep it small. */
 export const USD_TEST_MAX_USD = 5;
+/** Real treasury withdrawal in dollars (super admin): 1 $ to this ceiling per operation. */
+export const USD_WITHDRAW_MAX_USD = 5000;
 
 /**
  * Super admin test (2026-12-01): one real Mobile Money collection in US dollars through the
@@ -73,9 +75,58 @@ export class SerdiPayUsdTestService {
     };
   }
 
+  /**
+   * Super admin: real withdrawal of dollars from the merchant USD balance at SerdiPay (the
+   * operator's USD account) to a company Mobile Money number. The dollars collected (Enka orders
+   * paid in $) live only on that balance: no SENGA wallet moves and the FC treasury is unchanged.
+   */
+  async withdrawTreasury(input: { phone: string; provider: string; amountUsd: number }) {
+    const provider = input.provider.trim().toUpperCase() as MobileMoneyOperator;
+    if (!OPERATORS.includes(provider)) {
+      throw new MovaHttpException(MovaErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, 'Opérateur inconnu.');
+    }
+    const amountUsd = Math.round(Number(input.amountUsd) * 100) / 100;
+    if (!Number.isFinite(amountUsd) || amountUsd < 1 || amountUsd > USD_WITHDRAW_MAX_USD) {
+      throw new MovaHttpException(
+        MovaErrorCode.VALIDATION_ERROR,
+        HttpStatus.BAD_REQUEST,
+        `Retrait en dollars : entre 1 et ${USD_WITHDRAW_MAX_USD} $ (centimes acceptés).`,
+      );
+    }
+    if (!String(input.phone ?? '').trim()) {
+      throw new MovaHttpException(MovaErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, 'Indiquez le numéro qui reçoit.');
+    }
+    if (!isAfrisoftPayHubClientConfigured(this.get)) {
+      throw new MovaHttpException(
+        MovaErrorCode.VALIDATION_ERROR,
+        HttpStatus.SERVICE_UNAVAILABLE,
+        'Hub de paiement AfriSoft non configuré.',
+      );
+    }
+    const reference = afrisoftHubReference('senga', 'usdwithdraw');
+    const result = await afrisoftPayHubInitiate(this.get, {
+      kind: 'B2C',
+      amountCdf: amountUsd,
+      currency: 'USD',
+      phone: input.phone,
+      operator: provider,
+      reference,
+      purpose: 'treasury_usd_withdraw',
+    });
+    this.logger.log(`Treasury USD withdraw ${reference} ${amountUsd} USD ${provider}: ${result.success ? 'sent' : 'refused'}`);
+    return {
+      success: result.success,
+      direction: 'PAYOUT',
+      reference,
+      amountUsd,
+      status: result.status ?? (result.success ? 'PENDING' : 'FAILED'),
+      message: result.message,
+    };
+  }
+
   async status(reference: string) {
     const ref = reference.trim();
-    if (!/^senga_usdtest(out)?_/.test(ref)) {
+    if (!/^senga_usd(test(out)?|withdraw)_/.test(ref)) {
       throw new MovaHttpException(MovaErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, 'Référence de test invalide.');
     }
     const result = await afrisoftPayHubGetStatus(this.get, { reference: ref });

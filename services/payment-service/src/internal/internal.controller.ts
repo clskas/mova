@@ -82,6 +82,12 @@ class UsdTestDto {
   @IsOptional() @IsEnum(['COLLECT', 'PAYOUT']) direction?: 'COLLECT' | 'PAYOUT';
 }
 
+class UsdWithdrawDto {
+  @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(1) amountUsd: number;
+  @IsString() provider: string;
+  @IsString() phone: string;
+}
+
 class ReconcileMobileMoneyDto {
   @IsString() providerRef: string;
   @IsEnum(['COMPLETED', 'FAILED']) outcome: 'COMPLETED' | 'FAILED';
@@ -212,6 +218,12 @@ export class InternalController {
   @Post('serdipay/usd-test')
   startUsdTest(@Body() dto: UsdTestDto) {
     return this.usdTest.start(dto);
+  }
+
+  /** Super admin: real withdrawal from the merchant USD balance (no wallet movement). */
+  @Post('serdipay/usd-withdraw')
+  usdWithdraw(@Body() dto: UsdWithdrawDto) {
+    return this.usdTest.withdrawTreasury(dto);
   }
 
   /** Payment hub back office: every connected app's payments (read-only). */

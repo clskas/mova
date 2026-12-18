@@ -2278,6 +2278,11 @@ export async function startSerdiPayUsdTest(data: {
   return apiFetch<UsdTestResult>(`/api/admin/serdipay/usd-test`, { method: "POST", body: JSON.stringify(data) });
 }
 
+/** Super admin: real withdrawal of dollars from the SerdiPay USD balance to Mobile Money. */
+export async function withdrawSerdiPayUsd(data: { amountUsd: number; provider: string; phone: string }) {
+  return apiFetch<UsdTestResult>(`/api/admin/serdipay/usd-withdraw`, { method: "POST", body: JSON.stringify(data) });
+}
+
 export async function fetchSerdiPayUsdTestStatus(reference: string) {
   const params = new URLSearchParams({ reference });
   return apiFetch<UsdTestResult>(`/api/admin/serdipay/usd-test/status?${params}`);

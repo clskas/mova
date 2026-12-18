@@ -1634,6 +1634,19 @@ export class AdminController {
     return this.adminService.startSerdiPayUsdTest(body);
   }
 
+  @Post('serdipay/usd-withdraw')
+  @RequirePermissions(AdminPermission.WALLETS_WRITE)
+  @ApiOperation({ summary: 'Retrait réel en dollars du solde USD SerdiPay vers Mobile Money — SuperAdmin' })
+  serdiPayUsdWithdraw(
+    @Request() req: { user: AdminJwtUser },
+    @Body() body: { amountUsd: number; provider: string; phone: string },
+  ) {
+    if (req.user.role !== 'SUPER_ADMIN') {
+      throw new ForbiddenException('Seul le super administrateur peut retirer des dollars.');
+    }
+    return this.adminService.serdiPayUsdWithdraw(body);
+  }
+
   @Get('hub-paiement/summary')
   @RequirePermissions(AdminPermission.WALLETS_READ)
   @ApiOperation({ summary: 'Hub de paiement : totaux par application et opérateur — SuperAdmin' })

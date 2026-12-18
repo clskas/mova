@@ -39,6 +39,7 @@ import { isOtherNumberWithdraw, isWalletRecharge, isWalletWithdraw, walletTxLabe
 import { MOVA_PLATFORM_USER_ID, MOVA_PLATFORM_WALLET_LABEL } from "@/lib/platform-wallet";
 import { useAdmin } from "@/components/AdminProvider";
 import { UsdPaymentTest } from "@/components/UsdPaymentTest";
+import { UsdTreasuryWithdraw } from "@/components/UsdTreasuryWithdraw";
 import {
   BtnGhost,
   BtnPrimary,
@@ -793,6 +794,12 @@ L'argent part réellement. Opération enregistrée à votre nom.`,
               </div>
             )}
           </Card>
+
+          {role === "SUPER_ADMIN" && (
+            <Card className="p-5">
+              <UsdTreasuryWithdraw />
+            </Card>
+          )}
 
           {role === "SUPER_ADMIN" && (
             <Card className="p-5">

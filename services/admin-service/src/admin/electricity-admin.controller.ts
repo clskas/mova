@@ -9,7 +9,7 @@ import { AdminService } from './admin.service';
 
 type StaffUser = { id?: string; role?: string; permissions?: string[] };
 
-const ALLOWED_FILTERS = new Set(['open', 'mine', 'done', 'unpaid', 'all', 'messages']);
+const ALLOWED_FILTERS = new Set(['open', 'mine', 'done', 'unpaid', 'all', 'messages', 'history']);
 
 /**
  * « Sombela nga Courant » (courant prépayé Enka) :
@@ -32,11 +32,18 @@ export class ElectricityAdminController {
   @Get('orders')
   @RequirePermissions(AdminPermission.ELECTRICITY_READ)
   @ApiOperation({ summary: 'Commandes de courant (file d’attente, les miennes, terminées)' })
-  orders(@Request() req: { user: StaffUser }, @Query('filter') filter?: string, @Query('day') day?: string) {
+  orders(
+    @Request() req: { user: StaffUser },
+    @Query('filter') filter?: string,
+    @Query('day') day?: string,
+    @Query('to') to?: string,
+  ) {
+    const isDay = (v?: string): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
     const q = new URLSearchParams({
       filter: filter && ALLOWED_FILTERS.has(filter) ? filter : 'open',
       agentId: req.user.id ?? '',
-      ...(day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? { day } : {}),
+      ...(isDay(day) ? { day } : {}),
+      ...(isDay(to) ? { to } : {}),
     });
     return this.admin.electricityRequest(`/orders?${q}`);
   }

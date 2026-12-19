@@ -47,7 +47,13 @@ const TABS: { id: ElectricityFilter; label: string }[] = [
   { id: "done", label: "Terminées aujourd’hui" },
   { id: "unpaid", label: "Non payées" },
   { id: "messages", label: "Messages clients" },
+  { id: "history", label: "Historique" },
 ];
+
+/** Jour de Kinshasa (AAAA-MM-JJ), décalé de `offsetDays`. */
+function kinshasaDay(offsetDays = 0) {
+  return new Date(Date.now() + 60 * 60 * 1000 + offsetDays * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
 
 const IMPOSSIBLE_REASONS = [
   "Compteur inconnu chez Enka",
@@ -72,6 +78,8 @@ export default function CourantEnkaPage() {
   const { canWrite, canAccess } = useAdmin();
   const readOnly = !canWrite("courant-enka");
   const [tab, setTab] = useState<ElectricityFilter>("open");
+  const [histFrom, setHistFrom] = useState(() => kinshasaDay(-30));
+  const [histTo, setHistTo] = useState(() => kinshasaDay());
   const [orders, setOrders] = useState<ElectricityOrder[]>([]);
   const [agentsMode, setAgentsMode] = useState<"MULTIPLE" | "SINGLE">("MULTIPLE");
   const [summary, setSummary] = useState<ElectricitySummary | null>(null);
@@ -93,7 +101,10 @@ export default function CourantEnkaPage() {
     async (silent = false) => {
       if (!silent) setLoading(true);
       try {
-        const [list, sum] = await Promise.all([fetchElectricityOrders(tab), fetchElectricitySummary()]);
+        const [list, sum] = await Promise.all([
+          fetchElectricityOrders(tab, tab === "history" ? histFrom : undefined, tab === "history" ? histTo : undefined),
+          fetchElectricitySummary(),
+        ]);
         setOrders(list.orders);
         setAgentsMode(list.agentsMode);
         setReseller(list.reseller ?? { enabled: false });
@@ -116,7 +127,7 @@ export default function CourantEnkaPage() {
         setLoading(false);
       }
     },
-    [tab],
+    [tab, histFrom, histTo],
   );
 
   useEffect(() => {
@@ -193,11 +204,52 @@ export default function CourantEnkaPage() {
         ))}
       </div>
 
+      {tab === "history" ? (
+        <div className="flex flex-wrap items-end gap-3 rounded-xl bg-white border border-gray-200 px-4 py-3 text-sm">
+          <label className="flex flex-col gap-1">
+            <span className="text-xs text-gray-500">Du</span>
+            <input
+              type="date"
+              value={histFrom}
+              max={histTo}
+              onChange={(e) => setHistFrom(e.target.value || kinshasaDay(-30))}
+              className="rounded-lg border px-3 py-2"
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs text-gray-500">Au</span>
+            <input
+              type="date"
+              value={histTo}
+              min={histFrom}
+              max={kinshasaDay()}
+              onChange={(e) => setHistTo(e.target.value || kinshasaDay())}
+              className="rounded-lg border px-3 py-2"
+            />
+          </label>
+          {!loading ? (
+            <p className="text-gray-600">
+              {orders.length} commande{orders.length > 1 ? "s" : ""} terminée{orders.length > 1 ? "s" : ""} ou remboursée
+              {orders.length > 1 ? "s" : ""}
+              {orders.length >= 200 ? " (les 200 plus récentes : réduisez la période)" : ""}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
       {error ? <ErrorBanner message={error} onRetry={() => void load()} /> : null}
       {loading ? (
         <LoadingState message="Chargement des commandes…" />
       ) : orders.length === 0 ? (
-        <EmptyState message={tab === "open" ? "Aucune commande à traiter pour le moment." : "Aucune commande."} />
+        <EmptyState
+          message={
+            tab === "open"
+              ? "Aucune commande à traiter pour le moment."
+              : tab === "history"
+                ? "Aucune commande terminée ou remboursée sur cette période."
+                : "Aucune commande."
+          }
+        />
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {orders.map((o) => (

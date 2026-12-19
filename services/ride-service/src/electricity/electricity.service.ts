@@ -520,7 +520,13 @@ export class ElectricityService implements OnApplicationBootstrap {
 
   // ─── Agent Enka ────────────────────────────────────────────────────────────
 
-  async agentList(filter: string | undefined, agent: ElectricityAgent, day?: string, onlyIds?: string[]) {
+  async agentList(
+    filter: string | undefined,
+    agent: ElectricityAgent,
+    day?: string,
+    onlyIds?: string[],
+    toDay?: string,
+  ) {
     const recentUnpaid = await this.prisma.electricityOrder.findMany({
       where: {
         status: ElectricityOrderStatus.AWAITING_PAYMENT,
@@ -543,6 +549,21 @@ export class ElectricityService implements OnApplicationBootstrap {
           status: { in: [ElectricityOrderStatus.COMPLETED, ElectricityOrderStatus.REFUNDED] },
           updatedAt: { gte: start, lt: end },
         };
+        break;
+      }
+      case 'history': {
+        // Commandes passées (terminées ou remboursées) entre deux jours de Kinshasa ; 30 derniers jours par défaut.
+        const end = kinshasaDayBounds(toDay).end;
+        const start = day
+          ? kinshasaDayBounds(day).start
+          : kinshasaDayBounds(undefined, new Date(end.getTime() - 30 * 24 * 60 * 60 * 1000)).start;
+        where = {
+          OR: [
+            { status: ElectricityOrderStatus.COMPLETED, completedAt: { gte: start, lt: end } },
+            { status: ElectricityOrderStatus.REFUNDED, refundedAt: { gte: start, lt: end } },
+          ],
+        };
+        orderBy = { updatedAt: 'desc' };
         break;
       }
       case 'unpaid':

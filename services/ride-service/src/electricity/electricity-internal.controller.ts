@@ -29,9 +29,10 @@ export class ElectricityInternalController {
     @Query('filter') filter?: string,
     @Query('agentId') agentId?: string,
     @Query('day') day?: string,
+    @Query('to') to?: string,
   ) {
     const unreadIds = await this.chat.ordersWithUnread();
-    const res = await this.electricity.agentList(filter, { id: agentId ?? '' }, day, unreadIds);
+    const res = await this.electricity.agentList(filter, { id: agentId ?? '' }, day, unreadIds, to);
     const unread = await this.chat.unreadForAgents(res.orders.map((o) => o.id));
     return {
       ...res,

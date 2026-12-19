@@ -59,7 +59,7 @@ export type ElectricityOrder = {
   updatedAt: string;
 };
 
-export type ElectricityFilter = "open" | "mine" | "done" | "unpaid" | "all" | "messages";
+export type ElectricityFilter = "open" | "mine" | "done" | "unpaid" | "all" | "messages" | "history";
 
 export type ElectricitySummary = {
   day: string;
@@ -160,8 +160,8 @@ export const VENDOR_ENTRY_LABEL: Record<VendorEntryKind, string> = {
 
 const BASE = "/api/admin/electricity";
 
-export function fetchElectricityOrders(filter: ElectricityFilter, day?: string) {
-  const q = new URLSearchParams({ filter, ...(day ? { day } : {}) });
+export function fetchElectricityOrders(filter: ElectricityFilter, day?: string, to?: string) {
+  const q = new URLSearchParams({ filter, ...(day ? { day } : {}), ...(to ? { to } : {}) });
   return apiFetch<{
     agentsMode: "MULTIPLE" | "SINGLE";
     /** Ville de l'agent connecté (null = toutes les villes). */

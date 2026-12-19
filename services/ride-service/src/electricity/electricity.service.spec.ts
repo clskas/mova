@@ -199,6 +199,17 @@ describe('ElectricityService', () => {
     });
   });
 
+  it('historique : seulement les commandes terminées ou remboursées', async () => {
+    const open = await paidOrder();
+    const done = await paidOrder();
+    const refunded = await paidOrder();
+    await db.prisma.electricityOrder.updateMany({ where: { id: done.id }, data: { status: 'COMPLETED', completedAt: new Date() } });
+    await db.prisma.electricityOrder.updateMany({ where: { id: refunded.id }, data: { status: 'REFUNDED', refundedAt: new Date() } });
+    const ids = (await service.agentList('history', agentA, '2026-11-01', [], '2026-12-31')).orders.map((o) => o.id);
+    expect(ids).toEqual(expect.arrayContaining([done.id, refunded.id]));
+    expect(ids).not.toContain(open.id);
+  });
+
   async function paidOrder() {
     const created = await service.create('user-1', order);
     payStatus[created.id] = { isPaid: true, paymentStatus: 'COMPLETED' };

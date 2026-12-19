@@ -19,6 +19,7 @@ import '../booking/payment_screen.dart';
 import '../../core/config/dual_currency.dart';
 import 'electricity_money.dart';
 import 'electricity_order_screen.dart';
+import 'electricity_orders_screen.dart';
 
 /// Nom de la tuile et du service (courant prépayé Enka acheté par un agent SENGA).
 const kElectricityServiceName = 'Sombela nga Courant';
@@ -275,6 +276,10 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
                   style: theme.textTheme.bodyMedium?.copyWith(color: MovaColors.textSecondary),
                 ),
                 const SizedBox(height: 16),
+                if (_orders.isNotEmpty) ...[
+                  _historyEntry(),
+                  const SizedBox(height: 16),
+                ],
                 if (config != null && !enabled)
                   MovaCard(
                     child: Text(
@@ -291,7 +296,9 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
                   const SizedBox(height: 24),
                   Text(tr('Mes commandes de courant'), style: theme.textTheme.titleMedium),
                   const SizedBox(height: 8),
-                  for (final o in _orders.take(10)) _OrderTile(order: o, onChanged: _load),
+                  for (final o in _orders.take(3)) ElectricityOrderHistoryTile(order: o, onChanged: _load),
+                  if (_orders.length > 3)
+                    TextButton(onPressed: _openHistory, child: Text(tr('Voir tout l’historique'))),
                 ],
               ],
             ),
@@ -539,6 +546,44 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
     ];
   }
 
+  Future<void> _openHistory() async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const ElectricityOrdersScreen()));
+    _load();
+  }
+
+  /// En haut de la tuile : l'historique des commandes et les messages de l'agent.
+  Widget _historyEntry() {
+    final unread = _orders.fold<int>(0, (n, o) => n + ((o['unreadMessages'] as num?)?.toInt() ?? 0));
+    return MovaCard(
+      onTap: _openHistory,
+      child: Row(
+        children: [
+          Badge(
+            isLabelVisible: unread > 0,
+            label: Text('$unread'),
+            child: const Icon(Icons.history, color: MovaColors.violet),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(tr('Mes commandes et messages'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text(
+                  unread > 0
+                      ? trf('{count} nouveau(x) message(s) de l’agent', {'count': '$unread'})
+                      : trf('{count} commande(s) — historique et chat avec l’agent', {'count': '${_orders.length}'}),
+                  style: TextStyle(fontSize: 13, color: unread > 0 ? MovaColors.violet : MovaColors.textSecondary),
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right),
+        ],
+      ),
+    );
+  }
+
   Widget _line(String label, String value, {bool bold = false}) {
     final style = TextStyle(fontWeight: bold ? FontWeight.w700 : FontWeight.w400);
     return Padding(
@@ -547,54 +592,6 @@ class _ElectricityScreenState extends ConsumerState<ElectricityScreen> {
         children: [
           Expanded(child: Text(label, style: style)),
           Text(value, style: style),
-        ],
-      ),
-    );
-  }
-}
-
-class _OrderTile extends StatelessWidget {
-  const _OrderTile({required this.order, required this.onChanged});
-
-  final Map<String, dynamic> order;
-  final VoidCallback onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final status = order['status']?.toString() ?? '';
-    final color = switch (status) {
-      'COMPLETED' => MovaColors.green,
-      'REFUNDED' || 'REFUND_PENDING' => MovaColors.violet,
-      'CANCELLED' => MovaColors.textMuted,
-      'AWAITING_PAYMENT' => MovaColors.orange,
-      _ => MovaColors.gold,
-    };
-    return MovaCard(
-      margin: const EdgeInsets.only(bottom: 8),
-      onTap: () async {
-        await Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => ElectricityOrderScreen(orderId: order['id'].toString())),
-        );
-        onChanged();
-      },
-      child: Row(
-        children: [
-          Icon(Icons.bolt, color: color),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${electricityAmount(order, 'amountUsd', 'amountCdf')} — ${order['meterNumber'] ?? ''}',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                Text(tr(order['statusLabel']?.toString() ?? status), style: TextStyle(color: color, fontSize: 13)),
-              ],
-            ),
-          ),
-          const Icon(Icons.chevron_right),
         ],
       ),
     );

@@ -53,13 +53,17 @@ export function AuthenticatedMedia({
   alt,
   className,
   fallback,
+  zoomable = false,
 }: {
   url?: string | null;
   alt: string;
   className?: string;
   fallback?: string;
+  /** Clic : la photo s'ouvre en grand (reçus, photos du chat), pour lire les écrits. */
+  zoomable?: boolean;
 }) {
   const [src, setSrc] = useState<string | null>(null);
+  const [zoomed, setZoomed] = useState(false);
   const [failed, setFailed] = useState(false);
   const [isPdf, setIsPdf] = useState(false);
 
@@ -124,13 +128,58 @@ export function AuthenticatedMedia({
     );
   }
 
+  if (!zoomable) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={src} alt={alt} className={className} onError={() => setFailed(true)} />
+    );
+  }
+
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={src}
-      alt={alt}
-      className={className}
-      onError={() => setFailed(true)}
-    />
+    <>
+      <button type="button" onClick={() => setZoomed(true)} className="block cursor-zoom-in" title="Agrandir">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={src} alt={alt} className={className} onError={() => setFailed(true)} />
+      </button>
+      {zoomed ? <PhotoLightbox src={src} alt={alt} onClose={() => setZoomed(false)} /> : null}
+    </>
+  );
+}
+
+/** Photo en plein écran : clic pour zoomer davantage, Échap ou ✕ pour fermer. */
+function PhotoLightbox({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
+  const [big, setBig] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-[100] flex flex-col bg-black/90" role="dialog" aria-modal="true" aria-label={alt}>
+      <div className="flex items-center justify-end gap-4 p-3 text-sm text-white">
+        <span className="mr-auto text-white/70">{big ? "Cliquez pour réduire" : "Cliquez sur la photo pour zoomer"}</span>
+        <a href={src} target="_blank" rel="noreferrer" className="underline">
+          Ouvrir dans un onglet
+        </a>
+        <button type="button" onClick={onClose} className="rounded-full bg-white/10 px-3 py-1 text-lg" aria-label="Fermer">
+          ✕
+        </button>
+      </div>
+      <div className="flex-1 overflow-auto" onClick={(e) => e.target === e.currentTarget && onClose()}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={src}
+          alt={alt}
+          onClick={() => setBig((b) => !b)}
+          className={
+            big
+              ? "mx-auto max-w-none w-[200%] sm:w-auto sm:max-w-none cursor-zoom-out"
+              : "mx-auto max-h-[calc(100dvh-4rem)] max-w-full object-contain cursor-zoom-in"
+          }
+        />
+      </div>
+    </div>
   );
 }

@@ -14,6 +14,7 @@ import '../../core/widgets/mova_widgets.dart';
 import '../booking/payment_screen.dart';
 import 'electricity_money.dart';
 import 'electricity_chat_screen.dart';
+import 'electricity_photo_viewer.dart';
 import 'electricity_screen.dart';
 
 /// Suivi d'une commande de courant : paiement, agent au guichet, code de recharge, reçu.
@@ -269,22 +270,8 @@ class _ElectricityOrderScreenState extends ConsumerState<ElectricityOrderScreen>
   }
 
   void _showPhoto(String url) {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => Dialog(
-        insetPadding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Align(
-              alignment: Alignment.topRight,
-              child: IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
-            ),
-            InteractiveViewer(child: _receiptImage(url)),
-          ],
-        ),
-      ),
-    );
+    final headers = _token == null || _token!.isEmpty ? null : {'Authorization': 'Bearer $_token'};
+    showElectricityPhoto(context, url, headers: headers);
   }
 
   Widget _line(String label, String value, {bool bold = false}) {

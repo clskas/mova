@@ -36,8 +36,10 @@ export class ElectricityController {
 
   @Get('orders')
   @ApiOperation({ summary: 'Mes commandes de courant' })
-  list(@Request() req: { user: { id: string } }) {
-    return this.electricity.listMine(req.user.id);
+  async list(@Request() req: { user: { id: string } }) {
+    const orders = await this.electricity.listMine(req.user.id);
+    const unread = await this.chat.unreadForClient(orders.map((o) => o.id));
+    return orders.map((o) => ({ ...o, unreadMessages: unread.get(o.id) ?? 0 }));
   }
 
   @Get('orders/:id')

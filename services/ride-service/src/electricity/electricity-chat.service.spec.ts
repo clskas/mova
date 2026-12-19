@@ -78,7 +78,9 @@ describe('ElectricityChatService', () => {
     await chat.sendFromAgent('o1', { id: 'agent1', name: 'Jean Agent' }, { text: 'Je vérifie' });
     expect(published[0]).toMatchObject({ serviceType: 'ELECTRICITY', userId: 'client1' });
     expect(published[0].message).toContain('Je vérifie');
+    expect((await chat.unreadForClient(['o1'])).get('o1')).toBe(1);
     const view = await chat.listForClient('client1', 'o1');
+    expect((await chat.unreadForClient(['o1'])).get('o1')).toBeUndefined();
     expect(view.messages.map((m) => m.senderName)).toEqual(['Client', 'Agent SENGA']);
     expect((await chat.listForAgent('o1')).messages[1].senderName).toBe('Jean Agent');
   });

@@ -299,7 +299,7 @@ export class ElectricityService implements OnApplicationBootstrap {
     const rows = await this.prisma.electricityOrder.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },
-      take: 30,
+      take: 100,
     });
     const synced = await this.syncPaid(rows);
     return synced.map((o) => this.formatForClient(o));

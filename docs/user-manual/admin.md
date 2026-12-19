@@ -244,6 +244,7 @@ Utilisateurs → compte staff (rôle Support) → cocher seulement **« Sombela 
     - **Renvoyer le SMS** est aussi disponible sur toute commande terminée (client qui a perdu le SMS, test de l'envoi). La commande indique si le SMS du code est parti.
     - **Le client a-t-il son code ?** La commande terminée affiche l'heure où le SMS a été **accepté par l'opérateur** (et le nombre d'envois) — l'opérateur ne confirme pas l'arrivée sur le téléphone. La preuve sûre est la ligne verte **« Code vu par le client dans l'app le … »**, notée dès que le client ouvre sa commande dans SENGA. Sans elle, appelez le client ou renvoyez le SMS.
    - **Chat avec le client** : le bouton **Discuter avec le client** sur la commande ouvre le chat (texte et photos), de la commande payée jusqu'à 48 h après la fin. Un message du client non lu apparaît en rouge sur la commande et dans l'onglet **Messages clients**. Le client voit « Agent SENGA », pas votre nom, et reçoit une notification à chaque réponse.
+   - **Photos** (reçu, photos du chat) : cliquez dessus pour les ouvrir en grand ; cliquez encore pour zoomer, Échap ou ✕ pour fermer.
    - **Historique** : les commandes passées, terminées ou remboursées, entre deux dates (les 30 derniers jours par défaut). L'agent rattaché à une ville voit celles de sa ville.
 4. Photo oubliée : **Ajouter la photo** sur la commande terminée.
 5. Achat impossible (compteur inconnu…) : **Impossible** + la raison. Le client est **remboursé automatiquement** sur son portefeuille SENGA (en FC, au taux de sa commande s'il a payé en $).

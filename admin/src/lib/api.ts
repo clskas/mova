@@ -3542,12 +3542,30 @@ export async function fetchPnl(opts?: { days?: number; city?: string | null; fro
   }>(`/api/admin/pnl?${params}`);
 }
 
+export type AuditCategory = "withdraw" | "money";
+export type AuditEntry = {
+  id: string;
+  actorUserId: string;
+  actorName?: string | null;
+  actorPhone?: string | null;
+  actorRole?: string | null;
+  action: string;
+  resourceType: string;
+  resourceId?: string | null;
+  targetName?: string | null;
+  createdAt: string;
+  ip?: string | null;
+  meta?: unknown;
+};
+
 export async function fetchAuditLog(opts?: {
   skip?: number;
   take?: number;
   action?: string;
   from?: string;
   to?: string;
+  actorUserId?: string;
+  category?: AuditCategory;
 }) {
   const params = new URLSearchParams({
     skip: String(opts?.skip ?? 0),
@@ -3556,18 +3574,15 @@ export async function fetchAuditLog(opts?: {
   if (opts?.action) params.set("action", opts.action);
   if (opts?.from) params.set("from", opts.from);
   if (opts?.to) params.set("to", opts.to);
-  return apiFetch<{
-    data: Array<{
-      id: string;
-      actorUserId: string;
-      action: string;
-      resourceType: string;
-      resourceId?: string | null;
-      createdAt: string;
-      meta?: unknown;
-    }>;
-    total: number;
-  }>(`/api/admin/audit?${params}`);
+  if (opts?.actorUserId) params.set("actorUserId", opts.actorUserId);
+  if (opts?.category) params.set("category", opts.category);
+  return apiFetch<{ data: AuditEntry[]; total: number }>(`/api/admin/audit?${params}`);
+}
+
+export async function fetchAuditActors() {
+  return apiFetch<
+    Array<{ id: string; phone?: string | null; role?: string | null; name?: string }>
+  >("/api/admin/audit/actors");
 }
 
 export async function fetchBlacklist(opts?: { skip?: number; take?: number; type?: string; q?: string }) {

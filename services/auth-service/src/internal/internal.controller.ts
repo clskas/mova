@@ -235,8 +235,10 @@ export class InternalController {
     @Query('resourceType') resourceType?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('category') category?: string,
   ) {
     return this.moderation.listAudit({
+      category,
       skip: Number(skip ?? 0),
       take: Number(take ?? 50),
       actorUserId,

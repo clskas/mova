@@ -1,11 +1,14 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { INTERNAL_API_KEY, MovaErrorCode, MovaHttpException, resolveCityFromCoords, serviceUrl } from '@mova/shared';
+import { INTERNAL_API_KEY, MOVA_PLATFORM_USER_ID, MovaErrorCode, MovaHttpException, resolveCityFromCoords, serviceUrl } from '@mova/shared';
 
 type MovaService = 'auth' | 'ride' | 'driver' | 'payment' | 'notification';
 
 /**
  * Ops aggregation for admin console: inbox, search, fleet map, scores, SLA, P&L, alerts.
  */
+/** Audit resources whose id is a user (wallet of that user). */
+const AUDIT_USER_RESOURCES = new Set(['wallet', 'users', 'drivers', 'partner-advances']);
+
 @Injectable()
 export class OpsService {
   private headers = { 'x-internal-api-key': INTERNAL_API_KEY };
@@ -57,8 +60,71 @@ export class OpsService {
     }).catch(() => null);
   }
 
-  listAudit(qs: URLSearchParams) {
-    return this.fetchJson('auth', `/internal/audit?${qs}`);
+  /**
+   * Journal d'audit lisible : nom, téléphone et rôle de l'agent, et nom du compte visé
+   * (portefeuille d'un utilisateur, trésorerie SENGA).
+   */
+  async listAudit(qs: URLSearchParams) {
+    const page = await this.fetchJson<{
+      data: Array<{ actorUserId: string; resourceId?: string | null; resourceType?: string; [k: string]: unknown }>;
+      total: number;
+      skip: number;
+      take: number;
+    }>('auth', `/internal/audit?${qs}`);
+    const ids = new Set<string>();
+    for (const r of page.data ?? []) {
+      ids.add(r.actorUserId);
+      if (r.resourceId && r.resourceId !== MOVA_PLATFORM_USER_ID && AUDIT_USER_RESOURCES.has(String(r.resourceType))) {
+        ids.add(r.resourceId);
+      }
+    }
+    const people = await this.peopleById([...ids]);
+    return {
+      ...page,
+      data: (page.data ?? []).map((r) => {
+        const actor = people.get(r.actorUserId);
+        const targetName =
+          r.resourceId === MOVA_PLATFORM_USER_ID
+            ? 'Trésorerie SENGA'
+            : r.resourceId && AUDIT_USER_RESOURCES.has(String(r.resourceType))
+              ? (people.get(r.resourceId)?.name ?? null)
+              : null;
+        return {
+          ...r,
+          actorName: actor?.name ?? null,
+          actorPhone: actor?.phone ?? null,
+          actorRole: actor?.role ?? null,
+          targetName,
+        };
+      }),
+    };
+  }
+
+  /** Staff accounts for the « agent » filter. */
+  listAuditActors() {
+    return this.fetchJson('auth', '/internal/users/ops-staff');
+  }
+
+  private async peopleById(ids: string[]) {
+    const map = new Map<string, { name: string; phone: string | null; role: string | null }>();
+    await Promise.all(
+      ids.map(async (id) => {
+        try {
+          const u = await this.fetchJson<{
+            firstName?: string | null;
+            lastName?: string | null;
+            phone?: string | null;
+            publicId?: string | null;
+            role?: string | null;
+          }>('auth', `/internal/users/${id}`);
+          const name = [u.firstName, u.lastName].filter(Boolean).join(' ').trim();
+          map.set(id, { name: name || u.phone || u.publicId || '—', phone: u.phone?.trim() || null, role: u.role ?? null });
+        } catch {
+          // Compte supprimé : l'identifiant reste affiché.
+        }
+      }),
+    );
+    return map;
   }
 
   listBlacklist(qs: URLSearchParams) {

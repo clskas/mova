@@ -575,7 +575,7 @@ function OrderCard({
             </div>
           )}
           {o.receiptPhotoUrl ? (
-            <AuthenticatedMedia url={o.receiptPhotoUrl} alt="Reçu Enka" className="max-h-48 rounded-lg border" />
+            <AuthenticatedMedia url={o.receiptPhotoUrl} alt="Reçu Enka" className="max-h-48 rounded-lg border" zoomable />
           ) : null}
           {!readOnly ? (
             <BtnGhost onClick={onPhoto}>{o.receiptPhotoUrl ? "Remplacer la photo du reçu" : "Ajouter la photo du reçu"}</BtnGhost>
@@ -817,7 +817,7 @@ function ChatModal({ order, readOnly, onClose }: { order: ElectricityOrder | nul
                     {m.fromAgent ? m.senderName ?? "Agent" : "Client"} · {formatDate(m.createdAt)}
                   </div>
                   {m.photoUrl ? (
-                    <AuthenticatedMedia url={m.photoUrl} alt="Photo" className="my-1 max-h-48 rounded-lg" />
+                    <AuthenticatedMedia url={m.photoUrl} alt="Photo" className="my-1 max-h-48 rounded-lg" zoomable />
                   ) : null}
                   {m.text ? <div className="whitespace-pre-wrap">{m.text}</div> : null}
                 </div>

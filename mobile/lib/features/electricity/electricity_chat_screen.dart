@@ -12,6 +12,7 @@ import '../../core/i18n/i18n.dart';
 import '../../core/theme/mova_colors.dart';
 import '../../core/widgets/mova_screen.dart';
 import '../../core/widgets/mova_widgets.dart';
+import 'electricity_photo_viewer.dart';
 
 /// Chat entre le client et l'agent SENGA sur une commande de courant
 /// (ouvert du paiement jusqu'à 48 h après la fin).
@@ -210,7 +211,9 @@ class _ElectricityChatScreenState extends ConsumerState<ElectricityChatScreen> {
             if (photo != null && photo.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
-                child: ClipRRect(
+                child: GestureDetector(
+                  onTap: () => showElectricityPhoto(context, photo, headers: headers),
+                  child: ClipRRect(
                   borderRadius: BorderRadius.circular(10),
                   child: Image.network(
                     MarketConfig.resolveMediaUrl(photo),
@@ -219,6 +222,7 @@ class _ElectricityChatScreenState extends ConsumerState<ElectricityChatScreen> {
                     fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => const Icon(Icons.image_not_supported_outlined),
                   ),
+                ),
                 ),
               ),
             if (text.isNotEmpty) Text(text, style: TextStyle(color: mine ? Colors.white : null)),

@@ -153,6 +153,17 @@ export class ElectricityChatService {
     return new Map(groups.map((g) => [g.orderId, g._count._all]));
   }
 
+  /** Messages de l'agent pas encore lus par le client, par commande (liste « Mes commandes » de l'app). */
+  async unreadForClient(orderIds: string[]): Promise<Map<string, number>> {
+    if (orderIds.length === 0) return new Map();
+    const groups = await this.prisma.electricityChatMessage.groupBy({
+      by: ['orderId'],
+      where: { orderId: { in: orderIds }, senderRole: 'AGENT', readByClientAt: null },
+      _count: { _all: true },
+    });
+    return new Map(groups.map((g) => [g.orderId, g._count._all]));
+  }
+
   /** Commandes avec des messages client non lus (pour la file des agents). */
   async ordersWithUnread(): Promise<string[]> {
     const groups = await this.prisma.electricityChatMessage.groupBy({

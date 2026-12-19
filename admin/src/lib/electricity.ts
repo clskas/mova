@@ -46,6 +46,11 @@ export type ElectricityOrder = {
   vendSource: "COUNTER" | "RESELLER" | "API" | null;
   /** false = le SMS du code n'est pas parti (crédit SMS épuisé…). */
   codeSmsSent: boolean | null;
+  /** Dernier SMS du code accepté par le fournisseur (pas une preuve de réception). */
+  codeSmsAt?: string | null;
+  codeSmsCount?: number;
+  /** Première ouverture du code par le client dans l'app : la preuve qu'il l'a. */
+  codeViewedAt?: string | null;
   /** Message prêt à envoyer par WhatsApp. */
   codeMessage: string | null;
   /** Chat ouvert (du paiement à 48 h après la fin). */

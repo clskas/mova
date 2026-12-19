@@ -1365,6 +1365,11 @@ model ElectricityOrder {
   failureReason    String?
   /// Le SMS avec le code est-il parti ? false = l'opérateur l'a refusé (crédit SMS épuisé…) : l'agent l'envoie autrement.
   codeSmsSent      Boolean?
+  /// Dernier SMS du code accepté par le fournisseur, et nombre d'envois réussis.
+  codeSmsAt        DateTime?
+  codeSmsCount     Int                    @default(0)
+  /// Première fois que le client a ouvert la commande avec le code dans l'app.
+  codeViewedAt     DateTime?
   /// Origine du code : COUNTER (guichet, argent de l'agent), RESELLER (portail revendeur SENGA), API (automatique).
   vendSource       String?
   paidAt           DateTime?

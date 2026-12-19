@@ -309,6 +309,12 @@ export class ElectricityService implements OnApplicationBootstrap {
     const order = await this.prisma.electricityOrder.findUnique({ where: { id } });
     if (!order || order.userId !== userId) fail('Commande introuvable.', HttpStatus.NOT_FOUND);
     const [synced] = await this.syncPaid([order]);
+    if (synced.status === ElectricityOrderStatus.COMPLETED && synced.rechargeCode && !synced.codeViewedAt) {
+      // Preuve pour l'agent : le client a ouvert sa commande avec le code dans l'app.
+      await this.prisma.electricityOrder
+        .updateMany({ where: { id: synced.id, codeViewedAt: null }, data: { codeViewedAt: new Date() } })
+        .catch((e) => this.logger.warn(`code viewed ${synced.id}: ${(e as Error).message}`));
+    }
     return this.formatForClient(synced);
   }
 
@@ -626,6 +632,9 @@ export class ElectricityService implements OnApplicationBootstrap {
       agentShareCdf: o.agentShareCdf,
       vendSource: o.vendSource,
       codeSmsSent: o.codeSmsSent,
+      codeSmsAt: o.codeSmsAt,
+      codeSmsCount: o.codeSmsCount,
+      codeViewedAt: o.codeViewedAt,
       /** Message prêt à envoyer par WhatsApp si le SMS n'est pas parti. */
       codeMessage: o.status === ElectricityOrderStatus.COMPLETED && o.rechargeCode ? this.codeMessage(o) : null,
       updatedAt: o.updatedAt,
@@ -942,7 +951,10 @@ export class ElectricityService implements OnApplicationBootstrap {
   private async saveSmsResult(id: string, sent: boolean | null) {
     if (sent === null) return;
     await this.prisma.electricityOrder
-      .update({ where: { id }, data: { codeSmsSent: sent } })
+      .update({
+        where: { id },
+        data: sent ? { codeSmsSent: true, codeSmsAt: new Date(), codeSmsCount: { increment: 1 } } : { codeSmsSent: false },
+      })
       .catch((e) => this.logger.warn(`sms flag ${id}: ${(e as Error).message}`));
   }
 

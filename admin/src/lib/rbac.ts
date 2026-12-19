@@ -223,6 +223,8 @@ const ROLE_WRITE: Record<AdminRole, AdminSection[]> = {
 };
 
 export type NavItem = {
+  /** Visible only by the super admin (page checks it too). */
+  superAdminOnly?: boolean;
   href: string;
   label: string;
   short: string;
@@ -267,6 +269,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/portefeuille", label: "Portefeuille", short: "Portef.", section: "portefeuille" },
   { href: "/controle-comptes", label: "Contrôle des comptes", short: "Contrôle", section: "portefeuille" },
   { href: "/hub-paiement", label: "Hub de paiement", short: "Hub", section: "portefeuille" },
+  { href: "/recharges-portefeuille", label: "Recharges du portefeuille", short: "Recharges", section: "portefeuille", superAdminOnly: true },
   { href: "/litiges", label: "Litiges", short: "Litiges", section: "litiges" },
   { href: "/fraude", label: "Fraude", short: "Fraude", section: "fraude" },
   { href: "/blacklist", label: "Liste noire", short: "Blacklist", section: "blacklist" },
@@ -332,7 +335,9 @@ export function canWriteSection(
 }
 
 export function navForRole(role: AdminRole, accessLevelIds?: string[] | null): NavItem[] {
-  return NAV_ITEMS.filter((item) => canAccessSection(role, item.section, accessLevelIds));
+  return NAV_ITEMS.filter(
+    (item) => (!item.superAdminOnly || role === "SUPER_ADMIN") && canAccessSection(role, item.section, accessLevelIds),
+  );
 }
 
 export function sectionFromPath(pathname: string): AdminSection | null {

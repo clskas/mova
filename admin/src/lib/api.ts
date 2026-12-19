@@ -3841,3 +3841,47 @@ export async function fetchHubAdminPayments(f: HubAdminFilters = {}) {
     `/api/admin/hub-paiement/payments?${hubAdminParams(f)}`,
   );
 }
+
+/** Recharges du portefeuille de tous les utilisateurs — SuperAdmin. */
+export type WalletTopUpRowStatus = "COMPLETED" | "PENDING" | "FAILED" | "CANCELLED";
+export type WalletTopUpOperator = "MPESA" | "AIRTEL" | "ORANGE" | "AFRIMONEY" | "OTHER";
+export type WalletTopUpFilters = {
+  from?: string;
+  to?: string;
+  status?: WalletTopUpRowStatus;
+  operator?: WalletTopUpOperator;
+  q?: string;
+  minCdf?: number;
+  maxCdf?: number;
+  skip?: number;
+  take?: number;
+};
+export type WalletTopUp = {
+  id: string;
+  userId: string;
+  userName: string | null;
+  userPhone: string | null;
+  userRole: string | null;
+  userPublicId: string | null;
+  walletBalanceCdf: number;
+  amountCdf: number;
+  status: WalletTopUpRowStatus;
+  operator: WalletTopUpOperator;
+  description: string | null;
+  reference: string | null;
+  createdAt: string;
+};
+export type WalletTopUpPage = {
+  data: WalletTopUp[];
+  total: number;
+  skip: number;
+  take: number;
+  totals: Record<WalletTopUpRowStatus, { count: number; amountCdf: number }> | null;
+  searchMatched?: number;
+};
+
+export async function fetchWalletTopUps(f: WalletTopUpFilters = {}) {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== null && String(v) !== "") p.set(k, String(v));
+  return apiFetch<WalletTopUpPage>(`/api/admin/recharges-portefeuille?${p}`);
+}

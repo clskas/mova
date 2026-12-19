@@ -2495,6 +2495,70 @@ export class AdminService {
     return this.proxy('payment', `/internal/serdipay/usd-withdraw`, { method: 'POST', body: JSON.stringify(body) });
   }
   /** Payment hub back office (all apps), read-only: `summary` or `payments`. */
+  /**
+   * Super admin : recharges du portefeuille de tous les utilisateurs. `q` (nom, téléphone, ID SENGA)
+   * est résolu en comptes chez auth (100 au plus), puis filtré chez payment.
+   */
+  async listWalletTopUps(query: Record<string, string | undefined>) {
+    const params = new URLSearchParams();
+    for (const k of ['from', 'to', 'status', 'operator', 'minCdf', 'maxCdf', 'skip', 'take']) {
+      const v = query[k];
+      if (v != null && String(v).trim() !== '') params.set(k, String(v).trim());
+    }
+    const search = query.q?.trim();
+    if (search) {
+      const found = await this.fetchJson<{ data?: Array<{ id: string }> }>(
+        'auth',
+        `/internal/users?${new URLSearchParams({ search, take: '100', includePlayPrelaunch: 'true' })}`,
+      );
+      const ids = (found.data ?? []).map((u) => u.id);
+      if (ids.length === 0) {
+        return { data: [], total: 0, skip: 0, take: Number(query.take ?? 50) || 50, totals: null, searchMatched: 0 };
+      }
+      params.set('userIds', ids.join(','));
+    }
+    const page = await this.fetchJson<{
+      data: Array<{ userId: string; [k: string]: unknown }>;
+      total: number;
+      skip: number;
+      take: number;
+      totals: unknown;
+    }>('payment', `/internal/wallet-topups?${params}`);
+    const userIds = [...new Set(page.data.map((t) => t.userId))];
+    const users = new Map<string, { name: string; phone: string | null; role: string | null; publicId: string | null }>();
+    await Promise.all(
+      userIds.map(async (id) => {
+        try {
+          const u = await this.fetchJson<{
+            firstName?: string | null;
+            lastName?: string | null;
+            phone?: string | null;
+            publicId?: string | null;
+            role?: string | null;
+          }>('auth', `/internal/users/${id}`);
+          users.set(id, {
+            name: this.formatUserDisplayName({ ...u, phone: u.phone ?? undefined, publicId: u.publicId ?? undefined }),
+            phone: u.phone?.trim() || null,
+            role: u.role ?? null,
+            publicId: u.publicId ?? null,
+          });
+        } catch {
+          users.set(id, { name: `${id.slice(0, 8)}…`, phone: null, role: null, publicId: null });
+        }
+      }),
+    );
+    return {
+      ...page,
+      data: page.data.map((t) => ({
+        ...t,
+        userName: users.get(t.userId)?.name ?? null,
+        userPhone: users.get(t.userId)?.phone ?? null,
+        userRole: users.get(t.userId)?.role ?? null,
+        userPublicId: users.get(t.userId)?.publicId ?? null,
+      })),
+      ...(search ? { searchMatched: userIds.length } : {}),
+    };
+  }
   hubAdmin(what: 'summary' | 'payments', query: Record<string, string | undefined>) {
     const q = new URLSearchParams();
     for (const [k, v] of Object.entries(query)) if (v != null && String(v).trim() !== '') q.set(k, String(v).trim());

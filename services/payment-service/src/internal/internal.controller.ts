@@ -10,6 +10,8 @@ import { IsArray, IsBoolean, IsEnum, IsInt, IsNumber, IsOptional, IsString, Min 
 import { Type } from 'class-transformer';
 import { InternalApiGuard } from '../common/internal-api.guard';
 import { WalletService } from '../wallet/wallet.service';
+import { listWalletTopUps } from '../wallet/wallet-topups-admin';
+import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { RentalPayoutService } from '../payouts/rental-payout.service';
 import { MoneyControlService } from '../controls/money-control.service';
@@ -113,6 +115,7 @@ export class InternalController {
     private moneyControl: MoneyControlService,
     private usdTest: SerdiPayUsdTestService,
     private hubAdmin: HubAdminProxyService,
+    private prisma: PrismaService,
   ) {}
 
   @Get('money-control/latest')
@@ -179,6 +182,23 @@ export class InternalController {
     @Query('kind') kind?: string,
   ) {
     return this.wallet.listTransactionsAdmin(Number(skip ?? 0), Number(take ?? 50), userId, kind);
+  }
+
+  /** Super admin : recharges du portefeuille de tous les utilisateurs, filtres et totaux. */
+  @Get('wallet-topups')
+  walletTopUps(@Query() q: Record<string, string | undefined>) {
+    const num = (v?: string) => (v != null && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined);
+    return listWalletTopUps(this.prisma, {
+      from: q.from,
+      to: q.to,
+      status: q.status,
+      operator: q.operator,
+      userIds: q.userIds != null ? q.userIds.split(',').map((s) => s.trim()).filter(Boolean) : undefined,
+      minCdf: num(q.minCdf),
+      maxCdf: num(q.maxCdf),
+      skip: num(q.skip),
+      take: num(q.take),
+    });
   }
 
   /** Revenu SENGA hors commission de course (ex. frais du courant prépayé), idempotent par référence. */

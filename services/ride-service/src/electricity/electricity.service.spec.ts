@@ -70,7 +70,10 @@ function memoryPrisma() {
     }),
     update: jest.fn(async ({ where, data }: { where: { id: string }; data: Partial<Row> }) => {
       const r = rows.get(where.id)!;
-      Object.assign(r, data);
+      for (const [k, v] of Object.entries(data)) {
+        const inc = v && typeof v === 'object' && 'increment' in (v as object) ? (v as unknown as { increment: number }).increment : null;
+        (r as Record<string, unknown>)[k] = inc === null ? v : (Number((r as Record<string, unknown>)[k]) || 0) + inc;
+      }
       return r;
     }),
   };
@@ -271,6 +274,24 @@ describe('ElectricityService', () => {
       expect((await service.getMine('user-1', created.id)).rechargeCode).toBeNull();
       await service.complete(created.id, agentA, { rechargeCode: '1234 5678 9012' });
       expect((await service.getMine('user-1', created.id)).rechargeCode).toBe('1234 5678 9012');
+    });
+
+    it('preuve pour l’agent : heure du SMS, nombre d’envois, code vu dans l’app', async () => {
+      const created = await paidOrder();
+      await service.complete(created.id, agentA, { rechargeCode: '1234 5678 9012' });
+      let row = db.rows.get(created.id)!;
+      expect(row.codeSmsCount).toBe(1);
+      expect(row.codeSmsAt).toBeInstanceOf(Date);
+      expect(row.codeViewedAt ?? null).toBeNull();
+      await service.resendCodeSms(created.id, agentA);
+      expect(db.rows.get(created.id)!.codeSmsCount).toBe(2);
+      await service.getMine('user-1', created.id);
+      row = db.rows.get(created.id)!;
+      const seen = row.codeViewedAt;
+      expect(seen).toBeInstanceOf(Date);
+      await service.getMine('user-1', created.id);
+      expect(db.rows.get(created.id)!.codeViewedAt).toBe(seen);
+      expect(service.formatForAgent(row, agentA)).toMatchObject({ codeSmsCount: 2, codeViewedAt: seen });
     });
 
     it('infos de paiement : total, prépayé (pas d’espèces), sans chauffeur', async () => {

@@ -523,6 +523,15 @@ function OrderCard({
               </span>
             ) : null}
           </div>
+          <div
+            className={`rounded-lg px-3 py-2 text-xs ${
+              o.codeViewedAt ? "bg-emerald-50 text-emerald-800" : "bg-gray-50 text-gray-600"
+            }`}
+          >
+            {o.codeViewedAt
+              ? `✓ Code vu par le client dans l’app le ${formatDate(o.codeViewedAt)}.`
+              : "Le client n’a pas encore ouvert le code dans l’app (il peut l’avoir reçu par SMS)."}
+          </div>
           {o.codeSmsSent === false ? (
             <div className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 space-y-2">
               <div>
@@ -551,7 +560,11 @@ function OrderCard({
             <div className="flex flex-wrap items-center gap-2 text-xs text-gray-600">
               <span>
                 {o.codeSmsSent === true
-                  ? "SMS du code envoyé au client."
+                  ? o.codeSmsAt
+                    ? `SMS accepté par l’opérateur le ${formatDate(o.codeSmsAt)}${
+                        (o.codeSmsCount ?? 0) > 1 ? ` (${o.codeSmsCount} envois)` : ""
+                      }.`
+                    : "SMS du code envoyé au client."
                   : "SMS du code : pas d’information (commande d’avant l’envoi automatique)."}
               </span>
               {!readOnly ? (

@@ -291,3 +291,4 @@ Droits : **« Avances chez les partenaires — voir les soldes »** (lecture) et
 5. La liste montre le solde de chaque partenaire, ceux sous le seuil et ce que SENGA doit aux partenaires en négatif. Le détail donne le **relevé du mois** imprimable.
 6. Décochez **Activée** pour mettre une avance en pause : le partenaire est payé normalement et le solde reste intact.
 7. Le partenaire voit son solde et son relevé dans son portail (**Revenus**).
+8. **Enka (Sombela nga Courant)** apparaît aussi en haut de la page : c'est le crédit courant que SENGA achète d'avance chez Enka, déduit à chaque code envoyé à un client. Son solde est compté dans les totaux. Cliquez dessus pour ouvrir le relevé complet (**Courant Enka → Solde SENGA chez Enka**), où se font les achats de crédit et les corrections. Visible par le super admin et l'admin.

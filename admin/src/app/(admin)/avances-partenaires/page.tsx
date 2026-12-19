@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useAdmin } from "@/components/AdminProvider";
 import { AuthenticatedMedia } from "@/components/AuthenticatedMedia";
 import { BtnPrimary, Card, ErrorBanner, FieldLabel, LoadingState, PageHeader, SelectInput, TextInput } from "@/components/ui";
 import { formatCdf } from "@/lib/api";
+import { fetchVendorStatement, type VendorStatement } from "@/lib/electricity";
 import {
   DEPOSIT_METHODS,
   ENTRY_LABEL,
@@ -32,6 +34,8 @@ function toAmount(v: string) {
 export default function PartnerAdvancesPage() {
   const { canAccess } = useAdmin();
   const canManage = canAccess("avances-partenaires-gestion");
+  const canSeeEnka = canAccess("courant-enka-solde");
+  const [enka, setEnka] = useState<VendorStatement | null>(null);
   const [accounts, setAccounts] = useState<PartnerAdvanceAccount[] | null>(null);
   const [totals, setTotals] = useState<Totals | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -47,7 +51,13 @@ export default function PartnerAdvancesPage() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Chargement impossible.");
     }
-  }, []);
+    // Enka (Sombela nga Courant) : crédit revendeur acheté d'avance par SENGA, suivi à part.
+    if (canSeeEnka) {
+      fetchVendorStatement(currentKinshasaMonth())
+        .then(setEnka)
+        .catch(() => setEnka(null));
+    }
+  }, [canSeeEnka]);
 
   useEffect(() => {
     load();
@@ -74,9 +84,20 @@ export default function PartnerAdvancesPage() {
 
       {totals && (
         <div className="grid gap-3 sm:grid-cols-3">
-          <Stat label="Argent SENGA chez les partenaires" value={formatCdf(totals.balanceCdf)} />
-          <Stat label="SENGA doit aux partenaires (avance dépassée)" value={formatCdf(totals.owedToPartnersCdf)} warn={totals.owedToPartnersCdf > 0} />
-          <Stat label="Soldes sous le seuil d’alerte" value={String(totals.lowCount)} warn={totals.lowCount > 0} />
+          <Stat
+            label={enka ? "Argent SENGA chez les partenaires (Enka compris)" : "Argent SENGA chez les partenaires"}
+            value={formatCdf(totals.balanceCdf + Math.max(enka?.balanceCdf ?? 0, 0))}
+          />
+          <Stat
+            label="SENGA doit aux partenaires (avance dépassée)"
+            value={formatCdf(totals.owedToPartnersCdf + Math.max(-(enka?.balanceCdf ?? 0), 0))}
+            warn={totals.owedToPartnersCdf > 0 || (enka?.balanceCdf ?? 0) < 0}
+          />
+          <Stat
+            label="Soldes sous le seuil d’alerte"
+            value={String(totals.lowCount + (enka?.low ? 1 : 0))}
+            warn={totals.lowCount > 0 || !!enka?.low}
+          />
           {(totals.disputedCount ?? 0) > 0 && (
             <Stat label="Dépôts contestés par un partenaire" value={String(totals.disputedCount)} warn />
           )}
@@ -94,6 +115,8 @@ export default function PartnerAdvancesPage() {
           }}
         />
       )}
+
+      {enka && <EnkaAdvance enka={enka} />}
 
       {!accounts ? (
         <LoadingState />
@@ -138,6 +161,30 @@ export default function PartnerAdvancesPage() {
         </Card>
       )}
     </div>
+  );
+}
+
+/** Enka : SENGA achète d’avance du crédit courant ; chaque code envoyé à un client est déduit. */
+function EnkaAdvance({ enka }: { enka: VendorStatement }) {
+  return (
+    <Card className="overflow-hidden">
+      <Link href="/courant-enka/solde" className="px-4 py-3 flex items-center justify-between gap-4 hover:bg-gray-50">
+        <div className="min-w-0">
+          <p className="font-medium text-[#1A1A2E] truncate">Enka — Sombela nga Courant</p>
+          <p className="text-xs text-gray-500">
+            Crédit courant acheté d’avance par SENGA · alerte sous {formatCdf(enka.lowThresholdCdf)}
+            {enka.month ? ` · ce mois : ${formatCdf(enka.month.inCdf)} achetés, ${enka.month.salesCount} recharges clients` : ""}
+          </p>
+        </div>
+        <div className="text-right shrink-0">
+          <p className={`font-semibold ${enka.balanceCdf < 0 ? "text-red-700" : enka.low ? "text-amber-700" : "text-[#1A1A2E]"}`}>
+            {formatCdf(enka.balanceCdf)}
+          </p>
+          {enka.low && <p className="text-xs text-amber-700">Solde bas — racheter du crédit</p>}
+          <p className="text-xs text-[#6C63FF]">Voir le relevé →</p>
+        </div>
+      </Link>
+    </Card>
   );
 }
 

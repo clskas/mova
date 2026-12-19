@@ -1,0 +1,3 @@
+# Migrations to mark « rolled back » if they failed, so `prisma migrate deploy` applies the fixed file again.
+# Harmless for a migration that succeeded (prisma refuses, the error is ignored).
+20261219120000_electricity_code_seen

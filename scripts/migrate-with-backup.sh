@@ -47,6 +47,16 @@ if [ "${NODE_ENV:-}" = "production" ] || [ "${APP_ENV:-}" = "production" ] \
   echo "=== migrate-with-backup: production/Render — prisma db seed is FORBIDDEN (fake phones +2439000000xx) ==="
 fi
 
+# A migration that failed blocks every later one (P3009). Those listed here were fixed in place:
+# mark them rolled back (no-op if they succeeded) so migrate deploy runs the fixed SQL again.
+if [ -f prisma/rolled-back-migrations.txt ]; then
+  grep -v '^[[:space:]]*#' prisma/rolled-back-migrations.txt | while read -r m; do
+    [ -n "$m" ] || continue
+    ./node_modules/.bin/prisma migrate resolve --rolled-back "$m" >/dev/null 2>&1 \
+      && echo "=== failed migration $m marked rolled back (will re-apply) ===" || true
+  done
+fi
+
 echo "=== prisma migrate deploy ==="
 # Retry on transient Postgres startup (P1017 / "database system is starting up").
 migrate_ok=0

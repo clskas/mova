@@ -3,6 +3,12 @@ import { BlacklistType, Prisma } from '@prisma/client';
 import { allowJwtUser, denyJwtUser, normalizePhoneRdc, RedisService } from '@mova/shared';
 import { PrismaService } from '../prisma/prisma.service';
 
+/** Mots des routes admin qui déplacent de l'argent (action = « POST wallet/:userId/withdraw »…). */
+export const AUDIT_CATEGORY_WORDS: Record<string, string[]> = {
+  withdraw: ['withdraw'],
+  money: ['withdraw', '/adjust', 'top-up', 'mark-paid', 'platform-bonus', 'wallet/treasury'],
+};
+
 @Injectable()
 export class ModerationService {
   constructor(
@@ -38,6 +44,8 @@ export class ModerationService {
     resourceType?: string;
     from?: string;
     to?: string;
+    /** withdraw = retraits d'argent ; money = tout mouvement d'argent fait dans l'admin. */
+    category?: string;
   }) {
     const skip = Math.max(0, Number(opts?.skip ?? 0));
     const take = Math.min(200, Math.max(1, Number(opts?.take ?? 50)));
@@ -45,6 +53,10 @@ export class ModerationService {
     if (opts?.actorUserId?.trim()) where.actorUserId = opts.actorUserId.trim();
     if (opts?.action?.trim()) where.action = { contains: opts.action.trim(), mode: 'insensitive' };
     if (opts?.resourceType?.trim()) where.resourceType = opts.resourceType.trim();
+    const words = AUDIT_CATEGORY_WORDS[(opts?.category ?? '').trim().toLowerCase()];
+    if (words) {
+      where.AND = [{ OR: words.map((w) => ({ action: { contains: w, mode: 'insensitive' as const } })) }];
+    }
     const fromAt = this.parseDay(opts?.from, false);
     const toAt = this.parseDay(opts?.to, true);
     if (fromAt || toAt) {

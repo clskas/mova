@@ -2146,6 +2146,7 @@ export class AdminController {
     @Query('resourceType') resourceType?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('category') category?: string,
   ) {
     // The audit log covers every admin's actions nationwide.
     this.assertOpsAdmin(req.user);
@@ -2155,7 +2156,16 @@ export class AdminController {
     if (resourceType) qs.set('resourceType', resourceType);
     if (from) qs.set('from', from);
     if (to) qs.set('to', to);
+    if (category) qs.set('category', category);
     return this.opsService.listAudit(qs);
+  }
+
+  @Get('audit/actors')
+  @RequirePermissions(AdminPermission.USERS_READ)
+  @ApiOperation({ summary: 'Comptes staff (filtre « agent » du journal d’audit)' })
+  auditActors(@Request() req: { user: AdminJwtUser }) {
+    this.assertOpsAdmin(req.user);
+    return this.opsService.listAuditActors();
   }
 
   @Get('blacklist')

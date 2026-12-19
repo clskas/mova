@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useAdmin } from "@/components/AdminProvider";
 import { AuthenticatedMedia } from "@/components/AuthenticatedMedia";
+import { SoundAlertHost } from "@/components/SoundAlertHost";
+import { notifyPartnerAlert } from "@/lib/sound-alerts";
 import {
   BtnDanger,
   BtnGhost,
@@ -136,6 +138,50 @@ export default function CourantEnkaPage() {
     return () => clearInterval(timer);
   }, [load]);
 
+  // Alerte sonore : nouvelle commande payée ou nouveau message d'un client, quel que soit l'onglet ouvert.
+  const alertPaid = useRef<Set<string> | null>(null);
+  const alertUnread = useRef<number | null>(null);
+  useEffect(() => {
+    let stopped = false;
+    const watch = async () => {
+      try {
+        const list = await fetchElectricityOrders("open");
+        if (stopped) return;
+        const paid = list.orders.filter((o) => o.status === "PAID");
+        if (alertPaid.current) {
+          for (const o of paid) {
+            if (alertPaid.current.has(o.id)) continue;
+            notifyPartnerAlert({
+              key: `courant-paid:${o.id}`,
+              title: "Nouvelle commande de courant",
+              body: `${amountLabel(o)} — compteur ${o.meterNumber}${o.cityName ? ` (${o.cityName})` : ""}`,
+              tag: "senga-courant-order",
+            });
+          }
+        }
+        alertPaid.current = new Set(paid.map((o) => o.id));
+        const unread = list.unreadChats ?? 0;
+        if (alertUnread.current !== null && unread > alertUnread.current) {
+          notifyPartnerAlert({
+            key: `courant-chat:${Date.now()}`,
+            title: "Nouveau message d’un client",
+            body: "Ouvrez l’onglet « Messages clients » pour répondre.",
+            tag: "senga-courant-chat",
+          });
+        }
+        alertUnread.current = unread;
+      } catch {
+        /* réessai au prochain tour */
+      }
+    };
+    void watch();
+    const timer = setInterval(() => void watch(), REFRESH_MS);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, []);
+
   useEffect(() => {
     const waiting = orders.filter((o) => o.status === "PAID").length;
     document.title = waiting > 0 && tab === "open" ? `(${waiting}) Sombela nga Courant` : "Sombela nga Courant";
@@ -166,6 +212,8 @@ export default function CourantEnkaPage() {
           ) : null
         }
       />
+
+      {!readOnly ? <SoundAlertHost what="nouvelles commandes de courant et les messages des clients" /> : null}
 
       {agentCityName ? (
         <p className="rounded-xl bg-indigo-50 px-4 py-2 text-sm text-indigo-900">

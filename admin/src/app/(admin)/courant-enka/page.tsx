@@ -547,7 +547,20 @@ function OrderCard({
                 </div>
               ) : null}
             </div>
-          ) : null}
+          ) : (
+            <div className="flex flex-wrap items-center gap-2 text-xs text-gray-600">
+              <span>
+                {o.codeSmsSent === true
+                  ? "SMS du code envoyé au client."
+                  : "SMS du code : pas d’information (commande d’avant l’envoi automatique)."}
+              </span>
+              {!readOnly ? (
+                <BtnGhost onClick={onResendSms} disabled={busy}>
+                  Renvoyer le SMS
+                </BtnGhost>
+              ) : null}
+            </div>
+          )}
           {o.receiptPhotoUrl ? (
             <AuthenticatedMedia url={o.receiptPhotoUrl} alt="Reçu Enka" className="max-h-48 rounded-lg border" />
           ) : null}

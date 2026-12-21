@@ -410,6 +410,9 @@ describe('ElectricityService', () => {
       await expect(service.create('user-1', { ...order, city: 'kinshasa' })).rejects.toThrow(/Beni, Butembo/);
       const res = await service.create('user-1', { ...order, city: 'Beni' });
       expect(res).toMatchObject({ city: 'beni', cityName: 'Beni' });
+      const stamp = calls('/internal/users/user-1/home-city');
+      expect(stamp).toHaveLength(1);
+      expect(JSON.parse(stamp[0][1].body)).toEqual({ city: 'Beni' });
     });
 
     it('chaque agent ne voit que les commandes de sa ville (et celles sans ville)', async () => {

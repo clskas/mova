@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { ElectricityOrder, ElectricityOrderStatus, Prisma } from '@prisma/client';
 import {
+  INTERNAL_API_KEY,
   MOVA_EVENTS,
   MovaErrorCode,
   MovaHttpException,
@@ -8,6 +9,7 @@ import {
   fetchDemoAccountIds,
   formatCdf,
   normalizePhoneRdc,
+  serviceUrl,
   validatePhoneRdc,
 } from '@mova/shared';
 import { runAiVision } from '../common/ai-vision.util';
@@ -292,7 +294,22 @@ export class ElectricityService implements OnApplicationBootstrap {
         outsideHours: !counterOpen,
       },
     });
+    void this.touchHomeCity(userId, electricityCityName(city));
     return { ...this.formatForClient(order), notice: this.hoursNotice(c, counterOpen) };
+  }
+
+  /** Ville habituelle du client (fiche auth) = ville de sa commande, comme pour les courses. Ne bloque jamais. */
+  private async touchHomeCity(userId: string, city: string | null) {
+    if (!city) return;
+    try {
+      await fetch(serviceUrl('auth', `/internal/users/${userId}/home-city`), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-internal-api-key': INTERNAL_API_KEY },
+        body: JSON.stringify({ city }),
+      });
+    } catch {
+      /* ignore */
+    }
   }
 
   async listMine(userId: string) {

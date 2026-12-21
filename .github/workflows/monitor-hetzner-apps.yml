@@ -1,6 +1,6 @@
 name: Hetzner Apps Monitor
 
-# Toutes les 15 minutes : santé de Reserva, CongoWash et SafeAlert (serveur Hetzner
+# Toutes les 15 minutes : santé de Reserva, CongoWash, SafeAlert et Kasa (serveur Hetzner
 # afrisoft-apps-1). Panne → ouvre (ou complète) une issue « incident-hetzner » :
 # GitHub prévient le propriétaire par e-mail / appli mobile. Rétabli → l'issue est fermée.
 
@@ -33,6 +33,7 @@ jobs:
             "Reserva site|https://reserva.afri-soft.com/|<html"
             "CongoWash API|https://congowash-api.afri-soft.com/v1/health|\"postgres\":\"up\""
             "SafeAlert API|https://safealert-api.afri-soft.com/health|\"status\":\"ok\""
+            "Kasa|https://kasa.afri-soft.com/api/health|\"ok\":true"
           )
           run_checks() {
             : > report.txt; local bad=0
@@ -70,7 +71,7 @@ jobs:
           if [ -n "$open" ]; then
             gh issue comment "$open" --body "$body"
           else
-            gh issue create --title "🚨 App Hetzner en panne (Reserva / CongoWash / SafeAlert)" --label incident-hetzner --body "$body"
+            gh issue create --title "🚨 App Hetzner en panne (Reserva / CongoWash / SafeAlert / Kasa)" --label incident-hetzner --body "$body"
           fi
           exit 1
 

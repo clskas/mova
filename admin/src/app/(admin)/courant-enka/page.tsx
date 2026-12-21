@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useAdmin } from "@/components/AdminProvider";
 import { AuthenticatedMedia } from "@/components/AuthenticatedMedia";
 import { SoundAlertHost } from "@/components/SoundAlertHost";
+import { ElectricityCityStats } from "@/components/ElectricityCityStats";
 import { notifyPartnerAlert } from "@/lib/sound-alerts";
 import {
   BtnDanger,
@@ -20,10 +21,12 @@ import {
   PageHeader,
   TextInput,
 } from "@/components/ui";
-import { formatCdf, formatDate } from "@/lib/api";
+import { fetchUsers, formatCdf, formatDate, MOVA_CITIES } from "@/lib/api";
 import {
+  cityIdOf,
   completeElectricityOrder,
   fetchElectricityChat,
+  fetchElectricitySettings,
   fetchElectricityOrders,
   sendElectricityChat,
   fetchElectricitySummary,
@@ -35,6 +38,7 @@ import {
   releaseElectricityOrder,
   setElectricityReceiptPhoto,
   takeElectricityOrder,
+  transferElectricityOrder,
   uploadElectricityReceipt,
   type ElectricityChat,
   type ElectricityFilter,
@@ -95,6 +99,10 @@ export default function CourantEnkaPage() {
   const [photoTarget, setPhotoTarget] = useState<ElectricityOrder | null>(null);
   const [failTarget, setFailTarget] = useState<ElectricityOrder | null>(null);
   const [chatTarget, setChatTarget] = useState<ElectricityOrder | null>(null);
+  const [transferTarget, setTransferTarget] = useState<ElectricityOrder | null>(null);
+  /** Super admin / admin : tableau « Par ville » à la place de la liste des commandes. */
+  const [showCities, setShowCities] = useState(false);
+  const isManager = canAccess("courant-enka-reglages");
   const [unreadChats, setUnreadChats] = useState(0);
   const [newCount, setNewCount] = useState(0);
   const knownIds = useRef<Set<string> | null>(null);
@@ -141,6 +149,9 @@ export default function CourantEnkaPage() {
   // Alerte sonore : nouvelle commande payée ou nouveau message d'un client, quel que soit l'onglet ouvert.
   const alertPaid = useRef<Set<string> | null>(null);
   const alertUnread = useRef<number | null>(null);
+  const alertMine = useRef<Set<string> | null>(null);
+  /** Commandes déjà vues dans la file : les prendre soi-même ne sonne pas. */
+  const seenPaid = useRef<Set<string>>(new Set());
   useEffect(() => {
     let stopped = false;
     const watch = async () => {
@@ -160,6 +171,23 @@ export default function CourantEnkaPage() {
           }
         }
         alertPaid.current = new Set(paid.map((o) => o.id));
+        // Commande transférée par un responsable : elle arrive directement dans « Mes commandes ».
+        const mine = await fetchElectricityOrders("mine");
+        if (stopped) return;
+        const mineIds = mine.orders.filter((o) => o.status === "IN_PROGRESS").map((o) => o.id);
+        if (alertMine.current) {
+          for (const o of mine.orders) {
+            if (o.status !== "IN_PROGRESS" || alertMine.current.has(o.id) || seenPaid.current.has(o.id)) continue;
+            notifyPartnerAlert({
+              key: `courant-transfer:${o.id}`,
+              title: "Commande de courant transférée",
+              body: `${amountLabel(o)} — compteur ${o.meterNumber}${o.cityName ? ` (${o.cityName})` : ""} : elle est dans « Mes commandes ».`,
+              tag: "senga-courant-transfer",
+            });
+          }
+        }
+        alertMine.current = new Set(mineIds);
+        paid.forEach((o) => seenPaid.current.add(o.id));
         const unread = list.unreadChats ?? 0;
         if (alertUnread.current !== null && unread > alertUnread.current) {
           notifyPartnerAlert({
@@ -239,9 +267,12 @@ export default function CourantEnkaPage() {
           <button
             key={t.id}
             type="button"
-            onClick={() => setTab(t.id)}
+            onClick={() => {
+              setTab(t.id);
+              setShowCities(false);
+            }}
             className={`whitespace-nowrap rounded-full px-4 py-2 text-sm ${
-              tab === t.id ? "bg-[#6C63FF] text-white" : "bg-white text-gray-600 border border-gray-200"
+              tab === t.id && !showCities ? "bg-[#6C63FF] text-white" : "bg-white text-gray-600 border border-gray-200"
             }`}
           >
             {t.label}
@@ -250,9 +281,22 @@ export default function CourantEnkaPage() {
             ) : null}
           </button>
         ))}
+        {isManager ? (
+          <button
+            type="button"
+            onClick={() => setShowCities(true)}
+            className={`whitespace-nowrap rounded-full px-4 py-2 text-sm ${
+              showCities ? "bg-[#6C63FF] text-white" : "bg-white text-gray-600 border border-gray-200"
+            }`}
+          >
+            📊 Par ville
+          </button>
+        ) : null}
       </div>
 
-      {tab === "history" ? (
+      {showCities ? <ElectricityCityStats /> : null}
+
+      {!showCities && tab === "history" ? (
         <div className="flex flex-wrap items-end gap-3 rounded-xl bg-white border border-gray-200 px-4 py-3 text-sm">
           <label className="flex flex-col gap-1">
             <span className="text-xs text-gray-500">Du</span>
@@ -286,7 +330,7 @@ export default function CourantEnkaPage() {
       ) : null}
 
       {error ? <ErrorBanner message={error} onRetry={() => void load()} /> : null}
-      {loading ? (
+      {showCities ? null : loading ? (
         <LoadingState message="Chargement des commandes…" />
       ) : orders.length === 0 ? (
         <EmptyState
@@ -306,10 +350,11 @@ export default function CourantEnkaPage() {
               order={o}
               agentsMode={agentsMode}
               readOnly={readOnly}
-              isManager={canAccess("courant-enka-reglages")}
+              isManager={isManager}
               busy={busyId === o.id}
               onTake={() => run(o.id, () => takeElectricityOrder(o.id))}
               onRelease={() => run(o.id, () => releaseElectricityOrder(o.id))}
+              onTransfer={() => setTransferTarget(o)}
               onBuy={() => setBuyTarget(o)}
               onImpossible={() => setFailTarget(o)}
               onPhoto={() => setPhotoTarget(o)}
@@ -345,6 +390,16 @@ export default function CourantEnkaPage() {
           await load(true);
         }}
       />
+      {transferTarget ? (
+        <TransferModal
+          order={transferTarget}
+          onClose={() => setTransferTarget(null)}
+          onDone={async () => {
+            setTransferTarget(null);
+            await load(true);
+          }}
+        />
+      ) : null}
       <ImpossibleModal
         order={failTarget}
         onClose={() => setFailTarget(null)}
@@ -485,6 +540,7 @@ function OrderCard({
   busy,
   onTake,
   onRelease,
+  onTransfer,
   onBuy,
   onImpossible,
   onPhoto,
@@ -499,6 +555,8 @@ function OrderCard({
   busy: boolean;
   onTake: () => void;
   onRelease: () => void;
+  /** Réglages : donner la commande à un agent précis (toutes villes). */
+  onTransfer: () => void;
   onBuy: () => void;
   onImpossible: () => void;
   onPhoto: () => void;
@@ -654,6 +712,11 @@ function OrderCard({
           {o.status === "IN_PROGRESS" && (o.takenByMe || isManager) && agentsMode === "MULTIPLE" ? (
             <BtnGhost onClick={onRelease} disabled={busy}>
               Rendre
+            </BtnGhost>
+          ) : null}
+          {isManager && !readOnly && (o.status === "PAID" || o.status === "IN_PROGRESS") ? (
+            <BtnGhost onClick={onTransfer} disabled={busy}>
+              Transférer à…
             </BtnGhost>
           ) : null}
           {o.status === "REFUND_PENDING" ? (
@@ -1012,6 +1075,103 @@ function ImpossibleModal({ order, onClose, onDone }: { order: ElectricityOrder |
           <FieldLabel>Motif</FieldLabel>
           <TextInput value={reason} onChange={setReason} maxLength={200} placeholder="Pourquoi l’achat est impossible" />
         </label>
+        {error ? <ErrorBanner message={error} /> : null}
+      </div>
+    </Modal>
+  );
+}
+
+const CITY_NAME: Record<string, string> = Object.fromEntries(MOVA_CITIES.map((n) => [cityIdOf(n), n]));
+/** Niveau d'accès des agents Enka (admin › Utilisateurs). */
+const ENKA_AGENT_LEVEL = "courant-enka";
+
+/** Super admin / admin : donner la commande à un agent Enka précis, de n'importe quelle ville. */
+function TransferModal({ order, onClose, onDone }: { order: ElectricityOrder; onClose: () => void; onDone: () => Promise<void> }) {
+  const [agents, setAgents] = useState<{ id: string; name: string; cityName: string | null }[] | null>(null);
+  const [choice, setChoice] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    Promise.all([
+      fetchUsers(0, 200, undefined, false, undefined, { role: "SUPPORT" }),
+      fetchElectricitySettings().catch(() => null),
+    ])
+      .then(([users, settings]) => {
+        const cityOf = settings?.settings.agentCities ?? {};
+        setAgents(
+          users.data
+            .filter((u) => (u.accessLevelIds ?? []).includes(ENKA_AGENT_LEVEL))
+            .map((u) => ({
+              id: u.id,
+              name: [u.firstName, u.lastName].filter(Boolean).join(" ").trim() || u.phone || u.email || u.id,
+              cityName: cityOf[u.id] ? CITY_NAME[cityOf[u.id]] ?? cityOf[u.id] : null,
+            }))
+            .sort((a, b) => (a.cityName ?? "~").localeCompare(b.cityName ?? "~") || a.name.localeCompare(b.name)),
+        );
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : "Liste des agents indisponible"));
+  }, []);
+
+  const target = agents?.find((a) => a.id === choice);
+  const submit = async () => {
+    if (!target) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await transferElectricityOrder(order.id, target.id, target.name);
+      await onDone();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Transfert impossible");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Transférer la commande"
+      footer={
+        <div className="flex justify-end gap-2">
+          <BtnGhost onClick={onClose} disabled={saving}>Annuler</BtnGhost>
+          <BtnPrimary onClick={() => void submit()} disabled={saving || !target}>
+            {saving ? "Transfert…" : target ? `Donner à ${target.name}` : "Transférer"}
+          </BtnPrimary>
+        </div>
+      }
+    >
+      <div className="space-y-3 text-sm">
+        <p className="text-gray-600">
+          {amountLabel(order)} — compteur {order.meterNumber}
+          {order.cityName ? ` (${order.cityName})` : ""}
+          {order.agentName ? `, prise par ${order.agentName}` : ", dans la file"}. L’agent choisi la retrouve dans « Mes
+          commandes », avec le son, même s’il est d’une autre ville.
+        </p>
+        {agents === null && !error ? <LoadingState message="Chargement des agents…" /> : null}
+        {agents && agents.length === 0 ? (
+          <p className="text-gray-500">Aucun agent Enka. Ajoutez le niveau d’accès « Courant Enka » dans Utilisateurs.</p>
+        ) : null}
+        {agents && agents.length > 0 ? (
+          <div className="space-y-2">
+            {agents.map((a) => (
+              <label
+                key={a.id}
+                className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 ${
+                  choice === a.id ? "border-[#6C63FF] bg-indigo-50" : "border-gray-200"
+                }`}
+              >
+                <input type="radio" name="agent" checked={choice === a.id} onChange={() => setChoice(a.id)} />
+                <span className="font-medium">{a.name}</span>
+                <span className="ml-auto text-xs text-gray-500">
+                  {a.cityName ?? "Toutes les villes"}
+                  {a.id === order.agentUserId ? " · a la commande" : ""}
+                </span>
+              </label>
+            ))}
+          </div>
+        ) : null}
         {error ? <ErrorBanner message={error} /> : null}
       </div>
     </Modal>

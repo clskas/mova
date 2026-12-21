@@ -614,7 +614,8 @@ export class ElectricityService implements OnApplicationBootstrap {
         AND: [
           where,
           await this.realCustomersOnly(),
-          ...(agentCity ? [{ OR: [{ city: agentCity }, { city: null }] }] : []),
+          // + les commandes qu'on lui a transférées depuis une autre ville.
+          ...(agentCity ? [{ OR: [{ city: agentCity }, { city: null }, { agentUserId: agent.id }] }] : []),
         ],
       },
       orderBy,
@@ -694,6 +695,32 @@ export class ElectricityService implements OnApplicationBootstrap {
     });
     if (res.count !== 1) fail('Un autre agent vient de prendre cette commande.', HttpStatus.CONFLICT);
     return this.formatForAgent(await this.loadForAgent(id), agent);
+  }
+
+  /**
+   * Réglages (super admin, admin) : donner une commande payée ou prise à un agent précis,
+   * de n'importe quelle ville (agent absent, ville sans agent disponible).
+   */
+  async transfer(id: string, target: ElectricityAgent) {
+    if (!target.id) fail('Choisissez l’agent qui reçoit la commande.');
+    const order = await this.loadForAgent(id);
+    if (order.status !== ElectricityOrderStatus.PAID && order.status !== ElectricityOrderStatus.IN_PROGRESS) {
+      fail(`Commande non transférable (${STATUS_LABELS[order.status]}).`, HttpStatus.CONFLICT);
+    }
+    if (order.status === ElectricityOrderStatus.IN_PROGRESS && order.agentUserId === target.id) {
+      return this.formatForAgent(order, target);
+    }
+    const res = await this.prisma.electricityOrder.updateMany({
+      where: { id, status: { in: [ElectricityOrderStatus.PAID, ElectricityOrderStatus.IN_PROGRESS] } },
+      data: {
+        status: ElectricityOrderStatus.IN_PROGRESS,
+        agentUserId: target.id,
+        agentName: target.name ?? null,
+        takenAt: new Date(),
+      },
+    });
+    if (res.count !== 1) fail('La commande vient de changer : rechargez la page.', HttpStatus.CONFLICT);
+    return this.formatForAgent(await this.loadForAgent(id), target);
   }
 
   /** Rendre une commande prise (elle retourne dans la file). */
@@ -1033,6 +1060,87 @@ export class ElectricityService implements OnApplicationBootstrap {
       advanceLeftCdf: c.cashFloatMode === 'ADVANCE' ? c.dailyAdvanceCdf - boughtCdf : null,
       owedToAgentCdf: c.cashFloatMode === 'REIMBURSE' ? boughtCdf : null,
       perAgent: [...perAgent.values()],
+    };
+  }
+
+  /**
+   * Ce que chaque ville rapporte sur une période (jours de Kinshasa, ce mois par défaut) :
+   * commandes terminées et remboursées, courant vendu, frais SENGA, part des agents, gain net.
+   */
+  async cityStats(from?: string, to?: string) {
+    const end = kinshasaDayBounds(to).end;
+    const today = kinshasaDayBounds(to).day;
+    const start = kinshasaDayBounds(from ?? `${today.slice(0, 8)}01`).start;
+    if (start >= end) fail('La date de début doit être avant la date de fin.');
+    const real = await this.realCustomersOnly();
+    const [completed, refunded] = await Promise.all([
+      this.prisma.electricityOrder.findMany({
+        where: { ...real, status: ElectricityOrderStatus.COMPLETED, completedAt: { gte: start, lt: end } },
+        select: { city: true, amountCdf: true, amountUsdCents: true, feeCdf: true, agentShareCdf: true },
+      }),
+      this.prisma.electricityOrder.findMany({
+        where: { ...real, status: ElectricityOrderStatus.REFUNDED, refundedAt: { gte: start, lt: end } },
+        select: { city: true },
+      }),
+    ]);
+    type Row = {
+      city: string | null;
+      cityName: string;
+      completedCount: number;
+      refundedCount: number;
+      soldCdf: number;
+      soldUsd: number;
+      feesCdf: number;
+      agentSharesCdf: number;
+      netCdf: number;
+    };
+    const rows = new Map<string, Row>();
+    const row = (city: string | null) => {
+      const key = city ?? '';
+      let r = rows.get(key);
+      if (!r) {
+        r = {
+          city,
+          cityName: electricityCityName(city) ?? 'Ville inconnue (ancienne app)',
+          completedCount: 0,
+          refundedCount: 0,
+          soldCdf: 0,
+          soldUsd: 0,
+          feesCdf: 0,
+          agentSharesCdf: 0,
+          netCdf: 0,
+        };
+        rows.set(key, r);
+      }
+      return r;
+    };
+    for (const o of completed) {
+      const r = row(o.city);
+      r.completedCount += 1;
+      r.soldCdf += o.amountCdf;
+      r.soldUsd += (o.amountUsdCents ?? 0) / 100;
+      r.feesCdf += o.feeCdf;
+      r.agentSharesCdf += o.agentShareCdf ?? 0;
+      r.netCdf = r.feesCdf - r.agentSharesCdf;
+    }
+    for (const o of refunded) row(o.city).refundedCount += 1;
+    const cities = [...rows.values()]
+      .map((r) => ({ ...r, soldUsd: Math.round(r.soldUsd * 100) / 100 }))
+      .sort((a, b) => b.netCdf - a.netCdf || b.completedCount - a.completedCount);
+    const sum = (k: keyof Row) => cities.reduce((s, r) => s + (r[k] as number), 0);
+    return {
+      from: kinshasaDayBounds(undefined, start).day,
+      to: today,
+      cities,
+      totals: {
+        completedCount: sum('completedCount'),
+        refundedCount: sum('refundedCount'),
+        soldCdf: sum('soldCdf'),
+        soldUsd: Math.round(sum('soldUsd') * 100) / 100,
+        feesCdf: sum('feesCdf'),
+        agentSharesCdf: sum('agentSharesCdf'),
+        netCdf: sum('netCdf'),
+      },
     };
   }
 

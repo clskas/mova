@@ -61,6 +61,12 @@ export class ElectricityAgentActionDto {
   source?: 'COUNTER' | 'RESELLER';
   @ApiPropertyOptional({ description: 'Chat : texte du message' }) @IsOptional() @IsString() @MaxLength(1000) text?: string;
   @ApiPropertyOptional({ description: 'Chat : photo jointe' }) @IsOptional() @IsString() @MaxLength(500) photoUrl?: string;
+  @ApiPropertyOptional({ description: 'Transfert : agent qui reçoit la commande' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  toAgentId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) toAgentName?: string;
 }
 
 /** Message du client dans le chat de sa commande de courant. */

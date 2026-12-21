@@ -57,6 +57,11 @@ export class ElectricityInternalController {
     return this.electricity.daySummary(day);
   }
 
+  @Get('city-stats')
+  cityStats(@Query('from') from?: string, @Query('to') to?: string) {
+    return this.electricity.cityStats(from, to);
+  }
+
   @Get('settings')
   settings() {
     return this.electricity.getSettings();
@@ -75,6 +80,12 @@ export class ElectricityInternalController {
   @Post('orders/:id/release')
   async release(@Param('id') id: string, @Body() dto: ElectricityAgentActionDto) {
     return this.electricity.release(id, await this.agent(dto), dto.override === true);
+  }
+
+  @Post('orders/:id/transfer')
+  async transfer(@Param('id') id: string, @Body() dto: ElectricityAgentActionDto) {
+    const target = await this.agent({ agentId: dto.toAgentId ?? '', agentName: dto.toAgentName });
+    return this.electricity.transfer(id, target);
   }
 
   @Post('orders/:id/complete')

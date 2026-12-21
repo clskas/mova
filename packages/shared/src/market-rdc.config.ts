@@ -22,11 +22,11 @@ export const MARKET_RDC = {
 
   /**
    * RDC MSISDN prefixes (2 digits after +243). Rails follow the SIM operator.
-   * Orange 80/84/85/89 · Vodacom 81/82/83 · Airtel 97/98/99 · Africell 90/91.
+   * Orange 80/84/85/89 · Vodacom 81/82/83/86 · Airtel 97/98/99 · Africell 90/91.
    */
   mmPrefixes: {
     ORANGE_MONEY: ['80', '84', '85', '89'],
-    MPESA: ['81', '82', '83'],
+    MPESA: ['81', '82', '83', '86'],
     AIRTEL_MONEY: ['97', '98', '99'],
     AFRIMONEY: ['90', '91'],
   } as const,

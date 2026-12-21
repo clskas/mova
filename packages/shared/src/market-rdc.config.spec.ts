@@ -90,5 +90,6 @@ describe('Market RDC Config', () => {
     expect(rdcMobileMoneyOperatorMismatchFr('ORANGE_MONEY', '+243890000001')).toBeNull();
     expect(rdcMobileMoneyOperatorMismatchFr('ORANGE_MONEY', 'marie@gmail.com')).toMatch(/invalide|e-mail/i);
     expect(rdcMobileMoneyOperatorMismatchFr('MPESA', '+243812345678')).toBeNull();
+    expect(rdcMobileMoneyOperatorMismatchFr('MPESA', '+243861234567')).toBeNull();
   });
 });

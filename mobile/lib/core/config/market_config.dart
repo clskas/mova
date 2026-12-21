@@ -195,7 +195,7 @@ class MarketConfig {
 
   static const mmPrefixes = {
     'ORANGE_MONEY': ['80', '84', '85', '89'],
-    'MPESA': ['81', '82', '83'],
+    'MPESA': ['81', '82', '83', '86'],
     'AIRTEL_MONEY': ['97', '98', '99'],
   };
 

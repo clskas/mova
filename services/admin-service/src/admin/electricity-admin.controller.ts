@@ -76,6 +76,23 @@ export class ElectricityAdminController {
     });
   }
 
+  @Post('orders/:id/transfer')
+  @RequirePermissions(AdminPermission.ELECTRICITY_SETTINGS)
+  @ApiOperation({ summary: 'Transférer une commande à un agent précis (toutes villes)' })
+  transfer(
+    @Request() req: { user: StaffUser },
+    @Param('id') id: string,
+    @Body() body: { toAgentId?: string; toAgentName?: string },
+  ) {
+    return this.admin.electricityRequest(`/orders/${encodeURIComponent(id)}/transfer`, {
+      method: 'POST',
+      body: this.agentBody(req.user, {
+        toAgentId: String(body?.toAgentId ?? '').slice(0, 64),
+        ...(body?.toAgentName ? { toAgentName: String(body.toAgentName).slice(0, 120) } : {}),
+      }),
+    });
+  }
+
   @Post('orders/:id/complete')
   @RequirePermissions(AdminPermission.ELECTRICITY_WRITE)
   @ApiOperation({ summary: '« Acheté » : code de recharge (+ photo du reçu) envoyé au client' })
@@ -160,6 +177,15 @@ export class ElectricityAdminController {
       method: 'POST',
       body: this.agentBody(req.user, { reason: String(body?.reason ?? '') }),
     });
+  }
+
+  @Get('city-stats')
+  @RequirePermissions(AdminPermission.ELECTRICITY_SETTINGS)
+  @ApiOperation({ summary: 'Ce que chaque ville rapporte (commandes, courant vendu, frais SENGA)' })
+  cityStats(@Query('from') from?: string, @Query('to') to?: string) {
+    const isDay = (v?: string): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
+    const q = new URLSearchParams({ ...(isDay(from) ? { from } : {}), ...(isDay(to) ? { to } : {}) });
+    return this.admin.electricityRequest(`/city-stats${q.toString() ? `?${q}` : ''}`);
   }
 
   @Get('settings')

@@ -428,6 +428,34 @@ describe('ElectricityService', () => {
       // Sans ville (propriétaire, responsable) : toutes les commandes.
       expect(await ids('owner')).toEqual([beni.id, butembo.id, old.id].sort());
       expect((await service.agentList('open', { id: 'agent-beni' })).agentCityName).toBe('Beni');
+
+      // Transfert : la commande de Beni est donnée à l'agent de Butembo (agent de Beni absent).
+      const moved = await service.transfer(beni.id, { id: 'agent-butembo', name: 'Agent Butembo' });
+      expect(moved).toMatchObject({ status: 'IN_PROGRESS', agentUserId: 'agent-butembo', city: 'beni' });
+      const mine = (await service.agentList('mine', { id: 'agent-butembo' })).orders.map((o) => o.id);
+      expect(mine).toContain(beni.id);
+      // Une commande déjà terminée ne se transfère plus.
+      await service.complete(beni.id, { id: 'agent-butembo', name: 'Agent Butembo' }, { rechargeCode: '12345678' });
+      await expect(service.transfer(beni.id, { id: 'agent-beni', name: 'B' })).rejects.toThrow(/non transférable/);
+    });
+
+    it('ce que chaque ville rapporte : classé du plus grand gain au plus petit', async () => {
+      const beni1 = await service.create('user-1', { ...order, city: 'beni' });
+      const beni2 = await service.create('user-2', { ...order, city: 'beni' });
+      const butembo = await service.create('user-3', { ...order, city: 'butembo' });
+      for (const o of [beni1, beni2, butembo]) {
+        payStatus[o.id] = { isPaid: true, paymentStatus: 'COMPLETED' };
+        await service.onPaymentCompleted(o.id);
+      }
+      await service.complete(beni1.id, agentA, { rechargeCode: '11111111' });
+      await service.complete(beni2.id, agentA, { rechargeCode: '22222222' });
+      await service.complete(butembo.id, agentA, { rechargeCode: '33333333' });
+      const stats = await service.cityStats();
+      expect(stats.cities.map((c) => c.cityName)).toEqual(['Beni', 'Butembo']);
+      expect(stats.cities[0]).toMatchObject({ completedCount: 2, soldUsd: 20 });
+      expect(stats.cities[0].feesCdf).toBe(2 * stats.cities[1].feesCdf);
+      expect(stats.totals.completedCount).toBe(3);
+      expect(stats.totals.netCdf).toBe(stats.totals.feesCdf - stats.totals.agentSharesCdf);
     });
   });
 

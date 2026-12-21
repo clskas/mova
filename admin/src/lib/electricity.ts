@@ -192,6 +192,36 @@ function post<T>(path: string, body: Record<string, unknown> = {}) {
 
 export const takeElectricityOrder = (id: string) => post<ElectricityOrder>(`/orders/${id}/take`);
 export const releaseElectricityOrder = (id: string) => post<ElectricityOrder>(`/orders/${id}/release`);
+/** Réglages : donner la commande à un agent précis, de n'importe quelle ville. */
+export const transferElectricityOrder = (id: string, toAgentId: string, toAgentName: string) =>
+  post<ElectricityOrder>(`/orders/${id}/transfer`, { toAgentId, toAgentName });
+
+export type ElectricityCityRow = {
+  city: string | null;
+  cityName: string;
+  completedCount: number;
+  refundedCount: number;
+  soldCdf: number;
+  soldUsd: number;
+  /** Frais SENGA payés par les clients. */
+  feesCdf: number;
+  /** Part versée aux agents sur ces frais. */
+  agentSharesCdf: number;
+  /** Ce que la ville rapporte à SENGA : frais − part des agents. */
+  netCdf: number;
+};
+
+export type ElectricityCityStats = {
+  from: string;
+  to: string;
+  cities: ElectricityCityRow[];
+  totals: Omit<ElectricityCityRow, "city" | "cityName">;
+};
+
+export function fetchElectricityCityStats(from?: string, to?: string) {
+  const q = new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}) });
+  return apiFetch<ElectricityCityStats>(`${BASE}/city-stats${q.toString() ? `?${q}` : ""}`);
+}
 export const completeElectricityOrder = (
   id: string,
   rechargeCode: string,

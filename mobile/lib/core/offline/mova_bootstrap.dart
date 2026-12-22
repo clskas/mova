@@ -57,7 +57,7 @@ Future<void> bootstrapMovaApp(WidgetRef ref) async {
   // File déjà non vide au démarrage (réseau revenu pendant que l'app était fermée).
   unawaited(flushPending());
   // Relance périodique si des actions restent après des échecs transitoires.
-  Timer.periodic(const Duration(seconds: 45), (_) {
+  Timer.periodic(const Duration(seconds: 20), (_) {
     unawaited(flushPending());
   });
 

@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsEnum, IsInt, IsNumber, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsBoolean, IsEnum, IsIn, IsInt, IsISO8601, IsNumber, IsOptional, IsString, Max, Min } from 'class-validator';
 import { RideStatus, VehicleType } from '@prisma/client';
 import { normalizeVehicleType } from '@mova/shared';
 
@@ -78,6 +78,16 @@ export class UpdateRideStatusDto {
   })
   @IsString()
   status: string;
+
+  @ApiProperty({ required: false, enum: ['OUTBOUND', 'RETURN'], description: 'Aller-retour : jambe terminée par ce COMPLETED' })
+  @IsOptional()
+  @IsIn(['OUTBOUND', 'RETURN'])
+  leg?: string;
+
+  @ApiProperty({ required: false, description: 'Heure réelle du geste, si envoyé en retard (réseau faible)' })
+  @IsOptional()
+  @IsISO8601()
+  occurredAt?: string;
 }
 
 export class CancelRideDto {

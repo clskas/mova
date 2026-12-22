@@ -749,6 +749,50 @@ describe('RidesService', () => {
     });
   });
 
+  it('updateStatus: a step sent again after a network cut changes nothing', async () => {
+    const ride = { id: 'r-n', passengerId: 'p1', driverId: 'd1', roundTrip: false, createdAt: new Date() };
+    prisma.ride.findUnique.mockResolvedValue({ ...ride, status: RideStatus.COMPLETED });
+    await expect(service.updateStatus('r-n', 'COMPLETED', 'd1')).resolves.toMatchObject({ status: 'COMPLETED' });
+
+    // The outbound « Terminer » replayed must not end the return leg.
+    prisma.ride.findUnique.mockResolvedValue({
+      ...ride,
+      status: RideStatus.IN_PROGRESS,
+      roundTrip: true,
+      roundTripLeg: RoundTripLeg.RETURN,
+    });
+    await expect(
+      service.updateStatus('r-n', 'COMPLETED', 'd1', { leg: 'OUTBOUND' }),
+    ).resolves.toMatchObject({ status: 'IN_PROGRESS', roundTripReturnStarted: true });
+    expect(prisma.ride.update).not.toHaveBeenCalled();
+    expect(redis.publish).not.toHaveBeenCalledWith(MOVA_EVENTS.RIDE_COMPLETED, expect.anything());
+  });
+
+  it('updateStatus: waiting time stops when the driver tapped, not when the step got through', async () => {
+    const now = Date.now();
+    const arrivedAt = new Date(now - 30 * 60_000);
+    const tapped = new Date(now - 28 * 60_000);
+    const ride = {
+      id: 'r-w', passengerId: 'p1', driverId: 'd1', status: RideStatus.DRIVER_ARRIVED,
+      vehicleType: VehicleType.MOTO_TAXI, pickupLat: -4.32, pickupLng: 15.31, roundTrip: false,
+      isShared: false, estimatedFareCdf: 2000, finalFareCdf: null, createdAt: arrivedAt,
+    };
+    prisma.ride.findUnique.mockResolvedValue(ride);
+    prisma.ride.update.mockResolvedValue({ ...ride, status: RideStatus.IN_PROGRESS });
+    Object.assign(prisma.rideEvent, { findFirst: jest.fn().mockResolvedValue({ createdAt: arrivedAt }) });
+    const pricing = (service as unknown as { pricing: { waitFee: unknown; resolveCity: unknown } }).pricing;
+    const waitFee = jest.fn().mockResolvedValue({ waitedMin: 2, chargedMin: 0, feeCdf: 0 });
+    pricing.waitFee = waitFee;
+    pricing.resolveCity = jest.fn().mockReturnValue('Kinshasa');
+
+    await service.updateStatus('r-w', 'IN_PROGRESS', 'd1', { occurredAt: tapped.toISOString() });
+    expect(waitFee).toHaveBeenLastCalledWith(expect.anything(), 'Kinshasa', arrivedAt, tapped);
+
+    // A phone clock set in the past cannot start the ride before the arrival.
+    await service.updateStatus('r-w', 'IN_PROGRESS', 'd1', { occurredAt: '2020-01-01T00:00:00Z' });
+    expect(waitFee).toHaveBeenLastCalledWith(expect.anything(), 'Kinshasa', arrivedAt, arrivedAt);
+  });
+
   it('updateStatus: the passenger cannot advance the trip steps', async () => {
     prisma.ride.findUnique.mockResolvedValue({
       id: 'r-p',

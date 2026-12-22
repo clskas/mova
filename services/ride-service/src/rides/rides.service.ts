@@ -1102,7 +1102,16 @@ export class RidesService {
     }
   }
 
-  async updateStatus(rideId: string, statusInput: string, userId: string) {
+  /**
+   * `leg` and `occurredAt` come with the steps a driver tapped on a bad network: the app keeps
+   * them and sends them later, possibly twice.
+   */
+  async updateStatus(
+    rideId: string,
+    statusInput: string,
+    userId: string,
+    step: { leg?: string; occurredAt?: string } = {},
+  ) {
     const ride = await this.prisma.ride.findUnique({ where: { id: rideId } });
     if (!ride) throw new MovaHttpException(MovaErrorCode.RIDE_NOT_FOUND, HttpStatus.NOT_FOUND);
     if (ride.passengerId !== userId && ride.driverId !== userId) {
@@ -1114,6 +1123,23 @@ export class RidesService {
       status = fromMobileRideStatus(statusInput);
     } catch {
       throw new MovaHttpException(MovaErrorCode.RIDE_INVALID_STATUS);
+    }
+
+    // Step already recorded (its answer was lost on the way): say yes again, change nothing.
+    if (ride.driverId === userId && status !== RideStatus.CANCELLED) {
+      const outboundAgain =
+        status === RideStatus.COMPLETED &&
+        step.leg === RoundTripLeg.OUTBOUND &&
+        ride.roundTrip &&
+        ride.roundTripLeg === RoundTripLeg.RETURN;
+      if (outboundAgain || ride.status === status) {
+        const detail = this.formatRideDetail(ride);
+        return {
+          ...detail,
+          paymentReady: detail.paymentReady,
+          ...(outboundAgain && ride.status === RideStatus.IN_PROGRESS ? { roundTripReturnStarted: true } : {}),
+        };
+      }
     }
 
     const allowed = ALLOWED_TRANSITIONS[ride.status] ?? [];
@@ -1164,8 +1190,7 @@ export class RidesService {
     const updates: Record<string, unknown> = { status };
     let waitFee: { waitedMin: number; chargedMin: number; feeCdf: number } | null = null;
     if (status === RideStatus.IN_PROGRESS) {
-      const startedAt = new Date();
-      updates.startedAt = startedAt;
+      let startedAt = new Date();
       if (ride.insuranceFeeCdf && ride.status !== RideStatus.IN_PROGRESS) void this.collectInsurance(ride);
       // Waiting at the pickup beyond the free minutes is added to the fare (not for Pool).
       if (ride.status === RideStatus.DRIVER_ARRIVED && !ride.isShared) {
@@ -1175,6 +1200,11 @@ export class RidesService {
           select: { createdAt: true },
         });
         if (arrived) {
+          // Tapped earlier but sent late: the passenger does not pay for the driver's network.
+          const tapped = step.occurredAt ? new Date(step.occurredAt) : null;
+          if (tapped && tapped < startedAt) {
+            startedAt = tapped > arrived.createdAt ? tapped : arrived.createdAt;
+          }
           waitFee = await this.pricing.waitFee(
             ride.vehicleType,
             this.pricing.resolveCity(ride.pickupLat, ride.pickupLng),
@@ -1186,6 +1216,7 @@ export class RidesService {
           }
         }
       }
+      updates.startedAt = startedAt;
     }
     if (status === RideStatus.COMPLETED) {
       updates.completedAt = new Date();
@@ -2022,7 +2053,7 @@ export class RidesService {
           HttpStatus.CONFLICT,
           disputed
             ? `Le chauffeur signale ne pas avoir reçu le paiement de la course du ${when} (${trip}, ${amount}). Payez-la, déclarez « J'ai payé en espèces », ou contactez le support.`
-            : `La course du ${when} (${trip}, ${amount}) n'est pas réglée. Ouvrez-la dans votre historique pour la payer, ou indiquez « J'ai payé en espèces » si vous avez déjà payé le chauffeur.`,
+            : `La course du ${when} (${trip}, ${amount}) n'est pas réglée. Ouvrez-la dans votre historique pour la payer. Déjà payé en espèces au chauffeur ? Choisissez « Espèces » : rien ne sera prélevé, il confirmera.`,
         );
       }
     }

@@ -1035,21 +1035,24 @@ class ApiClient {
     Map<String, dynamic> body, {
     int retries = 3,
     bool skipOffline = false,
+    Duration timeout = const Duration(seconds: 30),
   }) async {
     await ensureReady();
 
+    Future<Result<Map<String, dynamic>>> queue(SyncQueue q) async {
+      final pendingId = await q.enqueue(method: 'PATCH', path: path, body: body);
+      _connectivity?.setPendingSyncCount(q.pendingCount);
+      return Success(SyncQueue.optimisticResponse(path, body, pendingId));
+    }
+
+    final syncQueue = _syncQueue;
+    final keepStep =
+        !skipOffline && !_mockMode && syncQueue != null && SyncQueue.isRideStep(path, body);
+    // An earlier step is still waiting: this one goes after it, never before.
+    if (keepStep && syncQueue.getAll().any((a) => a.path == path)) return queue(syncQueue);
+
     if (!skipOffline && _isOffline && !_mockMode) {
-      if (SyncQueue.shouldQueue('PATCH', path) && _syncQueue != null) {
-        final pendingId = await _syncQueue!.enqueue(
-          method: 'PATCH',
-          path: path,
-          body: body,
-        );
-        _connectivity?.setPendingSyncCount(_syncQueue!.pendingCount);
-        return Success(
-          SyncQueue.optimisticResponse(path, body, pendingId),
-        );
-      }
+      if (SyncQueue.shouldQueue('PATCH', path) && syncQueue != null) return queue(syncQueue);
       return Failure(
         NetworkFailure(tr('Action impossible hors ligne.')),
       );
@@ -1066,7 +1069,7 @@ class ApiClient {
               headers: _headers,
               body: jsonEncode(body),
             )
-            .timeout(const Duration(seconds: 30));
+            .timeout(timeout);
 
         final data = _decodeBody(response.body);
         if (response.statusCode >= 200 && response.statusCode < 300) {
@@ -1087,6 +1090,8 @@ class ApiClient {
             final fallback = _mockFor('PATCH', path, body);
             if (fallback != null) return fallback;
           }
+          // Weak signal: the phone believes it is online but nothing gets through.
+          if (keepStep) return queue(syncQueue);
           return const Failure(NetworkFailure());
         }
         await Future.delayed(Duration(seconds: i + 1));
@@ -1341,6 +1346,13 @@ class ApiClient {
       Failure(:final error) => Failure(error),
     };
   }
+
+  bool hasPendingRideSteps(String rideId) =>
+      _syncQueue?.pendingRideSteps(rideId).isNotEmpty ?? false;
+
+  /// The ride with the driver's steps that are still waiting for the network.
+  Map<String, dynamic> withPendingRideSteps(String rideId, Map<String, dynamic> ride) =>
+      SyncQueue.applyRideSteps(ride, _syncQueue?.pendingRideSteps(rideId) ?? const []);
 
   /// Course active du passager (null si aucune) — permet de reprendre après fermeture de l'app.
   Future<Result<Map<String, dynamic>?>> getActiveRide() async {
@@ -1895,8 +1907,21 @@ class ApiClient {
     return post('/rides/$rideId/reject', {});
   }
 
-  Future<Result<Map<String, dynamic>>> updateRideStatus(String rideId, String status) async {
-    final result = await patch('/rides/$rideId/status', {'status': status});
+  /// [leg] (round trips): which leg this « COMPLETED » ends, so that a step sent twice on a
+  /// bad network cannot end the return by mistake.
+  Future<Result<Map<String, dynamic>>> updateRideStatus(
+    String rideId,
+    String status, {
+    String? leg,
+  }) async {
+    final result = await patch(
+      '/rides/$rideId/status',
+      {'status': status, if (leg != null) 'leg': leg},
+      // One short try: the step is then kept and sent in the background, so the driver is
+      // not held on a spinner for a minute and a half.
+      retries: _syncQueue == null ? 3 : 1,
+      timeout: const Duration(seconds: 15),
+    );
     return switch (result) {
       Success(:final data) => Success(data['ride'] as Map<String, dynamic>? ?? data),
       Failure(:final error) => Failure(error),

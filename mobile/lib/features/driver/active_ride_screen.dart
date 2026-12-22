@@ -68,6 +68,12 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
   String get _status => _ride['status']?.toString() ?? 'DRIVER_ASSIGNED';
   bool get _isPaid => _ride['isPaid'] == true;
 
+  /// Steps tapped by the driver but not received by the server yet (no / weak network).
+  bool get _hasPendingSteps => ref.read(apiClientProvider).hasPendingRideSteps(_rideId);
+
+  Map<String, dynamic> _withPendingSteps(Map<String, dynamic> ride) =>
+      ref.read(apiClientProvider).withPendingRideSteps(_rideId, ride);
+
   bool _ratedPassenger = false;
 
   bool get _canRatePassenger =>
@@ -121,6 +127,7 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
   void initState() {
     super.initState();
     _ride = Map<String, dynamic>.from(widget.ride);
+    _ride = _withPendingSteps(_ride);
     _rideSocket = ref.read(rideSocketProvider);
     _jobStopSub = DriverJobAlertService.onJobStop.listen(_onJobStopEvent);
     _bootstrap();
@@ -231,7 +238,9 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
           return;
         }
         setState(() {
-          _ride = {..._ride, ...Map<String, dynamic>.from(payload), 'status': status.isNotEmpty ? status : _status};
+          _ride = _withPendingSteps(
+            {..._ride, ...Map<String, dynamic>.from(payload), 'status': status.isNotEmpty ? status : _status},
+          );
         });
         if (status == 'COMPLETED') _syncPaymentPolling();
       },
@@ -310,7 +319,7 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
         _handlePassengerCancelled();
         return;
       }
-      setState(() => _ride = data);
+      setState(() => _ride = _withPendingSteps(data));
       _syncPaymentPolling();
       // Fallback fiable si l'événement socket a été manqué : dès que le
       // paiement espèces passe en attente, ouvrir la confirmation — jamais
@@ -489,10 +498,20 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
       _error = null;
     });
     final api = ref.read(apiClientProvider);
-    final result = await api.updateRideStatus(_rideId, nextStatus);
+    final result = await api.updateRideStatus(
+      _rideId,
+      nextStatus,
+      leg: nextStatus == 'COMPLETED' && _isRoundTrip
+          ? (_isRoundTripReturn ? 'RETURN' : 'OUTBOUND')
+          : null,
+    );
     if (!mounted) return;
     setState(() => _loading = false);
     switch (result) {
+      case Success(:final data) when data['offline'] == true:
+        // Kept on the phone: the trip goes on, the server gets the steps when it can.
+        setState(() => _ride = _withPendingSteps(_ride));
+        _syncPaymentPolling();
       case Success(:final data):
         setState(() => _ride = data);
         if (data['roundTripReturnStarted'] == true) {
@@ -1070,6 +1089,24 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
               const SizedBox(height: 8),
             ],
           ],
+          if (_hasPendingSteps) ...[
+            const SizedBox(height: 12),
+            MovaCard(
+              key: const Key('pendingRideSteps'),
+              child: Row(
+                children: [
+                  const Icon(Icons.cloud_upload_outlined, color: MovaColors.orange),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      tr('Étape enregistrée, en attente de connexion. Continuez la course : elle sera envoyée dès que le réseau revient.'),
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           if (nextLabel != null && nextStatus != null) ...[
             const SizedBox(height: 12),
             MovaButton(
@@ -1201,6 +1238,15 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
 
   Future<void> _confirmCash({bool auto = false}) async {
     if (_cashDialogOpen) return;
+    if (_hasPendingSteps) {
+      // The server does not know yet that the ride is finished: it would refuse the cash.
+      if (!auto && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(tr('Attendez le retour du réseau, puis confirmez les espèces.'))),
+        );
+      }
+      return;
+    }
     if (_status != 'COMPLETED' || _isPaid) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

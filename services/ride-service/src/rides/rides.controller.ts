@@ -242,7 +242,7 @@ export class RidesController {
   @Patch(':id/status')
   @ApiOperation({ summary: 'Mettre à jour statut (MATCHING, DRIVER_ASSIGNED, …)' })
   status(@Request() req: { user: { id: string } }, @Param('id') id: string, @Body() dto: UpdateRideStatusDto) {
-    return this.ridesService.updateStatus(id, dto.status, req.user.id);
+    return this.ridesService.updateStatus(id, dto.status, req.user.id, dto);
   }
 
   @Post(':id/cancel')

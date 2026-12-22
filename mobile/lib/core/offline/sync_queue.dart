@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
@@ -75,6 +76,7 @@ class SyncQueue {
   }
 
   late Box<String> _box;
+  DateTime? _lastAt;
   final _countController = StreamController<int>.broadcast();
 
   Stream<int> get pendingCountStream => _countController.stream;
@@ -89,6 +91,12 @@ class SyncQueue {
     _instance!._emitCount();
   }
 
+  /// Tests: the box is already open (no path_provider plugin there).
+  @visibleForTesting
+  static Future<void> initForTest() async {
+    _instance = SyncQueue._().._box = Hive.box<String>(_boxName);
+  }
+
   int get pendingCount => _box.length;
 
   List<PendingAction> getAll() {
@@ -98,38 +106,101 @@ class SyncQueue {
       ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
   }
 
+  static final _rideStatusPath = RegExp(r'^/rides/([^/]+)/status$');
+
+  /// Trip steps of the driver (arrived / started / finished): kept even when the phone has a
+  /// network but the server cannot be reached (weak signal). A cancel is never kept: it must
+  /// not go out later, once the ride has moved on.
+  static bool isRideStep(String path, Map<String, dynamic> body) =>
+      _rideStatusPath.hasMatch(path) && body['status']?.toString().toUpperCase() != 'CANCELLED';
+
+  /// Steps of this ride not sent yet, oldest first.
+  List<Map<String, dynamic>> pendingRideSteps(String rideId) => getAll()
+      .where((a) => a.method == 'PATCH' && a.path == '/rides/$rideId/status')
+      .map((a) => a.body)
+      .toList();
+
+  /// The ride as the driver left it: the server copy plus the steps still waiting. Without
+  /// this, each refresh would bring the old button back.
+  static Map<String, dynamic> applyRideSteps(
+    Map<String, dynamic> ride,
+    List<Map<String, dynamic>> steps,
+  ) {
+    var out = ride;
+    for (final step in steps) {
+      final status = step['status']?.toString();
+      if (status == null) continue;
+      out = status == 'COMPLETED' && step['leg'] == 'OUTBOUND'
+          // First « Terminer » of a round trip: the outbound leg is over, not the ride.
+          ? {...out, 'status': 'IN_PROGRESS', 'roundTripLeg': 'RETURN', 'roundTripPhase': 'RETURN'}
+          : {...out, 'status': status};
+    }
+    return out;
+  }
+
   Future<String> enqueue({
     required String method,
     required String path,
     required Map<String, dynamic> body,
   }) async {
-    final id = 'pending-${DateTime.now().millisecondsSinceEpoch}';
+    // Always later than the previous one: two actions in the same clock tick would share an id
+    // (the second erasing the first) or lose their order.
+    var at = DateTime.now();
+    if (_lastAt != null && !at.isAfter(_lastAt!)) at = _lastAt!.add(const Duration(microseconds: 1));
+    _lastAt = at;
+    final id = 'pending-${at.microsecondsSinceEpoch}';
+    if (isRideStep(path, body)) {
+      // Real time of the tap: the server must not bill waiting time for a late sending.
+      body = {...body, 'occurredAt': at.toUtc().toIso8601String()};
+    }
     final action = PendingAction(
       id: id,
       method: method,
       path: path,
       body: body,
-      createdAt: DateTime.now(),
+      createdAt: at,
     );
     await _box.put(id, jsonEncode(action.toJson()));
     _emitCount();
     return id;
   }
 
+  static const maxRetries = 15;
+  bool _flushing = false;
+
   /// Vide la file lorsque le réseau et la passerelle sont disponibles.
   Future<FlushResult> flush(SyncDispatcher dispatch) async {
+    // The timer and « back online » can both ask: never send the same action twice at once.
+    if (_flushing) return const FlushResult(skipped: true);
+    _flushing = true;
+    try {
+      return await _flush(dispatch);
+    } finally {
+      _flushing = false;
+    }
+  }
+
+  Future<FlushResult> _flush(SyncDispatcher dispatch) async {
     var synced = 0;
     var failed = 0;
     final actions = getAll();
+    final blockedPaths = <String>{};
 
     for (final action in actions) {
+      // Keep the order: « démarrer » must not go before a refused « arrivé ».
+      if (blockedPaths.contains(action.path)) continue;
       final result = await dispatch(action.method, action.path, action.body);
       if (result is Success) {
         await _box.delete(action.id);
         synced++;
+      } else if (result case Failure(error: NetworkFailure() || OfflineFailure())) {
+        // Server not reached: nothing was refused, keep everything for the next try.
+        failed++;
+        break;
       } else {
+        blockedPaths.add(action.path);
         action.retries++;
-        if (action.retries >= 5) {
+        if (action.retries >= maxRetries) {
           await _box.delete(action.id);
         } else {
           await _box.put(action.id, jsonEncode(action.toJson()));

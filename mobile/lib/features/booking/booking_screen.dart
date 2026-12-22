@@ -345,7 +345,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
             cashDispute
                 ? tr('Le chauffeur a signalé ne pas avoir reçu les espèces de cette course. '
                     'Ce n’est pas une alerte SOS. Réglez ce litige (ou contactez le support) avant de commander.')
-                : tr('Un paiement est encore dû sur une course terminée. Réglez-le avant de commander.'),
+                : tr('Votre dernière course n\'est pas encore réglée dans l\'application. Vous avez déjà payé le chauffeur en espèces ? Appuyez sur « Payer maintenant » puis choisissez « Espèces » : rien ne sera prélevé, le chauffeur confirmera.'),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Fermer'))),

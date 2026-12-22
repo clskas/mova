@@ -1625,6 +1625,14 @@ export class RentalService {
       [RentalInquiryStatus.PAID]: [],
       [RentalInquiryStatus.CLOSED]: [],
     };
+    // Step already recorded (sent again after a network cut): same answer, nothing changed.
+    if (
+      inquiry.status === status &&
+      (status === RentalInquiryStatus.IN_PROGRESS || status === RentalInquiryStatus.RETURNED)
+    ) {
+      const enriched = await this.enrichInquiryWithPayment(inquiry, 'driver');
+      return { rental: enriched, inquiry: enriched };
+    }
     if (!allowed[inquiry.status]?.includes(status)) {
       throw new MovaHttpException(MovaErrorCode.VALIDATION_ERROR, undefined, 'Transition de statut invalide.');
     }

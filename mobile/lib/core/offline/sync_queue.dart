@@ -114,11 +114,19 @@ class SyncQueue {
   static bool isRideStep(String path, Map<String, dynamic> body) =>
       _rideStatusPath.hasMatch(path) && body['status']?.toString().toUpperCase() != 'CANCELLED';
 
-  /// Steps of this ride not sent yet, oldest first.
-  List<Map<String, dynamic>> pendingRideSteps(String rideId) => getAll()
-      .where((a) => a.method == 'PATCH' && a.path == '/rides/$rideId/status')
+  static final _missionStepPath = RegExp(
+    r'^/(rides/[^/]+/status|deliveries/[^/]+/status|(errands|moving|rides/scheduled|rental/inquiries)/[^/]+/driver-status)$',
+  );
+
+  /// Steps of this mission not sent yet, oldest first ([path]: the address they are sent to).
+  List<Map<String, dynamic>> pendingSteps(String path) => getAll()
+      .where((a) => a.method == 'PATCH' && a.path == path)
       .map((a) => a.body)
       .toList();
+
+  List<Map<String, dynamic>> pendingRideSteps(String rideId) => pendingSteps('/rides/$rideId/status');
+
+  static const _closedStatuses = {'COMPLETED', 'DELIVERED', 'RETURNED', 'PAID', 'CLOSED', 'CANCELLED'};
 
   /// The ride as the driver left it: the server copy plus the steps still waiting. Without
   /// this, each refresh would bring the old button back.
@@ -126,6 +134,8 @@ class SyncQueue {
     Map<String, dynamic> ride,
     List<Map<String, dynamic>> steps,
   ) {
+    // Cancelled or finished on the server meanwhile: that is the truth, not our late taps.
+    if (_closedStatuses.contains(ride['status']?.toString().toUpperCase())) return ride;
     var out = ride;
     for (final step in steps) {
       final status = step['status']?.toString();
@@ -197,6 +207,11 @@ class SyncQueue {
         // Server not reached: nothing was refused, keep everything for the next try.
         failed++;
         break;
+      } else if (result case Failure(error: ValidationFailure()) when _missionStepPath.hasMatch(action.path)) {
+        // Wrong PIN: sending it again would only use up the tries. The screen asks for it again.
+        blockedPaths.add(action.path);
+        await _box.delete(action.id);
+        failed++;
       } else {
         blockedPaths.add(action.path);
         action.retries++;
@@ -306,6 +321,9 @@ class SyncQueue {
       'message': message,
     };
 
+    if (_missionStepPath.hasMatch(path)) {
+      return {'status': body['status'], 'success': true, ...meta};
+    }
     if (path == '/rides' || path.startsWith('/rides/scheduled')) {
       final key = path.contains('scheduled') ? 'scheduledRide' : 'ride';
       return {
@@ -379,10 +397,6 @@ class SyncQueue {
     if (RegExp(r'^/deliveries/[^/]+/accept$').hasMatch(path)) {
       final deliveryId = path.split('/')[2];
       return {'delivery': {'id': deliveryId, 'status': 'PICKED_UP', ...meta}, 'success': true, ...meta};
-    }
-    if (RegExp(r'^/rides/[^/]+/status$').hasMatch(path) ||
-        RegExp(r'^/deliveries/[^/]+/status$').hasMatch(path)) {
-      return {'status': body['status'], 'success': true, ...meta};
     }
     if (path == '/drivers/location') {
       return {'success': true, ...meta};

@@ -7,6 +7,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/config/client_apps_config.dart';
 import '../../core/api/api_client.dart';
+import '../../core/api/network_quality.dart';
 import '../../core/voice/voice_command_button.dart';
 import '../../core/error/result.dart';
 import '../../core/geo/geo_utils.dart';
@@ -46,6 +47,7 @@ class _RideOfferScreenState extends ConsumerState<RideOfferScreen> {
   String? _error;
   Timer? _timer;
   Timer? _statusPollTimer;
+  late final PollGuard _polls = PollGuard(ref.read(apiClientProvider).networkQuality);
   StreamSubscription<DriverJobStopEvent>? _jobStopSub;
   double? _pickupDistanceKm;
   int? _pickupEtaMin;
@@ -70,7 +72,7 @@ class _RideOfferScreenState extends ConsumerState<RideOfferScreen> {
       }
       setState(() => _countdown--);
     });
-    _statusPollTimer = Timer.periodic(const Duration(seconds: 1), (_) => _pollRideStillOpen());
+    _statusPollTimer = Timer.periodic(const Duration(seconds: 1), (_) => _polls.run('open', _pollRideStillOpen, every: const Duration(seconds: 2), weakEvery: const Duration(seconds: 6)));
     _jobStopSub = DriverJobAlertService.onJobStop.listen((ev) {
       if (_closingForCancel || !mounted) return;
       final matchesId = ev.referenceId == _rideId;

@@ -251,6 +251,12 @@ export class RidesController {
     return this.ridesService.cancelRide(id, req.user.id, dto.reason);
   }
 
+  @Post(':id/passenger-finish')
+  @ApiOperation({ summary: 'Passager : déclarer la course terminée quand le chauffeur n’a plus de réseau' })
+  passengerFinish(@Request() req: { user: { id: string } }, @Param('id') id: string) {
+    return this.ridesService.finishByPassenger(id, req.user.id);
+  }
+
   @Post(':id/share-link')
   @ApiOperation({ summary: 'Générer lien de suivi partageable (24 h)' })
   shareLink(@Request() req: { user: { id: string } }, @Param('id') id: string) {

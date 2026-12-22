@@ -224,6 +224,10 @@ export class ScheduledRidesService {
       [ScheduledRideStatus.COMPLETED]: [],
       [ScheduledRideStatus.CANCELLED]: [],
     };
+    // Step already recorded (sent again after a network cut): same answer, nothing changed.
+    if (ride.status === status && status !== ScheduledRideStatus.CANCELLED) {
+      return this.getForParticipant(ride.id, driverId);
+    }
     if (!allowed[ride.status]?.includes(status)) {
       throw new MovaHttpException(MovaErrorCode.SCHEDULED_RIDE_INVALID_STATUS);
     }

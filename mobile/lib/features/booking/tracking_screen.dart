@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import '../../core/api/api_client.dart';
+import '../../core/api/network_quality.dart';
 import '../../core/api/ride_socket.dart';
 import '../../core/billing/service_price_display.dart';
 import '../../core/config/market_config.dart';
@@ -100,6 +101,7 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen>
   Map<String, dynamic>? _ride;
   Map<String, dynamic>? _driver;
   String _status = 'ACCEPTED';
+  bool _finishing = false;
   String? _lastAlertedStatus;
   LatLng _pickup = MovaRideMap.mapDefaultCenter();
   LatLng? _dropoff;
@@ -145,6 +147,8 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen>
     _socket?.clearHandlers();
     super.dispose();
   }
+
+  late final PollGuard _polls = PollGuard(ref.read(apiClientProvider).networkQuality);
 
   bool get _isTerminalStatus {
     final s = _status.toUpperCase();
@@ -398,7 +402,7 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen>
       if (api.isMockMode && _driver == null) _applyMockDriver();
     } else if (!api.isMockMode) {
       _waitingDriver = true;
-      _pollTimer ??= Timer.periodic(const Duration(seconds: 3), (_) => _loadRide());
+      _pollTimer ??= Timer.periodic(const Duration(seconds: 3), (_) => _polls.run('wait', _loadRide, weakEvery: const Duration(seconds: 8)));
     } else {
       _applyMockDriver();
       _connectSocket();
@@ -424,33 +428,42 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen>
 
   void _startTrackingPoll() {
     if (_trackingPollTimer?.isActive == true) return;
-    _trackingPollTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
-      if (!mounted || _mock || _isTerminalStatus) return;
-      final api = ref.read(apiClientProvider);
-      if (api.isMockMode) return;
-      final result = await api.getRide(widget.rideId);
-      if (!mounted) return;
-      if (result case Success(:final data)) {
-        setState(() {
-          _ride = data;
-          final newStatus = data['status']?.toString() ?? _status;
-          if (newStatus != _status && newStatus != _lastAlertedStatus) {
-            PassengerAlertService.notifyRideStatus(newStatus);
-            _lastAlertedStatus = newStatus;
-          }
-          _status = newStatus;
-          _driver ??= _normalizeDriver(data['driver'] as Map<String, dynamic>?);
-          final driverLat = (data['driver']?['lat'] as num?)?.toDouble();
-          final driverLng = (data['driver']?['lng'] as num?)?.toDouble();
-          if (driverLat != null && driverLng != null) {
-            _driverPos = LatLng(driverLat, driverLng);
-            _updateEtaFromDriverPosition(_driverPos!);
-          }
-          _routeTrace = MovaRideMap.parseGpsTrace(data['gpsTrace']);
-          _updateEtaFromRide(data);
-        });
-      }
+    _trackingPollTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      _polls.run(
+        'ride',
+        _pollTracking,
+        // The live connection already brings position and status: this is the safety net.
+        every: ref.read(rideSocketProvider).isConnected ? const Duration(seconds: 10) : null,
+      );
     });
+  }
+
+  Future<void> _pollTracking() async {
+    if (!mounted || _mock || _isTerminalStatus) return;
+    final api = ref.read(apiClientProvider);
+    if (api.isMockMode) return;
+    final result = await api.getRide(widget.rideId);
+    if (!mounted) return;
+    if (result case Success(:final data)) {
+      setState(() {
+        _ride = data;
+        final newStatus = data['status']?.toString() ?? _status;
+        if (newStatus != _status && newStatus != _lastAlertedStatus) {
+          PassengerAlertService.notifyRideStatus(newStatus);
+          _lastAlertedStatus = newStatus;
+        }
+        _status = newStatus;
+        _driver ??= _normalizeDriver(data['driver'] as Map<String, dynamic>?);
+        final driverLat = (data['driver']?['lat'] as num?)?.toDouble();
+        final driverLng = (data['driver']?['lng'] as num?)?.toDouble();
+        if (driverLat != null && driverLng != null) {
+          _driverPos = LatLng(driverLat, driverLng);
+          _updateEtaFromDriverPosition(_driverPos!);
+        }
+        _routeTrace = MovaRideMap.parseGpsTrace(data['gpsTrace']);
+        _updateEtaFromRide(data);
+      });
+    }
   }
 
   Future<void> _connectSocket() async {
@@ -754,6 +767,34 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen>
       default:
         voiceNotUnderstood(context, text, tr('appeler, partager, SOS, annuler, payer, j’ai payé'));
     }
+  }
+
+  /// The driver's phone no longer answers (the server decides): the passenger can close the ride.
+  bool get _canFinish => _ride?['canPassengerFinish'] == true && !_isTerminalStatus;
+
+  Future<void> _finishRide() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Course terminée ?')),
+        content: Text(
+          tr('Confirmez seulement si vous êtes arrivé. Vous pourrez ensuite payer, ou indiquer que vous avez payé en espèces : le chauffeur confirmera.'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Non'))),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Oui, je suis arrivé'))),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    setState(() => _finishing = true);
+    final result = await ref.read(apiClientProvider).finishRideAsPassenger(widget.rideId);
+    if (!mounted) return;
+    setState(() => _finishing = false);
+    if (result case Failure(:final error)) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr(error.message))));
+    }
+    await _loadRide();
   }
 
   Future<void> _cancelRide() async {
@@ -1060,6 +1101,21 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen>
                                   );
                                 },
                               ),
+                            ],
+                            if (_canFinish) ...[
+                              Text(
+                                tr('Votre chauffeur n’a pas encore terminé la course dans l’application. Si vous êtes arrivé, vous pouvez la terminer vous-même.'),
+                                style: const TextStyle(color: MovaColors.textSecondary, fontSize: 13),
+                              ),
+                              const SizedBox(height: 8),
+                              MovaButton(
+                                key: const Key('passengerFinish'),
+                                label: tr('Course terminée'),
+                                icon: Icons.flag_outlined,
+                                isLoading: _finishing,
+                                onPressed: _finishing ? null : _finishRide,
+                              ),
+                              const SizedBox(height: 8),
                             ],
                             if (_canCancel)
                               MovaButton(

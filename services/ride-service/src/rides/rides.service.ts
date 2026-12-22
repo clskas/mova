@@ -55,6 +55,7 @@ import { TrackingGateway } from '../websocket/tracking.gateway';
 import { TrackingService } from '../tracking/tracking.service';
 import { assertServiceAreaPair, assertServiceAreaCoords } from '../common/address.util';
 import { tripDistanceKm } from '../common/geo.util';
+import { passengerFinishState } from './passenger-finish.util';
 import { RoutingService } from '../geo/routing.service';
 import { assertDriverCanReceiveJobs, assertDriverEligibleForRide, assertNotOwnRequest, driverAcceptsRides, driverFitsRideGroup, driverApprovedVehicleTypes, driverCanReceiveJobs, fetchDriverProfileSnapshot, filterDriversAcceptingRides } from '../common/driver-eligibility.util';
 import { fetchDriverDebtStatus, filterDriversNotDebtBlocked } from '../common/driver-debt.util';
@@ -1132,7 +1133,11 @@ export class RidesService {
         step.leg === RoundTripLeg.OUTBOUND &&
         ride.roundTrip &&
         ride.roundTripLeg === RoundTripLeg.RETURN;
-      if (outboundAgain || ride.status === status) {
+      // The passenger already ended the ride (driver without network): his late steps are fine.
+      const lateStep =
+        ride.status === RideStatus.COMPLETED &&
+        (status === RideStatus.DRIVER_ARRIVED || status === RideStatus.IN_PROGRESS);
+      if (outboundAgain || lateStep || ride.status === status) {
         const detail = this.formatRideDetail(ride);
         return {
           ...detail,
@@ -1283,6 +1288,82 @@ export class RidesService {
         `Frais d’annulation impayés : ${formatCdf(missing)}. Rechargez votre portefeuille de ce montant, il sera prélevé automatiquement, puis recommandez.`,
       );
     }
+  }
+
+  /** Ride opened from a reservation: it is closed and paid through the reservation. */
+  private async isScheduledRide(rideId: string) {
+    return (await this.prisma.scheduledRide.count({ where: { rideId } })) > 0;
+  }
+
+  /**
+   * « Course terminée » declared by the passenger when the driver's phone has no network any
+   * more. The ride is closed as if the driver had done it; cash still needs his confirmation.
+   */
+  async finishByPassenger(rideId: string, userId: string) {
+    const ride = await this.prisma.ride.findUnique({ where: { id: rideId } });
+    if (!ride) throw new MovaHttpException(MovaErrorCode.RIDE_NOT_FOUND, HttpStatus.NOT_FOUND);
+    if (ride.passengerId !== userId) {
+      throw new MovaHttpException(MovaErrorCode.AUTH_UNAUTHORIZED, HttpStatus.FORBIDDEN);
+    }
+    // Asked twice, or the driver's « Terminer » arrived meanwhile.
+    if (ride.status === RideStatus.COMPLETED) return this.formatRideDetail(ride);
+    const last = await this.prisma.trackingPoint.findFirst({
+      where: { referenceType: TrackingReferenceType.RIDE, referenceId: rideId },
+      orderBy: { recordedAt: 'desc' },
+      select: { recordedAt: true },
+    });
+    const state = passengerFinishState(ride, last?.recordedAt ?? null);
+    if (!state.allowed) {
+      throw new MovaHttpException(MovaErrorCode.RIDE_INVALID_STATUS, HttpStatus.CONFLICT, state.reason);
+    }
+    if (await this.isScheduledRide(rideId)) {
+      throw new MovaHttpException(
+        MovaErrorCode.RIDE_INVALID_STATUS,
+        HttpStatus.CONFLICT,
+        'Course réservée : contactez SENGA pour la terminer.',
+      );
+    }
+    const now = new Date();
+    const updated = await this.prisma.ride
+      .update({
+        where: { id: rideId, status: ride.status },
+        data: {
+          status: RideStatus.COMPLETED,
+          startedAt: ride.startedAt ?? ride.acceptedAt ?? now,
+          completedAt: now,
+          finalFareCdf: ride.finalFareCdf ?? ride.estimatedFareCdf,
+          // A late « Terminer » of the outbound leg must find the round trip already over.
+          ...(ride.roundTrip ? { roundTripLeg: RoundTripLeg.RETURN } : {}),
+        },
+      })
+      .catch((e: unknown) => this.rethrowStaleRide(e));
+    if (ride.insuranceFeeCdf && ride.status !== RideStatus.IN_PROGRESS) void this.collectInsurance(ride);
+    await this.prisma.rideEvent.create({
+      data: { rideId, event: RideStatus.COMPLETED, metadata: { by: 'PASSENGER', from: ride.status } },
+    });
+    this.emitStatusChange(rideId, RideStatus.COMPLETED);
+    this.sendRideStatusSms(rideId, ride.passengerId, RideStatus.COMPLETED);
+    await this.redis.publish(MOVA_EVENTS.RIDE_COMPLETED, {
+      rideId,
+      passengerId: ride.passengerId,
+      driverId: ride.driverId,
+    });
+    if (ride.driverId) {
+      // Push + in-app message, delivered when his network comes back.
+      try {
+        await this.redis.publish(MOVA_EVENTS.RIDE_STATUS_SMS, {
+          rideId,
+          userId: ride.driverId,
+          phone: '',
+          status: toMobileRideStatus(RideStatus.COMPLETED),
+          message:
+            'Le passager a déclaré la course terminée. Vérifiez le paiement dans SENGA Driver. Un problème ? Contactez SENGA.',
+        } satisfies RideStatusSmsPayload);
+      } catch {
+        /* non-blocking */
+      }
+    }
+    return this.formatRideDetail(updated);
   }
 
   private rethrowStaleRide(e: unknown): never {
@@ -1606,6 +1687,13 @@ export class RidesService {
       timeline,
       tracking: timeline,
       gpsTrace,
+      canPassengerFinish:
+        participantUserId === ride.passengerId &&
+        passengerFinishState(
+          ride,
+          gpsTrace.length ? new Date(gpsTrace[gpsTrace.length - 1].recordedAt) : null,
+        ).allowed &&
+        !(await this.isScheduledRide(rideId)),
       ratings: ride.ratings,
       // Has the viewer already rated this ride (passenger → driver, driver → passenger)?
       rated: Boolean(participantUserId && ride.ratings.some((r) => r.fromUserId === participantUserId)),

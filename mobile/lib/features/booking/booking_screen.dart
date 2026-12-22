@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import '../billing/cash_paid_claim_button.dart';
 import '../../core/api/api_client.dart';
+import '../../core/api/network_quality.dart';
 import '../../core/voice/voice_command_button.dart';
 import '../passenger/passenger_voice_announcer.dart';
 import '../../core/config/test_runtime_config.dart';
@@ -102,6 +103,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
   List<Map<String, dynamic>> _userCatalog = [];
   int _nearbyLoadGeneration = 0;
   Timer? _nearbyPollTimer;
+  late final PollGuard _polls = PollGuard(ref.read(apiClientProvider).networkQuality);
 
   static const _poiFilters = [
     (null, 'Tous'),
@@ -146,7 +148,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       _loadUserCatalog();
       _loadFeatureFlags();
     });
-    _nearbyPollTimer = Timer.periodic(const Duration(seconds: 12), (_) => _loadNearbyVehicles());
+    _nearbyPollTimer = Timer.periodic(const Duration(seconds: 12), (_) => _polls.run('nearby', _loadNearbyVehicles, weakEvery: const Duration(seconds: 40)));
   }
 
   Future<void> _loadFeatureFlags() async {

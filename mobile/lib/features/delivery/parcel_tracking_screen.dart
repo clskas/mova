@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import '../../core/api/api_client.dart';
+import '../../core/api/network_quality.dart';
 import '../../core/billing/service_price_display.dart';
 import '../../core/config/market_config.dart';
 import '../../core/error/result.dart';
@@ -54,6 +55,7 @@ class _ParcelTrackingScreenState extends ConsumerState<ParcelTrackingScreen> {
   bool _paymentNavigated = false;
   String? _error;
   Timer? _pollTimer;
+  late final PollGuard _polls = PollGuard(ref.read(apiClientProvider).networkQuality);
   String? _lastStatus;
   bool _lastIsPaid = false;
   late final DeliveryLiveTracking _liveTracking;
@@ -69,7 +71,7 @@ class _ParcelTrackingScreenState extends ConsumerState<ParcelTrackingScreen> {
       onPaymentCompleted: _handlePaymentCompleted,
     );
     _load();
-    _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) => _load(silent: true));
+    _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) => _polls.run('load', () => _load(silent: true)));
   }
 
   @override
@@ -319,7 +321,7 @@ class _ParcelTrackingScreenState extends ConsumerState<ParcelTrackingScreen> {
         Navigator.popUntil(context, (r) => r.isFirst);
       case Failure(:final error):
         setState(() => _error = error.message);
-        _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) => _load(silent: true));
+        _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) => _polls.run('load', () => _load(silent: true)));
     }
   }
 

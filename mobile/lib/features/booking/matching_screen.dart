@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_client.dart';
+import '../../core/api/network_quality.dart';
 import '../../core/config/test_runtime_config.dart';
 import '../../core/error/result.dart';
 import '../../core/theme/mova_colors.dart';
@@ -47,6 +48,7 @@ class _MatchingScreenState extends ConsumerState<MatchingScreen>
   double? _radiusKm;
   DateTime? _lastSearchAt;
   Timer? _pollTimer;
+  late final PollGuard _polls = PollGuard(ref.read(apiClientProvider).networkQuality);
   Timer? _rescanTimer;
   String? _cancelFeeLabel;
 
@@ -128,7 +130,7 @@ class _MatchingScreenState extends ConsumerState<MatchingScreen>
 
   void _startPollingForDriver() {
     _pollTimer?.cancel();
-    _pollTimer = Timer.periodic(const Duration(seconds: 3), (_) => _pollRide());
+    _pollTimer = Timer.periodic(const Duration(seconds: 3), (_) => _polls.run('ride', _pollRide, weakEvery: const Duration(seconds: 8)));
     _pollRide();
   }
 

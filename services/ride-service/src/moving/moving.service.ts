@@ -470,6 +470,14 @@ export class MovingService {
       [MovingRequestStatus.COMPLETED]: [],
       [MovingRequestStatus.CANCELLED]: [],
     };
+    // Step already recorded (sent again after a network cut): same answer, nothing changed.
+    if (request.status === status && status !== MovingRequestStatus.CANCELLED) {
+      return {
+        moving: await this.formatMovingDetail(request, driverId),
+        timeline: buildMovingTimeline(request.status, request.completedAt),
+        paymentReady: status === MovingRequestStatus.COMPLETED,
+      };
+    }
     if (!allowed[request.status]?.includes(status)) {
       throw new MovaHttpException(MovaErrorCode.MOVING_INVALID_STATUS);
     }

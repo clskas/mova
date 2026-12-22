@@ -14,6 +14,7 @@ import '../../core/billing/driver_earnings_display.dart';
 import '../../core/theme/mova_colors.dart';
 import '../../core/cache/profile_cache.dart';
 import '../../core/api/api_client.dart';
+import '../../core/api/network_quality.dart';
 import '../../core/voice/voice_command_button.dart';
 import '../../core/api/ride_socket.dart';
 import '../../core/auth/session.dart';
@@ -84,6 +85,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> with Widget
   String? _availabilityError;
   String? _vehicleId;
   Timer? _offerPollTimer;
+  late final PollGuard _polls = PollGuard(ref.read(apiClientProvider).networkQuality);
   Timer? _cashPollTimer;
   Timer? _locationTimer;
   Timer? _profilePollTimer;
@@ -293,7 +295,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> with Widget
 
   void _startAssignmentsPolling() {
     _assignmentsPollTimer?.cancel();
-    _assignmentsPollTimer = Timer.periodic(const Duration(seconds: 15), (_) => _loadAssignments());
+    _assignmentsPollTimer = Timer.periodic(const Duration(seconds: 15), (_) => _polls.run('assignments', _loadAssignments, weakEvery: const Duration(seconds: 30)));
   }
 
   Future<void> _loadAssignments() async {
@@ -1064,7 +1066,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> with Widget
     final interval = (_activeRide != null || _activeDelivery != null)
         ? const Duration(seconds: 8)
         : const Duration(seconds: 20);
-    _locationTimer = Timer.periodic(interval, (_) => _pushLocation());
+    _locationTimer = Timer.periodic(interval, (_) => _polls.run('gps', _pushLocation));
     _pushLocation();
   }
 
@@ -1082,13 +1084,13 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> with Widget
     _cashPollTimer?.cancel();
     _resetOfferTracking();
     _pollOffers();
-    _offerPollTimer = Timer.periodic(const Duration(seconds: 3), (_) => _pollOffers());
+    _offerPollTimer = Timer.periodic(const Duration(seconds: 3), (_) => _polls.run('offers', _pollOffers, weakEvery: const Duration(seconds: 8)));
     _cashPollTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (!_available || !mounted || _showingOffer) return;
-      _loadPendingCashRide();
+      _polls.run('cash', _loadPendingCashRide);
       if (_pendingCashDelivery != null ||
           (_activeDelivery != null && _deliveryAwaitingPayment(_activeDelivery!))) {
-        _loadActiveDelivery();
+        _polls.run('delivery', _loadActiveDelivery);
       }
     });
     _startLocationUpdates();

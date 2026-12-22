@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:geolocator/geolocator.dart';
 import '../../core/api/api_client.dart';
+import '../../core/api/network_quality.dart';
+import 'pending_steps_card.dart';
 import '../../core/api/ride_socket.dart';
 import '../../core/geo/maps_launcher.dart';
 import '../../core/error/result.dart';
@@ -60,11 +62,19 @@ class _ActiveDeliveryScreenState extends ConsumerState<ActiveDeliveryScreen> {
   bool _skipNextCashAutoOpen = false;
   bool _autoNavTriggered = false;
 
+  late final PollGuard _polls = PollGuard(ref.read(apiClientProvider).networkQuality);
+
   String get _deliveryId => _delivery['id']?.toString() ?? '';
   String get _status => _delivery['status']?.toString() ?? 'PENDING';
   bool get _isPaid => _delivery['isPaid'] == true;
   bool get _cashDisputed => _delivery['cashDisputed'] == true;
+  String get _stepPath =>
+      _isErrand ? '/errands/$_deliveryId/driver-status' : '/deliveries/$_deliveryId/status';
+  bool get _hasPendingSteps => ref.read(apiClientProvider).pendingSteps(_stepPath).isNotEmpty;
+
   bool get _cashPending {
+    // The server does not know yet that it is delivered: it would refuse the cash.
+    if (_hasPendingSteps) return false;
     final done = _isErrand ? _status == 'COMPLETED' : _status == 'DELIVERED';
     return done &&
         !_isPaid &&
@@ -227,13 +237,13 @@ class _ActiveDeliveryScreenState extends ConsumerState<ActiveDeliveryScreen> {
         ? _status == 'COMPLETED' && !_isPaid
         : _status == 'DELIVERED' && !_isPaid;
     if (awaitingPayment) {
-      _paymentPollTimer = Timer.periodic(const Duration(seconds: 5), (_) => _refresh());
+      _paymentPollTimer = Timer.periodic(const Duration(seconds: 5), (_) => _polls.run('refresh', _refresh));
     }
   }
 
   void _startLocationUpdates() {
     _locationTimer?.cancel();
-    _locationTimer = Timer.periodic(const Duration(seconds: 12), (_) => _pushLocation());
+    _locationTimer = Timer.periodic(const Duration(seconds: 12), (_) => _polls.run('gps', _pushLocation));
     _pushLocation();
   }
 
@@ -279,9 +289,12 @@ class _ActiveDeliveryScreenState extends ConsumerState<ActiveDeliveryScreen> {
     if (!mounted) return;
     if (result case Success(:final data)) {
       final merged = mergeDeliveryApiPayload(Map<String, dynamic>.from(data));
-      setState(() => _delivery = merged);
+      setState(() => _delivery = api.withPendingSteps(_stepPath, merged));
       _syncPaymentPolling();
       if (_cashPending && !_skipNextCashAutoOpen) _autoOpenCashConfirm();
+    } else {
+      // Nothing gets through: still show the step that was just kept.
+      setState(() => _delivery = api.withPendingSteps(_stepPath, _delivery));
     }
   }
 
@@ -293,7 +306,7 @@ class _ActiveDeliveryScreenState extends ConsumerState<ActiveDeliveryScreen> {
     final api = ref.read(apiClientProvider);
     final Result<Map<String, dynamic>> result;
     if (_isErrand) {
-      result = await api.patch('/errands/$_deliveryId/driver-status', {
+      result = await api.missionStep(_stepPath, {
         'status': nextStatus,
         if (purchaseTotalCdf != null) 'purchaseTotalCdf': purchaseTotalCdf,
         if (deliveryPin != null && deliveryPin.isNotEmpty) 'completionPin': deliveryPin,
@@ -304,6 +317,8 @@ class _ActiveDeliveryScreenState extends ConsumerState<ActiveDeliveryScreen> {
     if (!mounted) return;
     setState(() => _loading = false);
     switch (result) {
+      case Success(:final data) when data['offline'] == true:
+        setState(() => _delivery = api.withPendingSteps(_stepPath, _delivery));
       case Success(:final data):
         setState(() {
           _delivery = mergeDeliveryApiPayload(Map<String, dynamic>.from(data));
@@ -335,7 +350,7 @@ class _ActiveDeliveryScreenState extends ConsumerState<ActiveDeliveryScreen> {
       title: tr('PIN destinataire'),
       label: tr('Code PIN du demandeur'),
       validate: (enteredPin) async {
-        final result = await api.patch('/errands/$_deliveryId/driver-status', {
+        final result = await api.missionStep(_stepPath, {
           'status': 'COMPLETED',
           'purchaseTotalCdf': purchase,
           'completionPin': enteredPin,
@@ -348,7 +363,7 @@ class _ActiveDeliveryScreenState extends ConsumerState<ActiveDeliveryScreen> {
     );
     if (pin == null || pin.isEmpty || !mounted) return;
     await _refresh();
-    if (!mounted) return;
+    if (!mounted || _hasPendingSteps) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(tr('Courses terminées — fonds libérés après PIN'))),
     );
@@ -416,7 +431,7 @@ class _ActiveDeliveryScreenState extends ConsumerState<ActiveDeliveryScreen> {
       if (pin == null || pin.isEmpty || !mounted) return;
       _skipNextCashAutoOpen = true;
       await _refresh();
-      if (!mounted) return;
+      if (!mounted || _hasPendingSteps) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(tr('Livraison terminée'))),
       );
@@ -803,6 +818,7 @@ class _ActiveDeliveryScreenState extends ConsumerState<ActiveDeliveryScreen> {
             MovaErrorBanner(message: _error!),
           ],
           const SizedBox(height: 16),
+          PendingStepsCard(path: _stepPath, onSent: _refresh),
           if (_isErrand && _status == 'IN_PROGRESS') ...[
             MovaButton(
               label: _delivery['proofPhotoUrl'] != null ? tr('Photo preuve ajoutée') : tr('Photo preuve d\'achat'),

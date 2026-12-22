@@ -768,6 +768,51 @@ describe('RidesService', () => {
     expect(redis.publish).not.toHaveBeenCalledWith(MOVA_EVENTS.RIDE_COMPLETED, expect.anything());
   });
 
+  describe('finishByPassenger', () => {
+    const accepted = new Date(Date.now() - 50 * 60_000);
+    const ride = {
+      id: 'r-p', passengerId: 'p1', driverId: 'd1', status: RideStatus.ACCEPTED, acceptedAt: accepted,
+      startedAt: null, durationMin: 12, isShared: false, roundTrip: true, roundTripLeg: RoundTripLeg.OUTBOUND,
+      estimatedFareCdf: 2600, finalFareCdf: null, createdAt: accepted,
+    };
+    beforeEach(() => {
+      Object.assign(prisma, { trackingPoint: { findFirst: jest.fn().mockResolvedValue({ recordedAt: accepted }) } });
+      prisma.scheduledRide.count.mockResolvedValue(0);
+      prisma.ride.findUnique.mockResolvedValue(ride);
+      prisma.ride.update.mockResolvedValue({ ...ride, status: RideStatus.COMPLETED });
+    });
+
+    it('closes the ride at its price and tells the driver', async () => {
+      await expect(service.finishByPassenger('r-p', 'p1')).resolves.toMatchObject({ status: 'COMPLETED' });
+      expect(prisma.ride.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'r-p', status: RideStatus.ACCEPTED },
+          data: expect.objectContaining({ status: RideStatus.COMPLETED, finalFareCdf: 2600, roundTripLeg: RoundTripLeg.RETURN }),
+        }),
+      );
+      expect(redis.publish).toHaveBeenCalledWith(MOVA_EVENTS.RIDE_STATUS_SMS, expect.objectContaining({ userId: 'd1' }));
+    });
+
+    it('is refused to anyone else, while the driver answers, and for a reservation', async () => {
+      await expect(service.finishByPassenger('r-p', 'd1')).rejects.toBeDefined();
+      prisma.scheduledRide.count.mockResolvedValue(1);
+      await expect(service.finishByPassenger('r-p', 'p1')).rejects.toBeDefined();
+      prisma.scheduledRide.count.mockResolvedValue(0);
+      prisma.ride.findUnique.mockResolvedValue({ ...ride, acceptedAt: new Date(Date.now() - 20 * 60_000) });
+      Object.assign(prisma, { trackingPoint: { findFirst: jest.fn().mockResolvedValue({ recordedAt: new Date() }) } });
+      await expect(service.finishByPassenger('r-p', 'p1')).rejects.toBeDefined();
+      expect(prisma.ride.update).not.toHaveBeenCalled();
+    });
+
+    it('accepts the late steps of the driver afterwards', async () => {
+      prisma.ride.findUnique.mockResolvedValue({ ...ride, status: RideStatus.COMPLETED, roundTripLeg: RoundTripLeg.RETURN });
+      for (const [status, leg] of [['ARRIVING'], ['IN_PROGRESS'], ['COMPLETED', 'OUTBOUND'], ['COMPLETED', 'RETURN']]) {
+        await expect(service.updateStatus('r-p', status, 'd1', { leg })).resolves.toMatchObject({ status: 'COMPLETED' });
+      }
+      expect(prisma.ride.update).not.toHaveBeenCalled();
+    });
+  });
+
   it('updateStatus: waiting time stops when the driver tapped, not when the step got through', async () => {
     const now = Date.now();
     const arrivedAt = new Date(now - 30 * 60_000);

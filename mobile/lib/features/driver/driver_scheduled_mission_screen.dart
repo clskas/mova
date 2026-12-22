@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_client.dart';
+import 'pending_steps_card.dart';
 import '../../core/billing/service_price_display.dart';
 import '../../core/error/result.dart';
 import '../../core/geo/maps_launcher.dart';
@@ -34,6 +35,8 @@ class _DriverScheduledMissionScreenState extends ConsumerState<DriverScheduledMi
   bool _volunteering = false;
   String? _error;
 
+  String get _stepPath => '/rides/scheduled/${widget.rideId}/driver-status';
+
   String get _status => _ride?['status']?.toString() ?? widget.initialMission?['status']?.toString() ?? 'CONFIRMED';
 
   @override
@@ -60,6 +63,9 @@ class _DriverScheduledMissionScreenState extends ConsumerState<DriverScheduledMi
           if (_ride != null && _ride!['type'] == null) {
             _ride = {..._ride!, 'type': 'SCHEDULED'};
           }
+          if (_ride != null) {
+            _ride = ref.read(apiClientProvider).withPendingSteps(_stepPath, _ride!);
+          }
           _error = null;
         case Failure(:final error):
           _error = error.message;
@@ -72,13 +78,16 @@ class _DriverScheduledMissionScreenState extends ConsumerState<DriverScheduledMi
       _saving = true;
       _error = null;
     });
-    final result = await ref.read(apiClientProvider).patch(
-      '/rides/scheduled/${widget.rideId}/driver-status',
+    final result = await ref.read(apiClientProvider).missionStep(
+      _stepPath,
       {'status': nextStatus},
     );
     if (!mounted) return;
     setState(() => _saving = false);
     switch (result) {
+      case Success(:final data) when data['offline'] == true:
+        // Kept on the phone: the card below says so, and reloads once it is sent.
+        setState(() => _ride = {...?_ride, 'status': nextStatus});
       case Success(:final data):
         setState(() {
           final ride = data['scheduledRide'] as Map<String, dynamic>? ?? data;
@@ -248,6 +257,7 @@ class _DriverScheduledMissionScreenState extends ConsumerState<DriverScheduledMi
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            PendingStepsCard(path: _stepPath, onSent: _load),
             if (_error != null) ...[
               MovaCard(
                 child: Text(_error!, style: const TextStyle(color: MovaColors.error)),

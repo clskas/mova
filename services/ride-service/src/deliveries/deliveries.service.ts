@@ -1782,7 +1782,10 @@ export class DeliveriesService {
     if (delivery.userId !== userId && delivery.driverId !== userId) {
       throw new MovaHttpException(MovaErrorCode.AUTH_UNAUTHORIZED, HttpStatus.FORBIDDEN);
     }
-    if (status === DeliveryStatus.DELIVERED && delivery.status === DeliveryStatus.DELIVERED) {
+    // Step already recorded (« Livré » twice, or a courier step sent again after a network cut).
+    const courierStepAgain =
+      delivery.driverId === userId && status === delivery.status && status === DeliveryStatus.IN_TRANSIT;
+    if (courierStepAgain || (status === DeliveryStatus.DELIVERED && delivery.status === DeliveryStatus.DELIVERED)) {
       const courier = delivery.driverId ? await this.fetchCourierProfile(delivery.driverId) : null;
       const formatted = await this.enrichDeliveryPayment(
         await this.enrichDeliveryForViewer(delivery, formatParcelDelivery(delivery as never, courier), userId),
@@ -1797,7 +1800,7 @@ export class DeliveriesService {
           guaranteed: Boolean(delivery.guaranteed),
           escrowReady: Boolean(delivery.escrowReady),
         }),
-        alreadyDelivered: true,
+        alreadyDelivered: status === DeliveryStatus.DELIVERED,
       };
     }
     const isPassenger = delivery.userId === userId;

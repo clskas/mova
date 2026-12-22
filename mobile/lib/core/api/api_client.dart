@@ -15,6 +15,7 @@ import '../error/result.dart';
 import '../error/user_friendly_error.dart';
 import '../offline/connectivity_service.dart';
 import '../offline/sync_queue.dart';
+import 'network_quality.dart';
 import 'mock_data.dart';
 import '../../core/i18n/i18n.dart';
 
@@ -46,6 +47,9 @@ class ApiClient {
         _mockMode = true;
 
   final http.Client _client;
+
+  /// Speed of the network, seen from the last reads: weak → the screens ask less often.
+  final NetworkQuality networkQuality = NetworkQuality();
   final ConnectivityService? _connectivity;
   final SyncQueue? _syncQueue;
   String? _token;
@@ -1035,6 +1039,8 @@ class ApiClient {
     Map<String, dynamic> body, {
     int retries = 3,
     bool skipOffline = false,
+    // Step of a mission (started, finished…): kept and sent later when nothing gets through.
+    bool keepStep = false,
     Duration timeout = const Duration(seconds: 30),
   }) async {
     await ensureReady();
@@ -1046,10 +1052,9 @@ class ApiClient {
     }
 
     final syncQueue = _syncQueue;
-    final keepStep =
-        !skipOffline && !_mockMode && syncQueue != null && SyncQueue.isRideStep(path, body);
-    // An earlier step is still waiting: this one goes after it, never before.
-    if (keepStep && syncQueue.getAll().any((a) => a.path == path)) return queue(syncQueue);
+    final keep = keepStep && !skipOffline && !_mockMode && syncQueue != null;
+    // No network, or an earlier step is still waiting: this one goes after it, never before.
+    if (keep && (_isOffline || syncQueue.pendingSteps(path).isNotEmpty)) return queue(syncQueue);
 
     if (!skipOffline && _isOffline && !_mockMode) {
       if (SyncQueue.shouldQueue('PATCH', path) && syncQueue != null) return queue(syncQueue);
@@ -1091,7 +1096,7 @@ class ApiClient {
             if (fallback != null) return fallback;
           }
           // Weak signal: the phone believes it is online but nothing gets through.
-          if (keepStep) return queue(syncQueue);
+          if (keep) return queue(syncQueue);
           return const Failure(NetworkFailure());
         }
         await Future.delayed(Duration(seconds: i + 1));
@@ -1118,10 +1123,12 @@ class ApiClient {
     if (mock != null) return mock;
 
     for (var i = 0; i < retries; i++) {
+      final watch = Stopwatch()..start();
       try {
         final response = await _client
             .get(Uri.parse('${MarketConfig.effectiveApiBaseUrl}$path'), headers: _headers)
             .timeout(const Duration(seconds: 30));
+        networkQuality.record(watch.elapsed, ok: true);
 
         final data = _decodeBody(response.body);
         if (response.statusCode >= 200 && response.statusCode < 300) {
@@ -1135,6 +1142,7 @@ class ApiClient {
         }
         return Failure(ServerFailure(sanitizeUserMessage(null)));
       } catch (e) {
+        networkQuality.record(watch.elapsed, ok: false);
         if (i == retries - 1) {
           if (_mockMode) {
             if (!skipCache) {
@@ -1346,6 +1354,28 @@ class ApiClient {
       Failure(:final error) => Failure(error),
     };
   }
+
+  /// Step of a mission tapped by the driver. One short try, then it is kept and sent in the
+  /// background: the driver is not held on a spinner for a minute and a half.
+  Future<Result<Map<String, dynamic>>> missionStep(String path, Map<String, dynamic> body) => patch(
+        path,
+        body,
+        keepStep: true,
+        retries: _syncQueue == null ? 3 : 1,
+        timeout: const Duration(seconds: 15),
+      );
+
+  Stream<int>? get pendingStepsChanges => _syncQueue?.pendingCountStream;
+
+  List<Map<String, dynamic>> pendingSteps(String path) => _syncQueue?.pendingSteps(path) ?? const [];
+
+  /// The mission with the driver's steps that are still waiting for the network.
+  Map<String, dynamic> withPendingSteps(String path, Map<String, dynamic> mission) =>
+      SyncQueue.applyRideSteps(mission, pendingSteps(path));
+
+  /// Passenger: « course terminée » when the driver's phone has no network any more.
+  Future<Result<Map<String, dynamic>>> finishRideAsPassenger(String rideId) =>
+      post('/rides/$rideId/passenger-finish', const {});
 
   bool hasPendingRideSteps(String rideId) =>
       _syncQueue?.pendingRideSteps(rideId).isNotEmpty ?? false;
@@ -1885,7 +1915,7 @@ class ApiClient {
     String status, {
     String? deliveryPin,
   }) async {
-    final result = await patch('/deliveries/$deliveryId/status', {
+    final result = await missionStep('/deliveries/$deliveryId/status', {
       'status': status,
       if (deliveryPin != null && deliveryPin.isNotEmpty) 'deliveryPin': deliveryPin,
     });
@@ -1914,13 +1944,9 @@ class ApiClient {
     String status, {
     String? leg,
   }) async {
-    final result = await patch(
+    final result = await missionStep(
       '/rides/$rideId/status',
       {'status': status, if (leg != null) 'leg': leg},
-      // One short try: the step is then kept and sent in the background, so the driver is
-      // not held on a spinner for a minute and a half.
-      retries: _syncQueue == null ? 3 : 1,
-      timeout: const Duration(seconds: 15),
     );
     return switch (result) {
       Success(:final data) => Success(data['ride'] as Map<String, dynamic>? ?? data),

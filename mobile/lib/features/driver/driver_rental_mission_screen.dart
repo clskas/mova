@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api/api_client.dart';
+import 'pending_steps_card.dart';
 import '../../core/billing/service_price_display.dart';
 import '../../core/error/result.dart';
 import '../../core/geo/maps_launcher.dart';
@@ -50,6 +51,8 @@ class _DriverRentalMissionScreenState extends ConsumerState<DriverRentalMissionS
   bool _saving = false;
   String? _error;
 
+  String get _stepPath => '/rental/inquiries/${widget.inquiryId}/driver-status';
+
   String get _status =>
       _inquiry?['status']?.toString() ?? widget.initialMission?['status']?.toString() ?? 'CONFIRMED';
 
@@ -74,6 +77,9 @@ class _DriverRentalMissionScreenState extends ConsumerState<DriverRentalMissionS
       switch (result) {
         case Success(:final data):
           _inquiry = data['inquiry'] as Map<String, dynamic>? ?? data;
+          if (_inquiry != null) {
+            _inquiry = ref.read(apiClientProvider).withPendingSteps(_stepPath, _inquiry!);
+          }
           _error = null;
         case Failure(:final error):
           _error = error.message;
@@ -86,13 +92,16 @@ class _DriverRentalMissionScreenState extends ConsumerState<DriverRentalMissionS
       _saving = true;
       _error = null;
     });
-    final result = await ref.read(apiClientProvider).patch(
-      '/rental/inquiries/${widget.inquiryId}/driver-status',
+    final result = await ref.read(apiClientProvider).missionStep(
+      _stepPath,
       {'status': nextStatus},
     );
     if (!mounted) return;
     setState(() => _saving = false);
     switch (result) {
+      case Success(:final data) when data['offline'] == true:
+        // Kept on the phone: the card below says so, and reloads once it is sent.
+        setState(() => _inquiry = {...?_inquiry, 'status': nextStatus});
       case Success(:final data):
         setState(() {
           _inquiry = data['inquiry'] as Map<String, dynamic>? ??
@@ -179,6 +188,7 @@ class _DriverRentalMissionScreenState extends ConsumerState<DriverRentalMissionS
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            PendingStepsCard(path: _stepPath, onSent: _load),
             if (_error != null) ...[
               MovaCard(child: Text(_error!, style: const TextStyle(color: MovaColors.error))),
               const SizedBox(height: 12),

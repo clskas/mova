@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import '../../core/config/client_apps_config.dart';
 import '../../core/api/api_client.dart';
+import '../../core/api/network_quality.dart';
 import '../../core/voice/voice_command_button.dart';
 import 'driver_alert_prefs.dart';
 import '../../core/geo/geo_utils.dart';
@@ -69,6 +70,8 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
   bool get _isPaid => _ride['isPaid'] == true;
 
   /// Steps tapped by the driver but not received by the server yet (no / weak network).
+  late final PollGuard _polls = PollGuard(ref.read(apiClientProvider).networkQuality);
+
   bool get _hasPendingSteps => ref.read(apiClientProvider).hasPendingRideSteps(_rideId);
 
   Map<String, dynamic> _withPendingSteps(Map<String, dynamic> ride) =>
@@ -201,7 +204,12 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
     _statusPollTimer?.cancel();
     _statusPollTimer = Timer.periodic(const Duration(seconds: 4), (_) {
       if (!mounted || _passengerCancelled || _closingCancelled) return;
-      unawaited(_refreshRide());
+      unawaited(_polls.run(
+        'ride',
+        _refreshRide,
+        // The live connection already brings the changes: this is only the safety net.
+        every: ref.read(rideSocketProvider).isConnected ? const Duration(seconds: 10) : null,
+      ));
     });
   }
 
@@ -331,13 +339,13 @@ class _ActiveRideScreenState extends ConsumerState<ActiveRideScreen> {
   void _syncPaymentPolling() {
     _paymentPollTimer?.cancel();
     if (_status == 'COMPLETED' && !_isPaid && !_cashDisputed) {
-      _paymentPollTimer = Timer.periodic(const Duration(seconds: 5), (_) => _refreshRide());
+      _paymentPollTimer = Timer.periodic(const Duration(seconds: 5), (_) => _polls.run('ride', _refreshRide));
     }
   }
 
   void _startLocationUpdates() {
     _locationTimer?.cancel();
-    _locationTimer = Timer.periodic(const Duration(seconds: 8), (_) => _pushLocation());
+    _locationTimer = Timer.periodic(const Duration(seconds: 8), (_) => _polls.run('gps', _pushLocation));
     _pushLocation();
   }
 

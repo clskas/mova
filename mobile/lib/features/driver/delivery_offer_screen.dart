@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import '../../core/api/api_client.dart';
+import '../../core/api/network_quality.dart';
 import '../../core/config/market_config.dart';
 import '../../core/error/result.dart';
 import '../../core/geo/geo_utils.dart';
@@ -36,6 +37,7 @@ class _DeliveryOfferScreenState extends ConsumerState<DeliveryOfferScreen> {
   String? _error;
   Timer? _timer;
   Timer? _statusPollTimer;
+  late final PollGuard _polls = PollGuard(ref.read(apiClientProvider).networkQuality);
   StreamSubscription<DriverJobStopEvent>? _jobStopSub;
   double? _pickupDistanceKm;
   int? _pickupEtaMin;
@@ -92,7 +94,7 @@ class _DeliveryOfferScreenState extends ConsumerState<DeliveryOfferScreen> {
       }
       setState(() => _countdown--);
     });
-    _statusPollTimer = Timer.periodic(const Duration(seconds: 1), (_) => _pollStillOpen());
+    _statusPollTimer = Timer.periodic(const Duration(seconds: 1), (_) => _polls.run('open', _pollStillOpen, every: const Duration(seconds: 2), weakEvery: const Duration(seconds: 6)));
     _jobStopSub = DriverJobAlertService.onJobStop.listen((ev) {
       if (_closing || !mounted) return;
       final matchesId = ev.referenceId == _deliveryId;

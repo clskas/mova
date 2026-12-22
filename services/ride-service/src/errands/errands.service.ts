@@ -799,6 +799,16 @@ export class ErrandsService {
       [ErrandOrderStatus.COMPLETED]: [],
       [ErrandOrderStatus.CANCELLED]: [],
     };
+    // Step already recorded (sent again after a network cut): same answer, nothing changed.
+    if (order.status === status && status !== ErrandOrderStatus.CANCELLED) {
+      const formatted = this.formatErrandForDriver(order);
+      return {
+        errand: formatted,
+        delivery: formatted,
+        timeline: formatted.timeline,
+        paymentReady: status === ErrandOrderStatus.COMPLETED,
+      };
+    }
     if (!allowed[order.status]?.includes(status)) {
       throw new MovaHttpException(MovaErrorCode.ERRAND_INVALID_STATUS);
     }

@@ -87,6 +87,16 @@ describe('MovingService', () => {
     expect(result.moving.id).toBe('m1');
   });
 
+  it('étape renvoyée après une coupure : même réponse, rien ne change', async () => {
+    prisma.movingRequest.update.mockClear();
+    prisma.movingRequest.findUnique.mockResolvedValueOnce({
+      id: 'm1', driverId: 'driver-1', userId: 'user-1', status: 'COMPLETED', completedAt: new Date(),
+    });
+    const again = await service.updateStatusByDriver('m1', 'driver-1', 'COMPLETED' as never);
+    expect(again.paymentReady).toBe(true);
+    expect(prisma.movingRequest.update).not.toHaveBeenCalled();
+  });
+
   it('permet au chauffeur assigné de démarrer puis terminer', async () => {
     prisma.movingRequest.findUnique
       .mockResolvedValueOnce({ id: 'm1', driverId: 'driver-1', userId: 'user-1', status: 'ASSIGNED' })

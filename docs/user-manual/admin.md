@@ -57,7 +57,7 @@ Source technique : `admin/src/lib/rbac.ts`.
 | Module | Usage |
 |--------|-------|
 | **Métriques** | Utilisateurs, chauffeurs, courses, revenus, litiges |
-| **Analyses IA** | Résumé du jour (actualisé chaque heure) et questions en langage courant sur les chiffres agrégés (lecture seule ; ni téléphones, ni adresses envoyés à l'IA). Le responsable de ville ne voit que sa ville. |
+| **Analyses IA** | Résumé du jour (actualisé chaque heure) et questions en langage courant sur les chiffres agrégés (lecture seule ; ni téléphones, ni adresses envoyés à l'IA). Réservé au super administrateur. |
 | **Utilisateurs** | Comptes de connexion (rôle Passager, Chauffeur, Restaurant, Location, staff). Les robots Test Lab sont masqués. |
 | **Chauffeurs** | Profils véhicule / KYC uniquement. Un chauffeur réel a aussi le rôle Chauffeur dans Utilisateurs. Les profils sans compte (fantômes) sont masqués. |
 | **KYC** | Approbation dossiers chauffeur / resto / location. Le **SUPER_ADMIN** et l'**ADMIN** filtrent par ville. Après validation partenaire : PIN affiché + renvoyer SMS/e-mail. |

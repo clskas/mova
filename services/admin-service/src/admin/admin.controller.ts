@@ -7,6 +7,7 @@ import { Transform, Type } from 'class-transformer';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RequirePermissions } from '../auth/permissions.decorator';
 import { RolesGuard } from '../auth/roles.guard';
+import { ConfirmAction } from '../auth/confirm-action.guard';
 import { resolveManagedCityScope, resolveCityFilterList, type AdminJwtUser } from '../common/city-scope.util';
 import { AdminService } from './admin.service';
 import { FraudService } from './fraud.service';
@@ -251,6 +252,7 @@ export class AdminController {
 
   @Post('users')
   @RequirePermissions(AdminPermission.USERS_WRITE)
+  @ConfirmAction({ label: 'nouveau compte admin', staffAccountOnly: true })
   @ApiOperation({ summary: 'Créer un utilisateur (partenaire restaurant / location, etc.)' })
   createUser(@Body() dto: CreateUserDto, @Request() req: { user: { role: string } }) {
     return this.adminService.createUser(dto as unknown as Record<string, unknown>, req.user.role);
@@ -258,6 +260,7 @@ export class AdminController {
 
   @Patch('users/:id')
   @RequirePermissions(AdminPermission.USERS_WRITE)
+  @ConfirmAction({ label: 'modification compte admin', staffAccountOnly: true })
   @ApiOperation({ summary: 'Modifier utilisateur' })
   updateUser(
     @Param('id') id: string,
@@ -1623,6 +1626,7 @@ export class AdminController {
 
   @Post('serdipay/usd-test')
   @RequirePermissions(AdminPermission.WALLETS_WRITE)
+  @ConfirmAction({ label: 'test envoi', amount: 'amountUsd', when: (b) => b.direction !== 'COLLECT' })
   @ApiOperation({ summary: 'Test paiement Mobile Money en dollars (1–5 $) — SuperAdmin' })
   startSerdiPayUsdTest(
     @Request() req: { user: AdminJwtUser },
@@ -1636,6 +1640,7 @@ export class AdminController {
 
   @Post('serdipay/usd-withdraw')
   @RequirePermissions(AdminPermission.WALLETS_WRITE)
+  @ConfirmAction({ label: 'retrait', amount: 'amountUsd' })
   @ApiOperation({ summary: 'Retrait réel en dollars du solde USD SerdiPay vers Mobile Money — SuperAdmin' })
   serdiPayUsdWithdraw(
     @Request() req: { user: AdminJwtUser },
@@ -1700,6 +1705,7 @@ export class AdminController {
 
   @Post('wallet/:userId/write-off-deleted')
   @RequirePermissions(AdminPermission.WALLETS_WRITE)
+  @ConfirmAction({ label: 'solde compte supprime' })
   @ApiOperation({ summary: 'Solder le portefeuille gelé d’un compte supprimé — SuperAdmin' })
   writeOffDeletedWallet(
     @Request() req: { user: AdminJwtUser },
@@ -1714,6 +1720,7 @@ export class AdminController {
 
   @Post('wallet/:userId/adjust')
   @RequirePermissions(AdminPermission.WALLETS_WRITE)
+  @ConfirmAction({ label: (b) => (b.type === 'DEBIT' ? 'debit portefeuille' : 'credit portefeuille'), amount: 'amountCdf' })
   @ApiOperation({ summary: 'Ajustement manuel portefeuille (ops / urgence)' })
   adjustWallet(
     @Param('userId') userId: string,
@@ -1724,6 +1731,7 @@ export class AdminController {
 
   @Post('wallet/:userId/withdraw')
   @RequirePermissions(AdminPermission.WALLETS_WRITE)
+  @ConfirmAction({ label: 'retrait', amount: 'amountCdf' })
   @ApiOperation({ summary: 'Retrait Mobile Money (admin)' })
   withdrawWallet(
     @Param('userId') userId: string,

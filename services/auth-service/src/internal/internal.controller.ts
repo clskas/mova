@@ -1,8 +1,8 @@
 import { ReferralService } from '../users/referral.service';
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { UserRole, UserStatus } from '@prisma/client';
-import { IsArray, IsBoolean, IsEnum, IsOptional, IsString } from 'class-validator';
+import { IsArray, IsBoolean, IsEnum, IsIn, IsNumber, IsObject, IsOptional, IsString } from 'class-validator';
 import { UsersService } from '../users/users.service';
 import { AuthService } from '../auth/auth.service';
 import { ModerationService } from '../moderation/moderation.service';
@@ -36,6 +36,15 @@ class UpdateUserAdminDto {
 
 class PurgeUserDto {
   @IsOptional() @IsString() actorId?: string;
+}
+
+class StaffConfirmDto {
+  @IsString() userId: string;
+  @IsString() binding: string;
+  @IsString() label: string;
+  @IsOptional() @IsNumber() amount?: number;
+  @IsOptional() @IsIn(['CDF', 'USD']) currency?: 'CDF' | 'USD';
+  @IsOptional() @IsObject() confirm?: { id: string; code: string };
 }
 
 class NotifyUserDto {
@@ -196,6 +205,13 @@ export class InternalController {
   @Post('users/:id/verify-login-pin')
   verifyLoginPin(@Param('id') id: string, @Body() dto: { pin?: string }) {
     return this.auth.verifyLoginPin(id, dto?.pin ?? '');
+  }
+
+  /** admin-service: second code, ceiling and alert for a sensitive admin action. */
+  @Post('staff-confirm')
+  @HttpCode(200)
+  confirmStaffAction(@Body() dto: StaffConfirmDto) {
+    return this.auth.confirmStaffAction(dto);
   }
 
   /** SMS hub + mailer from User.phone / User.email. */

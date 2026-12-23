@@ -8,6 +8,26 @@ Console web sur http://localhost:3002 en développement.
 2. Entrez le code OTP reçu par SMS (en dev : **`123456`**).
 3. Le badge en haut à droite indique votre rôle (Super admin, Support, Finance…).
 
+### Deux preuves à chaque connexion
+
+Le PIN seul ne suffit plus. Après la première preuve, la console en demande une seconde :
+
+| Vous commencez par | Puis |
+|---|---|
+| Votre **PIN** | un code par SMS (bouton **Recevoir le code par e-mail** si le SMS n'arrive pas) |
+| Un **SMS** (PIN oublié) | un code par e-mail, ou votre PIN si le compte n'a pas d'e-mail |
+| **Google** | un code par SMS, ou votre PIN si le compte n'a pas de numéro |
+
+La session dure 7 jours. Un nouveau compte qui n'a ni PIN ni deuxième adresse entre une fois avec une seule preuve et crée son PIN aussitôt. Changer le PIN, le numéro, l'e-mail ou Google d'un compte d'administration n'est possible que depuis la console, dans les 15 minutes après une connexion.
+
+### Code de confirmation pour l'argent
+
+Un code est demandé **à chaque** opération : créditer ou débiter un portefeuille, retrait Mobile Money, retrait et test d'envoi en dollars, solde d'un compte supprimé, achat ou correction du solde Enka, dépôt / reprise / correction d'une avance partenaire. Il l'est aussi pour créer ou modifier un compte d'administration. Le SMS indique l'opération et le montant : **s'il ne correspond pas à ce que vous faites, ne le saisissez pas.**
+
+Plafonds par personne : **5 000 000 FC** par opération et **10 000 000 FC** par jour ; **5 000 $** par opération et par jour. Un montant confirmé compte dans le total du jour même si l'opérateur le refuse ensuite. Les super administrateurs reçoivent un e-mail et une alerte à chaque opération.
+
+Réglages techniques (service d'authentification, Render) : `ADMIN_MONEY_MAX_CDF`, `ADMIN_MONEY_DAY_CDF`, `ADMIN_MONEY_MAX_USD`, `ADMIN_MONEY_DAY_USD`. En dernier recours, si ni SMS ni e-mail ne partent : `ADMIN_SECOND_FACTOR=off`, à retirer dès que possible.
+
 Seuls les comptes avec un rôle staff (SUPER_ADMIN, ADMIN, SUPPORT, FINANCE, CONTENT) peuvent accéder à la console. Les passagers et chauffeurs utilisent les applications mobiles.
 
 ## Niveaux d'accès par rôle

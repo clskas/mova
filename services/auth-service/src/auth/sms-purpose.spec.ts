@@ -2,7 +2,7 @@ import { isSmsPurposeAllowed } from './sms.providers';
 
 // SMS cost money: only access codes go by SMS, notifications go through the app.
 describe('isSmsPurposeAllowed', () => {
-  it.each(['login', 'login_pin', 'driver_activation', 'electricity_code'])('autorise le code d\'accès « %s »', (purpose) => {
+  it.each(['login', 'login_pin', 'driver_activation', 'electricity_code', 'admin_action'])('autorise le code d\'accès « %s »', (purpose) => {
     expect(isSmsPurposeAllowed(purpose, {})).toBe(true);
   });
 

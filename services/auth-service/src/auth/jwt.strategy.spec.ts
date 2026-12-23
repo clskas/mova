@@ -47,7 +47,7 @@ describe('JwtStrategy', () => {
       role: UserRole.PASSENGER,
       status: UserStatus.ACTIVE,
     });
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       id: 'user-1',
       phone: '+243811111111',
       role: UserRole.DRIVER,

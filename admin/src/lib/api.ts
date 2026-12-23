@@ -1,5 +1,6 @@
 /** Passerelle API unique (microservices). Toutes les routes passent par `/api/...`. */
-import { authHeaders, getToken, roleFromToken } from "./auth";
+import { authHeaders, dropTokenKeepPhone, getToken, phoneFromToken, roleFromToken } from "./auth";
+import { askConfirmCode, type ConfirmChallenge } from "./confirm-code";
 import type { AdminRole } from "./rbac";
 import { isAdminRole, normalizeAdminRole } from "./rbac";
 
@@ -1061,6 +1062,28 @@ export function draftSupportReply(body: { kind: string; subject?: string; messag
 }
 
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  // Sensitive actions: the server answers 428 and sends a code; the same request is sent
+  // again with it. Nothing was done before the right code is given.
+  let confirm: string | null = null;
+  for (;;) {
+    try {
+      return await apiFetchOnce<T>(path, init, confirm);
+    } catch (e) {
+      if (!(e instanceof ConfirmNeededError)) throw e;
+      const answer = await askConfirmCode(e.challenge, e.retryMessage);
+      if (!answer) throw new ApiError("Opération annulée : rien n'a été fait.", 428);
+      confirm = `${e.challenge.challengeId}.${answer}`;
+    }
+  }
+}
+
+class ConfirmNeededError extends Error {
+  constructor(readonly challenge: ConfirmChallenge, readonly retryMessage: string | null) {
+    super("confirmation");
+  }
+}
+
+async function apiFetchOnce<T>(path: string, init: RequestInit | undefined, confirm: string | null): Promise<T> {
   const url = `${API_BASE}${path}`;
   const hasToken = Boolean(getToken());
   let res: Response;
@@ -1073,6 +1096,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
         "Cache-Control": "no-cache",
         ...authHeaders(),
         ...init?.headers,
+        ...(confirm ? { "x-senga-confirm": confirm } : {}),
       },
     });
   } catch {
@@ -1084,11 +1108,19 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   }
   if (!res.ok) {
     let message = `HTTP ${res.status}`;
+    let challenge: ConfirmChallenge | null = null;
     try {
       const body = await res.json();
       message = body.error?.message ?? body.message ?? message;
+      if (res.status === 428 && body.confirmation?.challengeId) challenge = body.confirmation;
     } catch {
       /* ignore */
+    }
+    if (challenge) throw new ConfirmNeededError(challenge, confirm && !confirm.endsWith(".email") ? message : null);
+    if (res.status === 401 && /double vérification/i.test(message) && typeof window !== "undefined") {
+      // Session opened before the second code existed: sign in again.
+      dropTokenKeepPhone(phoneFromToken() || "");
+      window.location.replace("/login");
     }
     if (hasToken || !USE_API_MOCK) {
       throw new ApiError(sanitizeAdminError(message, res.status), res.status);

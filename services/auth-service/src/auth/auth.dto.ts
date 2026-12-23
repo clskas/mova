@@ -155,6 +155,17 @@ export class LinkPhoneDto {
   otpCode: string;
 }
 
+export class StaffResendDto {
+  @ApiProperty() @IsString() @IsNotEmpty() challengeId: string;
+}
+
+export class StaffVerifyDto extends StaffResendDto {
+  @ApiProperty({ example: '847291' })
+  @IsString()
+  @Matches(/^\d{6}$/, { message: 'Le code contient 6 chiffres.' })
+  code: string;
+}
+
 export class SetupLocalPinDto {
   @ApiProperty({ example: '847291' })
   @IsString({ message: PIN_SIX_DIGITS_FR })

@@ -10,6 +10,10 @@ export type MovaJwtPayload = {
   jti?: string;
   /** Account without a local PIN (seed demo phones omit this). True for Google-only too. */
   needsPinSetup?: boolean;
+  /** Staff who proved a second code: the admin API refuses tokens without it. */
+  mfa?: boolean;
+  /** Issue time (seconds), set by the JWT library. */
+  iat?: number;
   /** CITY_ADMIN only: service-area city name (e.g. "Kinshasa"). */
   managedCity?: string;
   /** Optional AdminPermission overrides (empty/omit = role defaults). */

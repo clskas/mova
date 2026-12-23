@@ -33,6 +33,7 @@ import {
   sanitizeAdminPermissions,
   resolveAdminPermissions,
   isAdminPanelRole,
+  postStaffAlert,
 } from '@mova/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '@mova/shared';
@@ -62,6 +63,13 @@ import {
 } from './partner-auth.util';
 import { hashOtpCode } from './otp-code.util';
 import { LocalAttemptCounter } from './local-attempt-counter';
+import {
+  ActionCurrency,
+  ChallengeView,
+  StaffSecondFactor,
+  formatAmount,
+  isStaffSecondFactorOff,
+} from './staff-second-factor.service';
 import { GoogleIdentity, GoogleTokenVerifier } from './google-id-token';
 import { AppleIdentity, AppleNameHint, AppleTokenVerifier } from './apple-id-token';
 import { ModerationService } from '../moderation/moderation.service';
@@ -106,6 +114,17 @@ type GoogleOtpChallengeResult = {
   destinationMasked: string;
   message: string;
   mockCode?: string;
+};
+
+/** What the person has already proved before the second code. */
+type FirstFactor = 'pin' | 'sms' | 'email' | 'google' | 'apple';
+
+type StaffChallengeResult = ChallengeView & {
+  success: true;
+  otpRequired: true;
+  secondFactor: true;
+  isNew: false;
+  message: string;
 };
 
 type GoogleChallenge = {
@@ -154,6 +173,7 @@ function userHasSocialLogin(user: { googleId?: string | null; appleId?: string |
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
+  private readonly secondFactor: StaffSecondFactor;
   constructor(
     private prisma: PrismaService,
     private jwt: JwtService,
@@ -165,7 +185,9 @@ export class AuthService {
     private emailOtp: EmailOtpMailer,
     @Optional() private users?: UsersService,
     @Optional() private moderation?: ModerationService,
-  ) {}
+  ) {
+    this.secondFactor = new StaffSecondFactor(redis, sms, emailOtp);
+  }
 
   private async assertNotBlacklisted(opts: {
     phone?: string | null;
@@ -333,7 +355,7 @@ export class AuthService {
     if (user.status === UserStatus.SUSPENDED) {
       throw new MovaHttpException(MovaErrorCode.AUTH_FORBIDDEN, HttpStatus.FORBIDDEN, 'Compte suspendu. Contactez le support SENGA.');
     }
-    return this.buildAuthResponse(user, { isNew: false });
+    return this.openSession(user, { isNew: false, requestedRole, first: 'pin' });
   }
 
   /**
@@ -594,26 +616,27 @@ export class AuthService {
     if (user.status === UserStatus.SUSPENDED) {
       throw new MovaHttpException(MovaErrorCode.AUTH_FORBIDDEN, HttpStatus.FORBIDDEN, 'Compte suspendu. Contactez le support SENGA.');
     }
-    try {
+    // Staff: the PIN can be their second proof, one SMS must not give new tries.
+    if (!isStaffAuthRole(user.role)) try {
       await this.clearPinFailures(normalized);
     } catch (e) {
       this.logger.warn(`clearPinFailures failed: ${(e as Error).message}`);
     }
-    return this.buildAuthResponse(user, { isNew });
+    return this.openSession(user, { isNew, requestedRole, first: 'sms' });
   }
 
   /**
    * Step 1: verify Google ID token.
    * Restaurant / rental / passenger / driver: always email OTP
    * (objet « Votre accès SENGA… », jamais « OTP » / « code PIN »),
-   * then the connection-PIN window. Staff / SUPER_ADMIN: session JWT, no extra OTP.
+   * then the connection-PIN window. Staff on the admin console: second code (see openSession).
    */
   async loginWithGoogle(
     idToken: string,
     role?: UserRole,
     portal?: string,
     intendedRole?: string,
-  ): Promise<GoogleOtpChallengeResult | ReturnType<AuthService['buildAuthResponse']>> {
+  ): Promise<GoogleOtpChallengeResult | StaffChallengeResult | ReturnType<AuthService['buildAuthResponse']>> {
     const requestedRole = this.resolveRequestedAuthRole(role, portal, intendedRole);
     const identity = await this.googleTokens.verify(idToken);
     let user = await this.resolveGoogleLoginUser(identity, requestedRole);
@@ -793,7 +816,7 @@ export class AuthService {
     portal?: string,
     intendedRole?: string,
     nameHint?: AppleNameHint,
-  ): Promise<GoogleOtpChallengeResult | ReturnType<AuthService['buildAuthResponse']>> {
+  ): Promise<GoogleOtpChallengeResult | StaffChallengeResult | ReturnType<AuthService['buildAuthResponse']>> {
     const requestedRole = this.resolveRequestedAuthRole(role, portal, intendedRole);
     const identity = await this.appleTokens.verify(identityToken, nameHint);
     let user = await this.resolveAppleLoginUser(identity, requestedRole);
@@ -974,7 +997,7 @@ export class AuthService {
 
   /**
    * Google email OTP then PIN de connexion — same path as resto/location.
-   * Staff keep a direct JWT (admin console / owner allowlist).
+   * Staff do not take this path: their second code is asked in openSession.
    */
   private requiresGoogleEmailOtp(requestedRole: UserRole | undefined, user: User | null): boolean {
     if (user && isStaffAuthRole(user.role)) return false;
@@ -1096,14 +1119,14 @@ export class AuthService {
         'Compte suspendu. Contactez le support SENGA.',
       );
     }
-    if (user.phone) {
+    if (user.phone && !isStaffAuthRole(user.role)) {
       try {
         await this.clearPinFailures(user.phone);
       } catch (e) {
         this.logger.warn(`clearPinFailures failed: ${(e as Error).message}`);
       }
     }
-    return this.buildAuthResponse(user, { isNew });
+    return this.openSession(user, { isNew, requestedRole, first: 'google' });
   }
 
   private async finalizeAppleSession(
@@ -1137,14 +1160,14 @@ export class AuthService {
         'Compte suspendu. Contactez le support SENGA.',
       );
     }
-    if (user.phone) {
+    if (user.phone && !isStaffAuthRole(user.role)) {
       try {
         await this.clearPinFailures(user.phone);
       } catch (e) {
         this.logger.warn(`clearPinFailures failed: ${(e as Error).message}`);
       }
     }
-    return this.buildAuthResponse(user, { isNew });
+    return this.openSession(user, { isNew, requestedRole, first: 'apple' });
   }
 
   private assertGoogleCanAutoRegister(role?: UserRole, email?: string | null) {
@@ -1291,12 +1314,13 @@ export class AuthService {
         'Compte suspendu. Contactez le support SENGA.',
       );
     }
-    try {
+    // Staff: the PIN can be their second proof, one SMS must not give new tries.
+    if (!isStaffAuthRole(user.role)) try {
       await this.clearPinFailures(normalized);
     } catch (e) {
       this.logger.warn(`clearPinFailures failed: ${(e as Error).message}`);
     }
-    return this.buildAuthResponse(user, { isNew });
+    return this.openSession(user, { isNew, requestedRole, first: 'email' });
   }
 
   private async issueOtpToDestination(
@@ -1867,7 +1891,173 @@ export class AuthService {
     return { success: true, revoked: true };
   }
 
-  private buildAuthResponse(user: User, options: { isNew: boolean }) {
+  /**
+   * End of every sign-in. A staff account that opens the admin console must prove a second
+   * thing, different from the first (PIN then code, SMS then e-mail, Google then SMS…).
+   * Outside the console (passenger app, partner portals) a staff account signs in as before,
+   * but its token carries no `mfa` mark and the admin API refuses it.
+   */
+  private async openSession(
+    user: User,
+    opts: { isNew: boolean; requestedRole?: UserRole; first: FirstFactor },
+  ): Promise<StaffChallengeResult | ReturnType<AuthService['buildAuthResponse']>> {
+    if (!isStaffAuthRole(user.role) || !isStaffAuthRole(opts.requestedRole)) {
+      return this.buildAuthResponse(user, { isNew: opts.isNew });
+    }
+    if (isStaffSecondFactorOff()) {
+      this.logger.error('ADMIN_SECOND_FACTOR=off: admin sign-in WITHOUT second code');
+      return this.buildAuthResponse(user, { isNew: opts.isNew, mfa: true });
+    }
+    const phone = validatePhoneRdc(normalizePhoneRdc(user.phone ?? '')) ? normalizePhoneRdc(user.phone!) : undefined;
+    const email = (await this.resolveContactEmail(user.id, user.email)) || undefined;
+    const pin = Boolean(user.localPinHash);
+    const ways =
+      opts.first === 'pin'
+        ? { phone, email }
+        : opts.first === 'sms'
+          ? { email, pin }
+          : { phone, pin };
+    if (!('phone' in ways && ways.phone) && !('email' in ways && ways.email) && !('pin' in ways && ways.pin)) {
+      // Brand-new staff account with a single way in: the app makes them create a PIN right away,
+      // and from then on two proofs are asked.
+      return this.buildAuthResponse(user, { isNew: opts.isNew, mfa: true });
+    }
+    const view = await this.secondFactor.start({ userId: user.id, purpose: 'login' }, ways);
+    return this.staffChallenge(view);
+  }
+
+  private staffChallenge(view: ChallengeView): StaffChallengeResult {
+    return {
+      success: true,
+      otpRequired: true,
+      secondFactor: true,
+      isNew: false,
+      ...view,
+      message:
+        view.otpChannel === 'pin'
+          ? 'Saisissez votre code PIN pour terminer la connexion.'
+          : `Code envoyé ${view.otpChannel === 'sms' ? 'par SMS' : 'par e-mail'}.`,
+    };
+  }
+
+  async verifyStaffLogin(challengeId: string, code: string) {
+    const challenge = await this.secondFactor.load(challengeId, 'login');
+    const user = await this.requireActiveUser(challenge.userId);
+    await this.assertNotBlacklisted({ userId: user.id, phone: user.phone, email: user.email });
+    if (!isStaffAuthRole(user.role)) {
+      throw new MovaHttpException(MovaErrorCode.AUTH_FORBIDDEN, HttpStatus.FORBIDDEN);
+    }
+    if (challenge.channel === 'pin') {
+      const lockKey = user.phone ?? user.email ?? user.id;
+      await this.assertPinNotLocked(lockKey);
+      if (!user.localPinHash || !verifyLocalPin(code, user.localPinHash)) {
+        await this.registerPinFailure(lockKey);
+        throw new MovaHttpException(MovaErrorCode.AUTH_INVALID_PIN, HttpStatus.UNAUTHORIZED);
+      }
+      await this.clearPinFailures(lockKey);
+    } else {
+      await this.secondFactor.assertCode(challenge, code);
+      await this.clearPinFailures(user.phone ?? user.email ?? user.id);
+    }
+    await this.secondFactor.consume(challengeId, user.id);
+    return this.buildAuthResponse(user, { isNew: false, mfa: true });
+  }
+
+  async resendStaffLogin(challengeId: string) {
+    const challenge = await this.secondFactor.load(challengeId, 'login');
+    return this.staffChallenge(await this.secondFactor.resendByEmail(challengeId, challenge));
+  }
+
+  /**
+   * Second code for one precise action of the admin (money move, change of a staff account).
+   * Without `confirm`: sends a code. With it: checks the code was issued for this very request,
+   * takes the amount off the ceiling of the day, and warns the super administrators.
+   */
+  async confirmStaffAction(input: {
+    userId: string;
+    binding: string;
+    label: string;
+    amount?: number;
+    currency?: ActionCurrency;
+    confirm?: { id: string; code: string };
+  }): Promise<{ ok: true } | { ok: false; challenge: ChallengeView; error?: string }> {
+    const user = await this.requireActiveUser(input.userId);
+    if (!isStaffAuthRole(user.role) || !input.binding || !input.label) {
+      throw new MovaHttpException(MovaErrorCode.AUTH_FORBIDDEN, HttpStatus.FORBIDDEN);
+    }
+    const currency: ActionCurrency = input.currency === 'USD' ? 'USD' : 'CDF';
+    const amount = input.amount;
+    if (amount !== undefined) {
+      if (!Number.isFinite(amount) || amount <= 0) {
+        throw new MovaHttpException(MovaErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, 'Montant invalide.');
+      }
+      try {
+        this.secondFactor.assertWithinActionLimit(amount, currency);
+      } catch (e) {
+        void this.warnSuperAdmins(user, `REFUSÉ (plafond) : ${input.label}`, 'WARNING');
+        throw e;
+      }
+    }
+    if (isStaffSecondFactorOff()) {
+      this.logger.error('ADMIN_SECOND_FACTOR=off: admin action WITHOUT code');
+    } else if (!input.confirm) {
+      const phone = validatePhoneRdc(normalizePhoneRdc(user.phone ?? '')) ? normalizePhoneRdc(user.phone!) : undefined;
+      const email = (await this.resolveContactEmail(user.id, user.email)) || undefined;
+      const challenge = await this.secondFactor.start(
+        { userId: user.id, purpose: 'action', binding: input.binding, label: input.label, amount, currency },
+        { phone, email },
+      );
+      return { ok: false, challenge };
+    } else {
+      const { id, code } = input.confirm;
+      const challenge = await this.secondFactor.load(id, 'action');
+      if (challenge.userId !== user.id || challenge.binding !== input.binding) {
+        throw new MovaHttpException(
+          MovaErrorCode.AUTH_FORBIDDEN,
+          HttpStatus.FORBIDDEN,
+          'Ce code a été envoyé pour une autre opération. Recommencez.',
+        );
+      }
+      if (code === 'email') return { ok: false, challenge: await this.secondFactor.resendByEmail(id, challenge) };
+      try {
+        await this.secondFactor.assertCode(challenge, code);
+      } catch (e) {
+        // A typing mistake: the same code can still be entered (tries are counted).
+        if (e instanceof MovaHttpException && e.code === MovaErrorCode.AUTH_INVALID_OTP) {
+          return { ok: false, challenge: this.secondFactor.view(id, challenge), error: 'Code incorrect. Réessayez.' };
+        }
+        throw e;
+      }
+      await this.secondFactor.consume(id, user.id);
+    }
+    if (amount !== undefined) await this.secondFactor.reserveDaily(user.id, amount, currency);
+    void this.warnSuperAdmins(user, input.label, amount !== undefined ? 'INFO' : 'WARNING');
+    return { ok: true };
+  }
+
+  /** Bell in the admin + e-mail to every active super administrator. Never blocks the action. */
+  private async warnSuperAdmins(actor: User, label: string, severity: 'INFO' | 'WARNING') {
+    try {
+      const name = [actor.firstName, actor.lastName].filter(Boolean).join(' ') || maskPhoneRdc(actor.phone) || actor.id;
+      await postStaffAlert({ severity, title: 'Opération sensible dans l’admin', body: `${name} : ${label}`, href: '/audit' });
+      const admins = await this.prisma.user.findMany({
+        where: { role: UserRole.SUPER_ADMIN, status: UserStatus.ACTIVE },
+      });
+      for (const admin of admins) {
+        const email = await this.resolveContactEmail(admin.id, admin.email);
+        if (!email) continue;
+        await this.emailOtp.sendNotice(
+          email,
+          'SENGA Admin : opération sensible',
+          `${name} (${actor.role}) : ${label}.\n\nSi cette opération n'est pas normale, suspendez ce compte dans SENGA Admin et vérifiez l'historique « Audit ».`,
+        );
+      }
+    } catch (e) {
+      this.logger.warn(`super admin alert failed: ${(e as Error).message}`);
+    }
+  }
+
+  private buildAuthResponse(user: User, options: { isNew: boolean; mfa?: boolean }) {
     const needsPinSetup = userNeedsPinSetup(user.phone, user.localPinHash);
     const managedCity =
       user.role === UserRole.CITY_ADMIN && user.managedCity?.trim()
@@ -1888,6 +2078,7 @@ export class AuthService {
         role: user.role,
         status: user.status,
         needsPinSetup,
+        ...(options.mfa ? { mfa: true } : {}),
         ...(managedCity ? { managedCity } : {}),
         ...(permissions?.length ? { permissions } : {}),
       },
@@ -1933,9 +2124,10 @@ export class AuthService {
     };
   }
 
+  /** Staff reach the link routes only after StaffFreshLoginGuard, hence the `mfa` mark kept. */
   private buildLinkResponse(user: User, message?: string) {
     return {
-      ...this.buildAuthResponse(user, { isNew: false }),
+      ...this.buildAuthResponse(user, { isNew: false, mfa: isStaffAuthRole(user.role) }),
       message:
         message ??
         'Compte lié. Vous pouvez vous connecter avec le téléphone ou Google.',
@@ -2180,6 +2372,14 @@ export class AuthService {
   async issueLoginPin(userId: string, opts?: { pin?: string; notify?: boolean }) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new MovaHttpException(MovaErrorCode.USER_NOT_FOUND, HttpStatus.NOT_FOUND);
+    if (isStaffAuthRole(user.role)) {
+      // The PIN is returned to the caller: never let a KYC agent obtain an administrator's PIN.
+      throw new MovaHttpException(
+        MovaErrorCode.AUTH_FORBIDDEN,
+        HttpStatus.FORBIDDEN,
+        'Le PIN d’un compte d’administration ne peut pas être créé depuis ce dossier.',
+      );
+    }
     const requested = opts?.pin?.trim() ?? '';
     const pin = /^\d{6}$/.test(requested) ? requested : generateSecureLocalPin();
     await this.prisma.user.update({

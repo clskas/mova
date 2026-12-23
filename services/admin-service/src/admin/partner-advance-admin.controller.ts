@@ -4,6 +4,7 @@ import { AdminPermission } from '@mova/shared';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RequirePermissions } from '../auth/permissions.decorator';
 import { RolesGuard } from '../auth/roles.guard';
+import { ConfirmAction } from '../auth/confirm-action.guard';
 import { AdminAuditInterceptor } from '../common/admin-audit.interceptor';
 import { AdminService } from './admin.service';
 
@@ -71,6 +72,7 @@ export class PartnerAdvanceAdminController {
 
   @Post(':restaurantId/deposit')
   @RequirePermissions(AdminPermission.PARTNER_ADVANCE_WRITE)
+  @ConfirmAction({ label: 'depot avance partenaire', amount: 'amountCdf' })
   @ApiOperation({ summary: 'Enregistrer un dépôt d’argent chez le partenaire' })
   async deposit(@Request() req: { user: StaffUser }, @Param('restaurantId') restaurantId: string, @Body() body: Record<string, unknown>) {
     const { amountCdf, method, note, receiptUrl, requestId } = body ?? {};
@@ -82,6 +84,7 @@ export class PartnerAdvanceAdminController {
 
   @Post(':restaurantId/withdraw')
   @RequirePermissions(AdminPermission.PARTNER_ADVANCE_WRITE)
+  @ConfirmAction({ label: 'reprise avance partenaire', amount: 'amountCdf' })
   @ApiOperation({ summary: 'Enregistrer l’argent repris chez le partenaire' })
   async withdraw(@Request() req: { user: StaffUser }, @Param('restaurantId') restaurantId: string, @Body() body: Record<string, unknown>) {
     const { amountCdf, note, receiptUrl, requestId } = body ?? {};
@@ -93,6 +96,7 @@ export class PartnerAdvanceAdminController {
 
   @Post(':restaurantId/adjust')
   @RequirePermissions(AdminPermission.PARTNER_ADVANCE_WRITE)
+  @ConfirmAction({ label: 'correction avance partenaire', amount: 'amountCdf' })
   @ApiOperation({ summary: 'Corriger le solde (motif obligatoire)' })
   async adjust(@Request() req: { user: StaffUser }, @Param('restaurantId') restaurantId: string, @Body() body: Record<string, unknown>) {
     const { amountCdf, note, deliveryId, requestId } = body ?? {};

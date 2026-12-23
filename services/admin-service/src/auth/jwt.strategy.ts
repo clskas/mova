@@ -29,6 +29,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (!isAdminPanelRole(payload.role)) {
       throw new UnauthorizedException('Accès réservé au panneau admin SENGA');
     }
+    // Signed in without the second code (old session, or token taken from the passenger app).
+    if (payload.mfa !== true) {
+      throw new UnauthorizedException('Reconnectez-vous : la double vérification est obligatoire.');
+    }
     return { id: payload.sub, role: payload.role, status: payload.status, managedCity: payload.managedCity, permissions: payload.permissions };
   }
 }

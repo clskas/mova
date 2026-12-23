@@ -1,4 +1,4 @@
-import { Body, Controller, HttpStatus, Post, Request, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, HttpCode, HttpStatus, Post, Request, Res, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Response } from 'express';
 import { AuthService } from './auth.service';
@@ -14,9 +14,12 @@ import {
   PinLoginDto,
   RequestOtpDto,
   SetupLocalPinDto,
+  StaffResendDto,
+  StaffVerifyDto,
   VerifyOtpDto,
 } from './auth.dto';
 import { JwtAuthGuard } from './jwt-auth.guard';
+import { StaffFreshLoginGuard } from './staff-fresh-login.guard';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -61,6 +64,20 @@ export class AuthController {
     return this.authService.loginWithPin(dto.phone, dto.pin, dto.role, dto.portal, dto.intendedRole, dto.userId);
   }
 
+  @Post('staff/verify')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Console admin — second code puis JWT' })
+  verifyStaff(@Body() dto: StaffVerifyDto) {
+    return this.authService.verifyStaffLogin(dto.challengeId, dto.code);
+  }
+
+  @Post('staff/resend')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Console admin — recevoir le second code par e-mail' })
+  resendStaff(@Body() dto: StaffResendDto) {
+    return this.authService.resendStaffLogin(dto.challengeId);
+  }
+
   @Post('google')
   @ApiOperation({ summary: 'Connexion Google — code e-mail (passager/chauffeur/resto/location) puis JWT + PIN' })
   async loginGoogle(@Body() dto: GoogleLoginDto, @Res({ passthrough: true }) res: Response) {
@@ -88,7 +105,7 @@ export class AuthController {
   }
 
   @Post('link-google')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, StaffFreshLoginGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Lier Google au compte courant (JWT + ID token)' })
   linkGoogle(@Request() req: { user: { id: string } }, @Body() dto: LinkGoogleDto) {
@@ -96,7 +113,7 @@ export class AuthController {
   }
 
   @Post('link-phone')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, StaffFreshLoginGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Lier un numéro +243 au compte courant (JWT + OTP)' })
   linkPhone(@Request() req: { user: { id: string } }, @Body() dto: LinkPhoneDto) {
@@ -104,7 +121,7 @@ export class AuthController {
   }
 
   @Post('unlink-google')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, StaffFreshLoginGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Délier Google (uniquement si un numéro reste)' })
   unlinkGoogle(@Request() req: { user: { id: string } }) {
@@ -144,7 +161,7 @@ export class AuthController {
   }
 
   @Post('link-apple')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, StaffFreshLoginGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Lier Apple au compte courant (JWT + identity token)' })
   linkApple(@Request() req: { user: { id: string } }, @Body() dto: LinkAppleDto) {
@@ -155,7 +172,7 @@ export class AuthController {
   }
 
   @Post('unlink-apple')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, StaffFreshLoginGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Délier Apple (uniquement si un numéro ou Google reste)' })
   unlinkApple(@Request() req: { user: { id: string } }) {
@@ -163,7 +180,7 @@ export class AuthController {
   }
 
   @Post('unlink-phone')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, StaffFreshLoginGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Délier le numéro (uniquement si Google ou Apple reste)' })
   unlinkPhone(@Request() req: { user: { id: string } }) {
@@ -171,7 +188,7 @@ export class AuthController {
   }
 
   @Post('pin/setup')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, StaffFreshLoginGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Configurer ou réinitialiser le code PIN local' })
   setupPin(@Request() req: { user: { id: string } }, @Body() dto: SetupLocalPinDto) {

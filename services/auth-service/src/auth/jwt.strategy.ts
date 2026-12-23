@@ -48,6 +48,6 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         throw new UnauthorizedException(`Accès refusé (liste noire) : ${hit.reason}`);
       }
     }
-    return { id: user.id, phone: user.phone, role: user.role, status: user.status, jti: payload.jti };
+    return { id: user.id, phone: user.phone, role: user.role, status: user.status, jti: payload.jti, mfa: payload.mfa === true, authAt: payload.iat, hasPin: Boolean(user.localPinHash) };
   }
 }

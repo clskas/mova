@@ -1,5 +1,7 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, Header, Req } from '@nestjs/common';
 import { MARKET_RDC, SERVICE_PORTS, serviceUrl } from '@mova/shared';
+import type { Request } from 'express';
+import { clientIp } from '../proxy/auth-rate-limit.middleware';
 
 /**
  * Per-attempt backend probe timeout (ms).
@@ -40,6 +42,21 @@ export class HealthController {
   @Get('health/live')
   live() {
     return { status: 'ok', service: 'api-gateway', version: '1.0.0' };
+  }
+
+  /**
+   * The caller's own address, as the per-IP limits see it. To check after any change of proxy
+   * (Cloudflare, Render): one address shared by everybody would throttle every user at once.
+   */
+  @Get('health/ip')
+  @Header('Cache-Control', 'no-store')
+  ip(@Req() req: Request) {
+    return {
+      ip: clientIp(req),
+      cfConnectingIp: req.headers['cf-connecting-ip'] ?? null,
+      trueClientIp: req.headers['true-client-ip'] ?? null,
+      forwardedFor: req.headers['x-forwarded-for'] ?? null,
+    };
   }
 
   @Get('health')

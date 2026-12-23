@@ -104,6 +104,8 @@ export class ClientAppsConfigService implements OnModuleInit, OnModuleDestroy {
       ai: this.config.ai,
       // Ceiling for withdrawals to another number (payment-service reads it here).
       walletWithdraw: this.config.walletWithdraw,
+      // Never in getPublic(): nobody outside needs to know whether the admin asks for a code.
+      adminSecurity: this.config.adminSecurity,
     };
   }
 
@@ -150,6 +152,9 @@ export class ClientAppsConfigService implements OnModuleInit, OnModuleDestroy {
             dualCurrency: { ...this.config.currency.dualCurrency, ...patch.currency.dualCurrency },
           }
         : this.config.currency,
+      adminSecurity: patch.adminSecurity
+        ? { ...this.config.adminSecurity, ...patch.adminSecurity }
+        : this.config.adminSecurity,
     });
 
     this.validate(next);

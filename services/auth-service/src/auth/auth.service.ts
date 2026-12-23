@@ -69,6 +69,7 @@ import {
   StaffSecondFactor,
   formatAmount,
   isStaffSecondFactorOff,
+  isStaffSecondFactorOn,
 } from './staff-second-factor.service';
 import { GoogleIdentity, GoogleTokenVerifier } from './google-id-token';
 import { AppleIdentity, AppleNameHint, AppleTokenVerifier } from './apple-id-token';
@@ -1904,8 +1905,8 @@ export class AuthService {
     if (!isStaffAuthRole(user.role) || !isStaffAuthRole(opts.requestedRole)) {
       return this.buildAuthResponse(user, { isNew: opts.isNew });
     }
-    if (isStaffSecondFactorOff()) {
-      this.logger.error('ADMIN_SECOND_FACTOR=off: admin sign-in WITHOUT second code');
+    if (!(await isStaffSecondFactorOn())) {
+      this.logger.warn('second factor switched off: admin sign-in without second code');
       return this.buildAuthResponse(user, { isNew: opts.isNew, mfa: true });
     }
     const phone = validatePhoneRdc(normalizePhoneRdc(user.phone ?? '')) ? normalizePhoneRdc(user.phone!) : undefined;
@@ -1980,6 +1981,7 @@ export class AuthService {
     amount?: number;
     currency?: ActionCurrency;
     confirm?: { id: string; code: string };
+    force?: boolean;
   }): Promise<{ ok: true } | { ok: false; challenge: ChallengeView; error?: string }> {
     const user = await this.requireActiveUser(input.userId);
     if (!isStaffAuthRole(user.role) || !input.binding || !input.label) {
@@ -1998,8 +2000,11 @@ export class AuthService {
         throw e;
       }
     }
-    if (isStaffSecondFactorOff()) {
-      this.logger.error('ADMIN_SECOND_FACTOR=off: admin action WITHOUT code');
+    // Moving the switch itself always takes a code: a stolen session cannot turn the protection
+    // off, and nobody turns it on without being able to receive codes.
+    const needsCode = input.force ? !isStaffSecondFactorOff() : await isStaffSecondFactorOn();
+    if (!needsCode) {
+      this.logger.warn('second factor switched off: admin action without code');
     } else if (!input.confirm) {
       const phone = validatePhoneRdc(normalizePhoneRdc(user.phone ?? '')) ? normalizePhoneRdc(user.phone!) : undefined;
       const email = (await this.resolveContactEmail(user.id, user.email)) || undefined;

@@ -7,6 +7,8 @@ import {
   TEST_OTP_CODE,
   isMockOtpAllowed,
   kinshasaClock,
+  resolveInternalApiKey,
+  serviceUrl,
   maskEmail,
   maskPhoneRdc,
 } from '@mova/shared';
@@ -57,6 +59,37 @@ export const STAFF_FRESH_LOGIN_SEC = 15 * 60;
  */
 export function isStaffSecondFactorOff(env: NodeJS.ProcessEnv = process.env): boolean {
   return (env.ADMIN_SECOND_FACTOR ?? '').trim().toLowerCase() === 'off';
+}
+
+const SWITCH_TTL_MS = 15_000;
+let switchCache: { on: boolean; at: number } | null = null;
+
+/**
+ * Switch of the super admin (Admin › Sécurité), stored with the client-apps config. When it
+ * cannot be read: last known position, else the code is asked.
+ */
+export async function isStaffSecondFactorOn(now = Date.now()): Promise<boolean> {
+  if (isStaffSecondFactorOff()) return false;
+  if (switchCache && now - switchCache.at < SWITCH_TTL_MS) return switchCache.on;
+  try {
+    const res = await fetch(serviceUrl('ride', '/internal/client-apps-config'), {
+      headers: { 'x-internal-api-key': resolveInternalApiKey() },
+      signal: AbortSignal.timeout(3_000),
+    });
+    const on = res.ok ? ((await res.json()) as { adminSecurity?: { secondFactor?: unknown } })?.adminSecurity?.secondFactor : undefined;
+    if (typeof on === 'boolean') {
+      switchCache = { on, at: now };
+      return on;
+    }
+  } catch {
+    // Same as an unreadable answer.
+  }
+  return switchCache?.on ?? true;
+}
+
+/** Tests only. */
+export function resetStaffSecondFactorSwitch() {
+  switchCache = null;
 }
 
 function limit(name: string, fallback: number): number {

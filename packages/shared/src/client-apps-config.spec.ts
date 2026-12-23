@@ -154,3 +154,11 @@ describe('ordre des tuiles de l’accueil SENGA', () => {
     expect(cfg.homeTileOrder[1]).toBe('taxi');
   });
 });
+
+describe('adminSecurity (double vérification de l’admin)', () => {
+  it('coupée par défaut, ne change que sur un vrai booléen', () => {
+    expect(mergeClientAppsConfig({}).adminSecurity).toEqual({ secondFactor: false });
+    expect(mergeClientAppsConfig({ adminSecurity: { secondFactor: true } }).adminSecurity.secondFactor).toBe(true);
+    expect(mergeClientAppsConfig({ adminSecurity: { secondFactor: 'true' } } as never).adminSecurity.secondFactor).toBe(false);
+  });
+});

@@ -45,6 +45,7 @@ class StaffConfirmDto {
   @IsOptional() @IsNumber() amount?: number;
   @IsOptional() @IsIn(['CDF', 'USD']) currency?: 'CDF' | 'USD';
   @IsOptional() @IsObject() confirm?: { id: string; code: string };
+  @IsOptional() @IsBoolean() force?: boolean;
 }
 
 class NotifyUserDto {

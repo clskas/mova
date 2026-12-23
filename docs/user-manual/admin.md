@@ -28,6 +28,8 @@ Plafonds par personne : **5 000 000 FC** par opération et **10 000 000 FC** par
 
 Réglages techniques (service d'authentification, Render) : `ADMIN_MONEY_MAX_CDF`, `ADMIN_MONEY_DAY_CDF`, `ADMIN_MONEY_MAX_USD`, `ADMIN_MONEY_DAY_USD`. En dernier recours, si ni SMS ni e-mail ne partent : `ADMIN_SECOND_FACTOR=off`, à retirer dès que possible.
 
+**Interrupteur** : Admin → **Double vérification** (super administrateur). **Coupée par défaut.** Coupée : ni second code à la connexion, ni code pour l'argent ; les plafonds et les alertes restent. Activer ou couper demande toujours un code, pour être sûr que vous pouvez le recevoir. Effet en 15 secondes environ. Les personnes déjà connectées gardent leur session (7 jours au plus), mais le code leur est demandé pour chaque opération d'argent.
+
 Seuls les comptes avec un rôle staff (SUPER_ADMIN, ADMIN, SUPPORT, FINANCE, CONTENT) peuvent accéder à la console. Les passagers et chauffeurs utilisent les applications mobiles.
 
 ## Niveaux d'accès par rôle

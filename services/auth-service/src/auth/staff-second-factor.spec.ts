@@ -1,5 +1,6 @@
 import { MovaErrorCode, UserRole, UserStatus } from '@mova/shared';
 import { AuthService } from './auth.service';
+import { resetStaffSecondFactorSwitch } from './staff-second-factor.service';
 import { isSmsPurposeAllowed } from './sms.providers';
 import { hashLocalPin } from './local-pin.util';
 import { assertStaffFreshLogin } from './staff-fresh-login.guard';
@@ -29,6 +30,12 @@ function fakeRedis() {
   return { data, client, publish: jest.fn() };
 }
 
+/** Position of the super admin's switch, as ride-service answers it. */
+const setSwitch = (body: unknown, ok = true) => {
+  resetStaffSecondFactorSwitch();
+  global.fetch = jest.fn().mockResolvedValue({ ok, json: async () => body }) as never;
+};
+
 const PIN = '739154';
 const owner = {
   id: 'admin-1',
@@ -53,6 +60,7 @@ describe('second code for staff', () => {
 
   beforeEach(() => {
     delete process.env.ADMIN_SECOND_FACTOR;
+    setSwitch({ adminSecurity: { secondFactor: true } });
     user = { ...owner };
     redis = fakeRedis();
     sms = {
@@ -195,6 +203,28 @@ describe('second code for staff', () => {
     process.env.ADMIN_SECOND_FACTOR = 'off';
     expect(await pinLogin()).toHaveProperty('accessToken');
     expect(claims().mfa).toBe(true);
+  });
+
+  it('switched off by the super admin: no code to sign in nor for a money move, ceilings stay', async () => {
+    setSwitch({ adminSecurity: { secondFactor: false } });
+    expect(await pinLogin()).toHaveProperty('accessToken');
+    const move = { userId: 'admin-1', binding: 'b', label: 'retrait', currency: 'CDF' as const };
+    expect(await service.confirmStaffAction({ ...move, amount: 50_000 })).toEqual({ ok: true });
+    await expect(service.confirmStaffAction({ ...move, amount: 6_000_000 })).rejects.toMatchObject({ status: 403 });
+    expect(sms.sendSms).not.toHaveBeenCalled();
+  });
+
+  it('moving the switch takes a code even while it is off', async () => {
+    setSwitch({ adminSecurity: { secondFactor: false } });
+    expect(await service.confirmStaffAction({ userId: 'admin-1', binding: 'b', label: 'activer', force: true })).toMatchObject({ ok: false });
+    expect(sms.sendSms).toHaveBeenCalled();
+  });
+
+  it('switch unreadable and never read: the code is asked', async () => {
+    setSwitch({}, false);
+    expect(await pinLogin()).not.toHaveProperty('accessToken');
+    setSwitch({});
+    expect(await pinLogin()).not.toHaveProperty('accessToken');
   });
 
   it('never returns the PIN of a staff account to a KYC file', async () => {

@@ -251,6 +251,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/abonnements-externes", label: "Hébergements & plateformes", short: "Échéances", section: "systeme" },
   { href: "/alertes-sos", label: "Alertes SOS", short: "SOS", section: "systeme" },
   { href: "/langues", label: "Langues des apps", short: "Lang.", section: "systeme" },
+  { href: "/securite", label: "Double vérification", short: "Sécurité", section: "systeme", superAdminOnly: true },
   { href: "/maintenance", label: "Mode maintenance", short: "Maint.", section: "systeme" },
   { href: "/courses", label: "Courses", short: "Courses", section: "courses" },
   { href: "/livraisons", label: "Livraisons", short: "Livr.", section: "livraisons" },

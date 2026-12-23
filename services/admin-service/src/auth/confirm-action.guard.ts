@@ -28,6 +28,8 @@ export type ConfirmActionOptions = {
   when?: (body: Body) => boolean;
   /** Only ask when the account created or modified is a staff account. */
   staffAccountOnly?: boolean;
+  /** Ask even while the second factor is switched off (the switch itself). */
+  force?: boolean;
 };
 
 export const CONFIRM_ACTION_KEY = 'confirm_action';
@@ -114,6 +116,7 @@ export class ConfirmActionGuard implements CanActivate {
       label,
       ...(amount !== undefined ? { amount, currency } : {}),
       ...(id && code ? { confirm: { id, code } } : {}),
+      ...(opts.force ? { force: true } : {}),
     });
     if (result.ok === true) return true;
     throw new ConfirmationRequiredException(result.challenge, result.error);

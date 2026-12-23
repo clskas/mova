@@ -39,7 +39,7 @@ L'IA de SENGA passe par **Claude (Anthropic)**, appelé **uniquement par `mova-d
 | Menu par photo | Portail restaurant → Menu | `MENU` |
 | Réponse aux avis | Portail restaurant → Avis | `REPLY_DRAFT` |
 | Annonce de location | Portail loueur → Véhicule | `RENTAL_LISTING` |
-| Résumé du jour, questions sur les données | Admin → Analyses IA | `DAILY_SUMMARY`, `ANALYTICS_ANSWER` (chiffres agrégés, données personnelles retirées) |
+| Résumé du jour, questions sur les données | Admin → Analyses IA (super admin seulement) | `DAILY_SUMMARY`, `ANALYTICS_ANSWER` (chiffres agrégés, données personnelles retirées) |
 | Brouillon de réponse aux litiges | Admin → Litiges | `REPLY_DRAFT` |
 | Traduction des contenus partenaires (menus, annonces, publicités) en anglais, swahili, lingala | App en anglais / swahili / lingala | `TRANSLATE_CONTENT` (paramètre `target`) — traduit une fois, gardé en cache (`content_translations`, colonne `lang`) ; `CONTENT_TRANSLATION=false` sur `mova-ride` pour couper |
 | Dictionnaires swahili et lingala de l'app et du serveur | App en swahili / lingala | `TRANSLATE_CONTENT` en tâche de fond sur `ui-source-strings.ts` (textes de l'app, régénérés par `scripts/sync-ui-strings.mjs`) et `server-strings-en.ts` ; l'app télécharge `GET /api/public/i18n/:lang`, les services rechargent `GET /internal/i18n/:lang/server` toutes les 10 min. Seules les langues visibles (Admin → Langues des apps) sont traduites |

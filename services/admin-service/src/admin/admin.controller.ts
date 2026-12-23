@@ -1874,6 +1874,11 @@ export class AdminController {
 
   @Patch('client-apps-config')
   @RequirePermissions(AdminPermission.SYSTEM_WRITE)
+  @ConfirmAction({
+    label: (b) => ((b.adminSecurity as { secondFactor?: unknown })?.secondFactor === true ? 'activer double verification' : 'COUPER double verification'),
+    when: (b) => b.adminSecurity !== undefined,
+    force: true,
+  })
   @ApiOperation({ summary: 'Modifier config apps (MM + maintenance) — SuperAdmin' })
   updateClientAppsConfig(@Request() req: { user: AdminJwtUser }, @Body() body: Record<string, unknown>) {
     if (body?.sosSms !== undefined && req.user.role !== 'SUPER_ADMIN') {
@@ -1890,6 +1895,9 @@ export class AdminController {
     }
     if (body?.ai !== undefined && req.user.role !== 'SUPER_ADMIN') {
       throw new ForbiddenException('Seul le super administrateur peut activer ou couper l’IA.');
+    }
+    if (body?.adminSecurity !== undefined && req.user.role !== 'SUPER_ADMIN') {
+      throw new ForbiddenException('Seul le super administrateur peut régler la double vérification.');
     }
     if (body?.languages !== undefined && req.user.role !== 'SUPER_ADMIN') {
       throw new ForbiddenException('Seul le super administrateur peut afficher ou masquer les langues des applications.');

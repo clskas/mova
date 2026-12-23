@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { askDataQuestion, fetchDailySummary, type AiDailySummary, type AiDataAnswer } from "@/lib/api";
-import { BtnPrimary, Card, PageHeader } from "@/components/ui";
+import { useAdmin } from "@/components/AdminProvider";
+import { BtnPrimary, Card, ErrorBanner, PageHeader } from "@/components/ui";
 
 const EXAMPLES = [
   "Combien de courses terminées et annulées cette semaine, et pourquoi les annulations ?",
@@ -26,6 +27,14 @@ function List({ title, items, tone }: { title: string; items?: string[]; tone: s
 }
 
 export default function AnalysesIaPage() {
+  const { role } = useAdmin();
+  if (role !== "SUPER_ADMIN") {
+    return <ErrorBanner message="Page réservée au super administrateur." />;
+  }
+  return <AnalysesIa />;
+}
+
+function AnalysesIa() {
   const [summary, setSummary] = useState<AiDailySummary | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [question, setQuestion] = useState("");

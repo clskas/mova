@@ -3176,6 +3176,8 @@ export type ClientAppsConfig = {
   sosEmergencyContacts?: SosEmergencyContact[];
   /** SMS des alertes SOS / incidents (SuperAdmin). */
   sosSms?: SosSmsConfig;
+  /** Double vérification de l'admin (SuperAdmin). Coupée par défaut. */
+  adminSecurity?: { secondFactor: boolean };
   /** Boutons de langue dans les apps (SuperAdmin). */
   languages?: LanguagesConfig;
   /** Interrupteur général de l'IA (SuperAdmin). */

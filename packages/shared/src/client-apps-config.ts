@@ -208,7 +208,11 @@ export type ClientAppsConfig = {
   walletWithdraw: WalletWithdrawConfig;
   /** Dual currency FC + US dollar (super admin). Off everywhere by default. */
   currency: CurrencyConfig;
+  /** Admin console: second code at sign-in and before money moves (super admin). Off by default. */
+  adminSecurity: AdminSecurityConfig;
 };
+
+export type AdminSecurityConfig = { secondFactor: boolean };
 
 export type CurrencyConfig = {
   /** Francs congolais for 1 US dollar. 0 = not set (dual currency cannot be switched on). */
@@ -363,6 +367,7 @@ export const DEFAULT_CLIENT_APPS_CONFIG: ClientAppsConfig = {
   driverVoice: { ...DEFAULT_DRIVER_VOICE_CONFIG },
   walletWithdraw: { ...DEFAULT_WALLET_WITHDRAW_CONFIG },
   currency: structuredClone(DEFAULT_CURRENCY_CONFIG),
+  adminSecurity: { secondFactor: false },
 };
 
 export const CLIENT_APP_LABELS_FR: Record<ClientAppId, string> = {
@@ -510,6 +515,8 @@ export function mergeClientAppsConfig(raw: unknown): ClientAppsConfig {
     base.walletWithdraw,
   );
   base.currency = normalizeCurrencyConfig((src as { currency?: unknown }).currency, base.currency);
+  const secondFactor = (src as { adminSecurity?: { secondFactor?: unknown } }).adminSecurity?.secondFactor;
+  base.adminSecurity = { secondFactor: typeof secondFactor === 'boolean' ? secondFactor : base.adminSecurity.secondFactor };
   base.homeTileOrder = normalizeHomeTileOrder((src as { homeTileOrder?: unknown }).homeTileOrder);
 
   return base;

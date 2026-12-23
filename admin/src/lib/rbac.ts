@@ -234,7 +234,7 @@ export type NavItem = {
 export const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Tableau de bord", short: "Accueil", section: "dashboard" },
   { href: "/a-traiter", label: "À traiter", short: "Inbox", section: "inbox" },
-  { href: "/analyses-ia", label: "Analyses IA", short: "IA", section: "dashboard" },
+  { href: "/analyses-ia", label: "Analyses IA", short: "IA", section: "dashboard", superAdminOnly: true },
   { href: "/utilisateurs", label: "Utilisateurs", short: "Utilis.", section: "utilisateurs" },
   { href: "/chauffeurs", label: "Chauffeurs", short: "Chauff.", section: "chauffeurs" },
   { href: "/kyc", label: "KYC", short: "KYC", section: "kyc" },
@@ -251,6 +251,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/abonnements-externes", label: "Hébergements & plateformes", short: "Échéances", section: "systeme" },
   { href: "/alertes-sos", label: "Alertes SOS", short: "SOS", section: "systeme" },
   { href: "/langues", label: "Langues des apps", short: "Lang.", section: "systeme" },
+  { href: "/securite", label: "Double vérification", short: "Sécurité", section: "systeme", superAdminOnly: true },
   { href: "/maintenance", label: "Mode maintenance", short: "Maint.", section: "systeme" },
   { href: "/courses", label: "Courses", short: "Courses", section: "courses" },
   { href: "/livraisons", label: "Livraisons", short: "Livr.", section: "livraisons" },

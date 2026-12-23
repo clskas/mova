@@ -666,9 +666,9 @@ export default function LoginPage() {
           )}
 
           <p className="text-xs text-gray-400 text-center leading-relaxed">
-            La connexion demande deux preuves : votre PIN (ou Google), puis un code envoyé sur votre
-            téléphone ou par e-mail. Après la première connexion avec un téléphone, le PIN à 6 chiffres est obligatoire. PIN oublié : SMS
-            ou Google, un second code, puis un nouveau PIN.
+            Quand la double vérification est activée, un second code est demandé après votre PIN (ou
+            Google). Après la première connexion avec un téléphone, le PIN à 6 chiffres est obligatoire. PIN oublié : SMS
+            ou Google, puis un nouveau PIN.
           </p>
         </div>
       </main>

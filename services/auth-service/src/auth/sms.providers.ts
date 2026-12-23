@@ -26,11 +26,11 @@ import { PrismaService } from '../prisma/prisma.service';
 
 /**
  * SMS cost money: SENGA sends them only for access codes (sign-up / login codes, activation
- * PIN of drivers and partners, recharge code of a prepaid electricity order the client paid
- * for). Every other notification goes through the app (push + in-app).
+ * PIN of drivers and partners, confirmation code of a money move in the admin, recharge code
+ * of a prepaid electricity order the client paid for). Every other notification goes through the app (push + in-app).
  * SMS_NOTIFICATIONS_ENABLED=true sends every purpose again.
  */
-export const ACCESS_CODE_SMS_PURPOSES = new Set(['login', 'login_pin', 'driver_activation', 'electricity_code']);
+export const ACCESS_CODE_SMS_PURPOSES = new Set(['login', 'login_pin', 'driver_activation', 'electricity_code', 'admin_action']);
 export const NOTIFICATION_SMS_DISABLED_MESSAGE =
   "Les notifications ne sont pas envoyées par SMS (interrupteur « SMS de notification » coupé dans l'admin).";
 

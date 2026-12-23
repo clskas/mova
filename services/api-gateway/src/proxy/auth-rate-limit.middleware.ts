@@ -16,6 +16,7 @@ const AUTH_SENSITIVE_PREFIXES = [
   '/api/auth/otp/request',
   '/api/auth/otp/verify',
   '/api/auth/pin/login',
+  '/api/auth/staff',
   '/api/auth/google',
   '/api/auth/apple',
   '/api/auth/link-google',

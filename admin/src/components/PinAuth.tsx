@@ -1,6 +1,21 @@
 "use client";
 
 import { useState } from "react";
+import { clearToken, setPinPending } from "@/lib/auth";
+
+/** Second code asked to staff after the first proof (PIN, SMS or Google). */
+export type SecondFactorChallenge = {
+  challengeId: string;
+  otpChannel: "sms" | "email" | "pin";
+  destinationMasked: string;
+  canEmail: boolean;
+  mockCode?: string;
+};
+
+export function secondFactorOf(data: unknown): SecondFactorChallenge | null {
+  const d = data as (Partial<SecondFactorChallenge> & { secondFactor?: boolean }) | null;
+  return d?.secondFactor === true && d.challengeId ? (d as SecondFactorChallenge) : null;
+}
 
 export type AuthPayload = {
   accessToken?: string;
@@ -229,6 +244,13 @@ export function PinSetupForm({ apiBase, token, onDone, reset }: PinSetupProps) {
         body: JSON.stringify({ pin, confirmPin: confirm }),
       });
       const data = await res.json().catch(() => ({}));
+      if (res.status === 403) {
+        // Sign-in too old to change the PIN: start again from the login page.
+        setPinPending(false);
+        clearToken();
+        window.location.replace("/login");
+        return;
+      }
       if (!res.ok) {
         throw new Error(data.error?.message ?? "Impossible d'enregistrer le PIN. Réessayez.");
       }

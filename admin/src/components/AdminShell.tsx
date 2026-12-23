@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { AuthGate } from "@/components/AuthGate";
 import { AdminProvider, useAdmin } from "@/components/AdminProvider";
+import { ConfirmCodeHost } from "@/components/ConfirmCodeHost";
 import {
   CalendarIcon,
   CarpoolIcon,
@@ -495,6 +496,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     <AuthGate>
       <AdminProvider>
         <ShellInner>{children}</ShellInner>
+        <ConfirmCodeHost />
       </AdminProvider>
     </AuthGate>
   );

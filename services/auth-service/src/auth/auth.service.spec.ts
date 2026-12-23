@@ -4,6 +4,13 @@ import { hashOtpCode } from './otp-code.util';
 import { hashLocalPin } from './local-pin.util';
 import { OWNER_SUPER_ADMIN_PHONE } from './partner-auth.util';
 
+type Session = Extract<Awaited<ReturnType<AuthService['verifyOtp']>>, { accessToken: string }>;
+type Sessions = 'verifyOtp' | 'loginWithPin' | 'verifyGoogleOtp' | 'verifyAppleOtp';
+/** These tests sign in outside the admin console: always a session, never a second code. */
+type AuthUnderTest = Omit<AuthService, Sessions> & {
+  [K in Sessions]: (...args: Parameters<AuthService[K]>) => Promise<Session>;
+};
+
 type GoogleStart = Awaited<ReturnType<AuthService['loginWithGoogle']>>;
 
 function googleSession(result: GoogleStart) {
@@ -63,7 +70,7 @@ describe('AuthService', () => {
   };
   let sms: { sendOtp: jest.Mock; sendSms: jest.Mock };
   let mailer: { sendOtp: jest.Mock; sendLoginPin: jest.Mock; sendNotice: jest.Mock; isConfigured: jest.Mock };
-  let service: AuthService;
+  let service: AuthUnderTest;
 
   beforeEach(() => {
     prisma = {
@@ -131,7 +138,7 @@ describe('AuthService', () => {
       googleTokens as never,
       appleTokens as never,
       mailer as never,
-    );
+    ) as unknown as AuthUnderTest;
     global.fetch = jest.fn().mockResolvedValue({ ok: true, status: 200 }) as jest.Mock;
   });
 
@@ -1084,11 +1091,13 @@ describe('AuthService', () => {
       return Promise.resolve(null);
     });
     prisma.user.update.mockResolvedValue({ ...owner, googleId: 'gid-owner', email: 'celestinkas@gmail.com' });
-    const result = googleSession(await service.loginWithGoogle('id-token', UserRole.ADMIN));
-    expect(result.accessToken).toBe('jwt-token');
-    expect(result.user.role).toBe(UserRole.SUPER_ADMIN);
-    expect(result).not.toHaveProperty('otpRequired');
-    expect(sms.sendOtp).not.toHaveBeenCalled();
+    const chain = { incrby: () => chain, expire: () => chain, exec: async () => [[null, 1]] };
+    Object.assign(redis.client, { multi: () => chain });
+    // Google proves the mailbox; the admin console also asks for a code on the owner's phone.
+    const result = await service.loginWithGoogle('id-token', UserRole.ADMIN);
+    expect(result).toMatchObject({ secondFactor: true, otpChannel: 'sms', canEmail: false });
+    expect(result).not.toHaveProperty('accessToken');
+    expect(sms.sendOtp).toHaveBeenCalledWith(OWNER_SUPER_ADMIN_PHONE, expect.any(String));
     expect(mailer.sendOtp).not.toHaveBeenCalled();
     expect(prisma.user.create).not.toHaveBeenCalled();
   });
@@ -1524,7 +1533,7 @@ describe('AuthService', () => {
       appleTokens as never,
       mailer as never,
       users as never,
-    );
+    ) as unknown as AuthUnderTest;
     const result = await service.issueLoginPin('user-1', { pin: '939527' });
     expect(users.ensureContactEmail).toHaveBeenCalledWith('user-1');
     expect(result.hasEmail).toBe(true);

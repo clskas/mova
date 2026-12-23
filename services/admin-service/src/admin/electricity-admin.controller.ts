@@ -4,6 +4,7 @@ import { AdminPermission, hasAdminPermission } from '@mova/shared';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RequirePermissions } from '../auth/permissions.decorator';
 import { RolesGuard } from '../auth/roles.guard';
+import { ConfirmAction } from '../auth/confirm-action.guard';
 import { AdminAuditInterceptor } from '../common/admin-audit.interceptor';
 import { AdminService } from './admin.service';
 
@@ -214,6 +215,7 @@ export class ElectricityAdminController {
 
   @Post('vendor/topup')
   @RequirePermissions(AdminPermission.ELECTRICITY_VENDOR)
+  @ConfirmAction({ label: 'achat credit Enka', amount: 'amountCdf' })
   @ApiOperation({ summary: 'Enregistrer un achat de crédit revendeur auprès d’Enka' })
   async vendorTopup(
     @Request() req: { user: StaffUser },
@@ -227,6 +229,7 @@ export class ElectricityAdminController {
 
   @Post('vendor/adjust')
   @RequirePermissions(AdminPermission.ELECTRICITY_VENDOR)
+  @ConfirmAction({ label: 'correction solde Enka', amount: 'amountCdf' })
   @ApiOperation({ summary: 'Corriger le solde SENGA chez Enka (motif obligatoire)' })
   async vendorAdjust(
     @Request() req: { user: StaffUser },

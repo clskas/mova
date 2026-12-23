@@ -3,6 +3,8 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsEmail, IsIn, IsOptional, IsString, ValidateIf } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { StaffSession, assertStaffFreshLogin } from '../auth/staff-fresh-login.guard';
+import { isStaffAuthRole } from '../auth/partner-auth.util';
 import { UsersService } from './users.service';
 import { ReferralService } from './referral.service';
 class UpdateProfileDto {
@@ -50,7 +52,14 @@ export class UsersController {
   }
   @Patch('me')
   @ApiOperation({ summary: 'Mettre à jour profil' })
-  update(@Request() req: { user: { id: string } }, @Body() dto: UpdateProfileDto) {
+  async update(@Request() req: { user: StaffSession & { id: string } }, @Body() dto: UpdateProfileDto) {
+    // The e-mail receives staff codes: changing it is as sensitive as changing the PIN.
+    if (dto.email !== undefined && isStaffAuthRole(req.user.role)) {
+      const me = await this.usersService.findById(req.user.id);
+      if ((dto.email ?? '').trim().toLowerCase() !== (me.email ?? '').trim().toLowerCase()) {
+        assertStaffFreshLogin(req.user);
+      }
+    }
     return this.usersService.updateProfile(req.user.id, dto);
   }
 }

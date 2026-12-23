@@ -32,6 +32,8 @@ import {
   loginWithPinRequest,
   maskPhoneDisplay,
   mustSetupPinAfterPhoneLogin,
+  secondFactorOf,
+  type SecondFactorChallenge,
   shouldRequirePinSetup,
 } from "@/components/PinAuth";
 
@@ -60,12 +62,14 @@ export default function LoginPage() {
     channel: string;
     masked: string;
   } | null>(null);
+  const [second, setSecond] = useState<SecondFactorChallenge | null>(null);
+  const [firstWasGoogle, setFirstWasGoogle] = useState(false);
   const [tokenInput, setTokenInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const pinSubmitLock = useRef(false);
-  const pinOnly = pinMode && !codeSent && !googleChallenge && !setupToken && !forgotPin;
-  const hideIdentity = pinOnly;
+  const pinOnly = pinMode && !codeSent && !second && !googleChallenge && !setupToken && !forgotPin;
+  const hideIdentity = pinOnly || Boolean(second);
 
   useEffect(() => {
     const token = getToken();
@@ -179,6 +183,47 @@ export default function LoginPage() {
     }
   }
 
+  /** True when the server asks for the second code (then nothing else to do for now). */
+  function askSecondFactor(data: unknown, viaGoogle: boolean): boolean {
+    const challenge = secondFactorOf(data);
+    if (!challenge) return false;
+    setSecond(challenge);
+    setFirstWasGoogle(viaGoogle);
+    setCode(challenge.mockCode ?? "");
+    setCodeSent(true);
+    return true;
+  }
+
+  function leaveSecondFactor() {
+    setSecond(null);
+    setFirstWasGoogle(false);
+    setCodeSent(false);
+    setCode("");
+    setPin("");
+    setError(null);
+  }
+
+  async function resendSecondByEmail() {
+    if (!second) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/staff/resend`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ challengeId: second.challengeId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !askSecondFactor(data, firstWasGoogle)) {
+        throw new Error(sanitizeAdminError(data.error?.message ?? "Impossible d'envoyer l'e-mail. Réessayez.", res.status));
+      }
+    } catch (e) {
+      setError(toUserErrorMessage(e, "Impossible d'envoyer l'e-mail. Réessayez."));
+    } finally {
+      setLoading(false);
+    }
+  }
+
   function finishAdminSession(data: AuthPayload) {
     const role = normalizeAdminRole(data.user?.role);
     if (!role) {
@@ -187,13 +232,14 @@ export default function LoginPage() {
     if (!data.accessToken) {
       throw new Error("Connexion Google impossible pour le moment. Réessayez.");
     }
-    const typedPhone = googleChallenge ? "" : normalizeLoginPhone(phone);
+    const viaGoogle = Boolean(googleChallenge) || firstWasGoogle;
+    const typedPhone = viaGoogle ? "" : normalizeLoginPhone(phone);
     const phoneOnAccount = accountPhone(data, typedPhone);
     setToken(data.accessToken, phoneOnAccount || undefined);
     if (phoneOnAccount) setLastPhone(phoneOnAccount);
     if (
       forgotPin ||
-      mustSetupPinAfterPhoneLogin(data, typedPhone, !googleChallenge) ||
+      mustSetupPinAfterPhoneLogin(data, typedPhone, !viaGoogle) ||
       shouldRequirePinSetup(data, phoneOnAccount, data.accessToken)
     ) {
       setPinPending(true);
@@ -221,6 +267,7 @@ export default function LoginPage() {
           sanitizeAdminError(data.error?.message ?? "Connexion Google impossible pour le moment. Réessayez.", verifyRes.status),
         );
       }
+      if (askSecondFactor(data, true)) return;
       if (data.otpRequired && data.challengeId) {
         setGoogleChallenge({
           id: data.challengeId,
@@ -244,18 +291,25 @@ export default function LoginPage() {
     setError(null);
     try {
       const verifyRes = await fetch(
-        googleChallenge ? `${API_BASE}/api/auth/google/verify` : `${API_BASE}/api/auth/otp/verify`,
+        second
+          ? `${API_BASE}/api/auth/staff/verify`
+          : googleChallenge
+            ? `${API_BASE}/api/auth/google/verify`
+            : `${API_BASE}/api/auth/otp/verify`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(
-            googleChallenge
+            second
+              ? { challengeId: second.challengeId, code: code.trim() }
+              : googleChallenge
               ? { challengeId: googleChallenge.id, code: code.trim(), role: "ADMIN" }
               : { phone: normalizeLoginPhone(phone), code: code.trim(), role: "ADMIN" },
           ),
         },
       );
       const data = await verifyRes.json();
+      if (verifyRes.ok && askSecondFactor(data, false)) return;
       if (!verifyRes.ok || !data.accessToken) {
         throw new Error(
           sanitizeAdminError(data.error?.message ?? "Connexion impossible. Réessayez.", verifyRes.status),
@@ -276,6 +330,7 @@ export default function LoginPage() {
     setError(null);
     try {
       const result = await loginWithPinRequest(API_BASE, normalizeLoginPhone(phone), pin, { role: "ADMIN" });
+      if (askSecondFactor(result.data, false)) return;
       if (!result.ok) {
         throw new Error(result.data.error?.message ?? "PIN incorrect. Réessayez ou utilisez le code SMS.");
       }
@@ -445,13 +500,19 @@ export default function LoginPage() {
               {codeSent && (
                 <label className="block text-sm">
                   <span className="font-medium text-gray-700">
-                    {googleChallenge?.channel === "email"
+                    {second
+                      ? second.otpChannel === "pin"
+                        ? "Dernière étape : votre code PIN"
+                        : `Dernière étape : code reçu ${second.otpChannel === "sms" ? "par SMS au" : "par e-mail à"} ${second.destinationMasked}`
+                      : googleChallenge?.channel === "email"
                       ? `code reçu par e-mail${googleChallenge.masked ? ` (${googleChallenge.masked})` : ""}`
                       : forgotPin
                         ? "Code SMS — vous définirez ensuite un nouveau PIN"
                         : "code reçu par SMS"}
                   </span>
                   <input
+                    data-testid="login-code"
+                    type={second?.otpChannel === "pin" ? "password" : "text"}
                     className="mt-2 w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-mova-midnight outline-none transition focus:border-mova-violet focus:ring-2 focus:ring-mova-violet/20"
                     value={code}
                     onChange={(e) => setCode(e.target.value)}
@@ -466,7 +527,7 @@ export default function LoginPage() {
                 type="button"
                 disabled={
                   loading ||
-                  (!googleChallenge && !phone.trim()) ||
+                  (!googleChallenge && !second && !phone.trim()) ||
                   (codeSent && !code.trim()) ||
                   (pinMode && !codeSent && pin.length !== 6)
                 }
@@ -549,7 +610,22 @@ export default function LoginPage() {
                   <GoogleContinueButton onCredential={loginWithGoogle} disabled={loading} />
                 </>
               )}
-              {codeSent && (
+              {second?.canEmail && (
+                <button
+                  type="button"
+                  disabled={loading}
+                  className="w-full text-sm text-gray-500 underline"
+                  onClick={() => void resendSecondByEmail()}
+                >
+                  Pas de SMS ? Recevoir le code par e-mail
+                </button>
+              )}
+              {second && (
+                <button type="button" className="w-full text-sm text-gray-500 underline" onClick={leaveSecondFactor}>
+                  Recommencer
+                </button>
+              )}
+              {codeSent && !second && (
                 <button
                   type="button"
                   className="w-full text-sm text-gray-500 underline"
@@ -590,9 +666,9 @@ export default function LoginPage() {
           )}
 
           <p className="text-xs text-gray-400 text-center leading-relaxed">
-            Téléphone : code par SMS. Google : connexion directe (identité déjà vérifiée par Google).
-            Après la première connexion avec un téléphone, le PIN à 6 chiffres est obligatoire. PIN oublié : SMS
-            ou Google, puis un nouveau code.
+            La connexion demande deux preuves : votre PIN (ou Google), puis un code envoyé sur votre
+            téléphone ou par e-mail. Après la première connexion avec un téléphone, le PIN à 6 chiffres est obligatoire. PIN oublié : SMS
+            ou Google, un second code, puis un nouveau PIN.
           </p>
         </div>
       </main>

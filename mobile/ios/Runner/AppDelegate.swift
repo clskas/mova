@@ -41,6 +41,7 @@ import UserNotifications
     didReceiveRemoteNotification userInfo: [AnyHashable: Any],
     fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
   ) {
+    CallRingIOS.handleRemote(userInfo: userInfo)
     JobRingIOS.handleRemote(userInfo: userInfo)
     super.application(
       application,
@@ -54,6 +55,8 @@ import UserNotifications
     super.applicationDidBecomeActive(application)
     // Arrêt sonnerie continue dès que le chauffeur ouvre l’app.
     JobRingIOS.stop()
+    // Appel : Flutter reprend la sonnerie et affiche Décrocher / Refuser.
+    CallRingIOS.cancelRepeats()
     registerJobWakeChannel()
     syncIconBadgeWithDeliveredNotifications(application)
   }
@@ -70,6 +73,24 @@ import UserNotifications
         JobRingIOS.stop()
         result(true)
       } else {
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    let callChannel = FlutterMethodChannel(
+      name: "senga/call_ring",
+      binaryMessenger: controller.binaryMessenger
+    )
+    callChannel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "consumePending":
+        result(CallRingIOS.consumePending())
+      case "stop":
+        CallRingIOS.stop()
+        result(true)
+      case "setInCall":
+        CallRingIOS.inCall = (call.arguments as? Bool) ?? false
+        result(true)
+      default:
         result(FlutterMethodNotImplemented)
       }
     }

@@ -30,6 +30,8 @@ model PushDevice {
   appFlavor String   @default("driver")
   /// App language on this device ('fr' | 'en'): push texts are sent in it.
   language  String   @default("fr")
+  /// The app on this device rings by itself on a call push (since 1.0.96).
+  callRing  Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

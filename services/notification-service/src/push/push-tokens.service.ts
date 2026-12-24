@@ -5,12 +5,12 @@ import { PrismaService } from '../prisma/prisma.service';
 export class PushTokensService {
   constructor(private prisma: PrismaService) {}
 
-  async register(userId: string, token: string, platform?: string, appFlavor = 'driver', language?: string) {
+  async register(userId: string, token: string, platform?: string, appFlavor = 'driver', language?: string, callRing = false) {
     const lang = ['fr', 'en', 'sw', 'ln'].includes(language ?? '') ? language : undefined;
     return this.prisma.pushDevice.upsert({
       where: { token },
-      create: { userId, token, platform, appFlavor, ...(lang ? { language: lang } : {}) },
-      update: { userId, platform, appFlavor, ...(lang ? { language: lang } : {}), updatedAt: new Date() },
+      create: { userId, token, platform, appFlavor, callRing, ...(lang ? { language: lang } : {}) },
+      update: { userId, platform, appFlavor, callRing, ...(lang ? { language: lang } : {}), updatedAt: new Date() },
     });
   }
 
@@ -47,6 +47,27 @@ export class PushTokensService {
       select: { token: true },
     });
     return rows.map((r) => r.token);
+  }
+
+  /**
+   * Devices whose app rings by itself on a call push. App versions before 1.0.96 do not:
+   * they keep the plain chat push.
+   */
+  async callRingTokens(userId: string, appFlavor: string): Promise<{ token: string; platform: string | null }[]> {
+    return this.prisma.pushDevice.findMany({
+      where: { userId, appFlavor, callRing: true },
+      select: { token: true, platform: true },
+    });
+  }
+
+  /** Every device of these users that does not ring by itself on a call push. */
+  async tokensWithoutCallRing(userIds: string[]): Promise<string[]> {
+    if (userIds.length === 0) return [];
+    const rows = await this.prisma.pushDevice.findMany({
+      where: { userId: { in: userIds }, callRing: false },
+      select: { token: true },
+    });
+    return [...new Set(rows.map((r) => r.token))];
   }
 
   /** User IDs among [userIds] that have at least one FCM token for [appFlavor]. */

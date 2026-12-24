@@ -18,6 +18,10 @@ import { incidentNotifiesReporter,
   ScheduledReminderPayload,
   ServiceAssignedPayload,
   ServiceStatusUpdatedPayload,
+  VoiceCallPayload,
+  VOICE_CALL_CHAT_DECLINED,
+  VOICE_CALL_CHAT_ENDED,
+  VOICE_CALL_CHAT_START,
 } from '@mova/shared';
 import { RedisService, translateServerText } from '@mova/shared';
 import { PrismaService } from '../prisma/prisma.service';
@@ -62,6 +66,7 @@ export class NotificationsService implements OnModuleInit {
       MOVA_EVENTS.SCHEDULED_REMINDER,
       MOVA_EVENTS.ERRAND_CREATED,
       MOVA_EVENTS.CHAT_MESSAGE,
+      MOVA_EVENTS.VOICE_CALL,
       MOVA_EVENTS.INCIDENT_ACKNOWLEDGED,
       MOVA_EVENTS.INCIDENT_ESCALATED,
       MOVA_EVENTS.INCIDENT_RESOLVED,
@@ -92,6 +97,7 @@ export class NotificationsService implements OnModuleInit {
         if (channel === MOVA_EVENTS.SCHEDULED_REMINDER) await this.onScheduledReminder(data as ScheduledReminderPayload);
         if (channel === MOVA_EVENTS.ERRAND_CREATED) await this.onErrandCreated(data as ErrandCreatedPayload);
         if (channel === MOVA_EVENTS.CHAT_MESSAGE) await this.onChatMessage(data as ChatMessagePayload);
+        if (channel === MOVA_EVENTS.VOICE_CALL) await this.onVoiceCall(data as VoiceCallPayload);
         if (channel === MOVA_EVENTS.INCIDENT_ACKNOWLEDGED) await this.onIncidentAcknowledged(data as IncidentUpdatePayload);
         if (channel === MOVA_EVENTS.INCIDENT_ESCALATED) await this.onIncidentEscalated(data as IncidentUpdatePayload);
         if (channel === MOVA_EVENTS.INCIDENT_RESOLVED) await this.onIncidentResolved(data as IncidentUpdatePayload);
@@ -262,6 +268,27 @@ export class NotificationsService implements OnModuleInit {
     for (const recipientId of recipients) {
       await this.create(recipientId, title, preview, 'CHAT_MESSAGE', data);
     }
+    // Voice call lines: apps that ring by themselves get the call push instead (onVoiceCall).
+    if ([VOICE_CALL_CHAT_START, VOICE_CALL_CHAT_ENDED, VOICE_CALL_CHAT_DECLINED].includes(raw)) {
+      if (!this.fcm.isConfigured()) return;
+      const older = await this.pushTokens.tokensWithoutCallRing(recipients);
+      if (older.length === 0) return;
+      await this.fcm.sendToTokens(
+        older,
+        {
+          title,
+          body: preview,
+          data: {
+            type: 'CHAT_MESSAGE',
+            kind: payload.kind,
+            threadId: payload.threadId,
+            senderId: payload.senderId ?? '',
+          },
+        },
+        { profile: raw === VOICE_CALL_CHAT_START ? 'callAlert' : 'chat' },
+      );
+      return;
+    }
     // Push FCM tous flavors (passager + chauffeur) — pushToDrivers ne cible que
     // appFlavor=driver, donc le destinataire passager ne recevait jamais le push.
     const pushed = await this.pushToUsersAnyFlavor(recipients, title, preview, {
@@ -273,6 +300,61 @@ export class NotificationsService implements OnModuleInit {
     this.logger.log(
       `chat.message notification → ${recipients.length} destinataire(s), FCM tokens=${pushed} (${payload.kind}:${payload.threadId})`,
     );
+  }
+
+  /** Rings the other phone for a SENGA voice call, or stops the ringing. */
+  async onVoiceCall(payload: VoiceCallPayload) {
+    if (!payload?.threadId || !this.fcm.isConfigured()) return;
+    const start = payload.action === 'start';
+    const targets = [
+      { userId: payload.driverId, flavor: 'driver' },
+      { userId: payload.passengerId, flavor: 'passenger' },
+    ].filter((t): t is { userId: string; flavor: string } => !!t.userId && t.userId !== payload.senderId);
+
+    const counts = await Promise.all(
+      targets.map(async ({ userId, flavor }) => {
+        const devices = await this.pushTokens.callRingTokens(userId, flavor);
+        const ios = devices.filter((d) => d.platform?.toLowerCase() === 'ios').map((d) => d.token);
+        const android = devices.filter((d) => d.platform?.toLowerCase() !== 'ios').map((d) => d.token);
+        const data = {
+          type: start ? 'CALL' : 'CALL_STOP',
+          kind: payload.scope,
+          threadId: payload.threadId,
+          senderId: payload.senderId,
+          senderRole: payload.senderRole,
+          callTs: String(payload.ts),
+        };
+        const title = 'Appel vocal SENGA';
+        const ring = this.callerSentence(payload);
+        const profile = start ? ('call' as const) : ('callStop' as const);
+        await Promise.all([
+          // Android shows the « stop » text only when the phone was still ringing.
+          this.fcm.sendToTokens(android, { title, body: start ? ring : 'Appel manqué.', data }, { profile, platform: 'android' }),
+          this.fcm.sendToTokens(ios, { title, body: start ? ring : VOICE_CALL_CHAT_ENDED, data }, { profile, platform: 'ios' }),
+        ]);
+        return devices.length;
+      }),
+    );
+    this.logger.log(
+      `voice.call ${payload.action} ${payload.scope}:${payload.threadId} → ${counts.reduce((a, b) => a + b, 0)} appareil(s)`,
+    );
+  }
+
+  private callerSentence(payload: VoiceCallPayload): string {
+    const ride = payload.scope === 'ride';
+    const who =
+      payload.senderRole === 'driver' || payload.senderRole === 'courier'
+        ? ride
+          ? 'Votre chauffeur'
+          : 'Votre livreur'
+        : payload.senderRole === 'passenger'
+          ? ride
+            ? 'Votre passager'
+            : 'Votre client'
+          : payload.senderRole === 'partner' || payload.senderRole === 'restaurant'
+            ? 'Le restaurant'
+            : 'Votre contact SENGA';
+    return `${who} vous appelle — touchez pour répondre.`;
   }
 
   async onIncidentCreated(payload: IncidentCreatedPayload) {

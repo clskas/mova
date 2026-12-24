@@ -10,7 +10,14 @@ export interface FcmPushMessage {
   data?: Record<string, string>;
 }
 
-export type FcmPushProfile = 'job' | 'chat' | 'jobStop';
+/**
+ * `call` / `callStop`: voice call, for apps that ring by themselves.
+ * `callAlert`: voice call for older apps (one notification with the SENGA ringtone).
+ */
+export type FcmPushProfile = 'job' | 'chat' | 'jobStop' | 'call' | 'callStop' | 'callAlert';
+
+/** A call push must not ring once the caller gave up (the caller stops after 35 s). */
+export const CALL_PUSH_TTL_SECONDS = 40;
 
 /** Canal + son SENGA (doit matcher JobRing / DriverJobAlertService — v7). */
 export const SENGA_DRIVER_JOB_CHANNEL = 'mova_driver_jobs_v7';
@@ -32,6 +39,49 @@ type ServiceAccount = {
   client_email?: string;
   [key: string]: unknown;
 };
+
+/**
+ * Voice call. Android: data only, so SENGA rings by itself even in the background.
+ * iOS: visible alert with the SENGA ringtone; the « stop » alert replaces it (same collapse id).
+ */
+export function buildCallMessage(
+  token: string,
+  message: FcmPushMessage,
+  data: Record<string, string>,
+  action: 'start' | 'stop',
+  platform: FcmPushPlatform,
+  nowMs = Date.now(),
+) {
+  const start = action === 'start';
+  return {
+    token,
+    data: { ...data, title: message.title, body: message.body },
+    ...(platform === 'ios'
+      ? {
+          apns: {
+            headers: {
+              'apns-priority': '10',
+              'apns-push-type': 'alert',
+              'apns-collapse-id': `call-${data.threadId}`.slice(0, 64),
+              ...(start ? { 'apns-expiration': String(Math.floor(nowMs / 1000) + CALL_PUSH_TTL_SECONDS) } : {}),
+            },
+            payload: {
+              aps: {
+                alert: { title: message.title, body: message.body },
+                ...(start ? { sound: SENGA_DRIVER_JOB_SOUND_IOS } : {}),
+                'content-available': 1,
+              },
+            },
+          },
+        }
+      : {
+          android: {
+            priority: 'high' as const,
+            ttl: `${CALL_PUSH_TTL_SECONDS}s`,
+          },
+        }),
+  };
+}
 
 @Injectable()
 export class FcmPushService {
@@ -90,12 +140,12 @@ export class FcmPushService {
       Object.entries(message.data ?? {}).map(([k, v]) => [k, String(v)]),
     );
     const profile = opts?.profile ?? 'job';
-    const isChat = profile === 'chat';
+    const isChat = profile === 'chat' || profile === 'callAlert';
     const isJobStop = profile === 'jobStop';
     const platform = opts?.platform ?? 'all';
-    const channelId = isChat ? SENGA_CHAT_CHANNEL : SENGA_DRIVER_JOB_CHANNEL;
-    const soundAndroid = isChat || isJobStop ? 'default' : SENGA_DRIVER_JOB_SOUND_ANDROID;
-    const soundIos = isChat || isJobStop
+    const channelId = profile === 'chat' ? SENGA_CHAT_CHANNEL : SENGA_DRIVER_JOB_CHANNEL;
+    const soundAndroid = profile === 'chat' || isJobStop ? 'default' : SENGA_DRIVER_JOB_SOUND_ANDROID;
+    const soundIos = profile === 'chat' || isJobStop
       ? 'default'
       : (opts?.iosSound?.trim() || SENGA_DRIVER_JOB_SOUND_IOS);
 
@@ -104,6 +154,7 @@ export class FcmPushService {
       await this.sendViaHttpV1(unique, message, data, {
         isChat,
         isJobStop,
+        call: profile === 'call' ? 'start' : profile === 'callStop' ? 'stop' : undefined,
         platform,
         channelId,
         soundAndroid,
@@ -186,6 +237,7 @@ export class FcmPushService {
     opts: {
       isChat: boolean;
       isJobStop?: boolean;
+      call?: 'start' | 'stop';
       platform: FcmPushPlatform;
       channelId: string;
       soundAndroid: string;
@@ -206,7 +258,9 @@ export class FcmPushService {
     await Promise.all(
       tokens.map(async (token) => {
         try {
-          const messageBody = opts.isChat
+          const messageBody = opts.call
+            ? buildCallMessage(token, message, data, opts.call, opts.platform)
+            : opts.isChat
             ? this.buildChatMessage(token, message, data, opts)
             : opts.isJobStop
               ? this.buildJobStopMessage(token, message, data, opts)

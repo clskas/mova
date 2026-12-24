@@ -187,6 +187,8 @@ class _DeliveryVoiceCallScreenState extends ConsumerState<DeliveryVoiceCallScree
 
   Future<void> _prepareAndConnect() async {
     await CallRingService.forceStop();
+    if (!mounted) return;
+    CallRingService.markInCall(widget.threadId);
     // Laisser l'AudioPlayer abandonner le focus avant WebRTC.
     await Future<void>.delayed(const Duration(milliseconds: 700));
     if (!mounted) return;

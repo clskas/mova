@@ -78,6 +78,10 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+        <!-- « Refuser » sur la notification d'appel vocal. -->
+        <receiver
+            android:name=".CallDeclineReceiver"
+            android:exported="false" />
         <service
             android:name="com.pravera.flutter_foreground_task.service.ForegroundService"
             android:foregroundServiceType="dataSync"

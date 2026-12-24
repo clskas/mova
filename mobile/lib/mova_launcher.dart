@@ -22,10 +22,12 @@ import 'features/chat/call_ring_service.dart';
 import 'features/chat/chat_alert_service.dart';
 import 'features/chat/chat_poll_service.dart';
 import 'features/chat/incoming_call_overlay.dart';
+import 'features/chat/native_call_ring.dart';
 import 'features/driver/driver_job_alert_service.dart';
 import 'features/driver/native_job_wake.dart';
 import 'features/driver/driver_push_service.dart';
 import 'features/passenger/passenger_alert_service.dart';
+import 'features/passenger/passenger_push_service.dart';
 import 'features/passenger/passenger_voice_announcer.dart';
 import 'features/sos/notification_tap_router.dart';
 import 'features/splash/mova_splash_screen.dart';
@@ -35,6 +37,13 @@ export 'core/navigation/mova_navigator.dart' show movaNavigatorKey;
 void _wireCallRingSocketHooks() {
   RideSocket.onCallEventHook = CallRingService.handleRealtimeCallEvent;
   RideChatSocket.onCallEventHook = CallRingService.handleRealtimeCallEvent;
+  NotificationTapRouter.onCallData = CallRingService.handlePushData;
+  // « Refuser » touché dans la notification d'appel.
+  NativeCallRing.onDeclined((threadId, kind) {
+    CallRingService.onDeclineRequested?.call(
+      IncomingCallInfo(deliveryId: threadId, peerLabel: '', kind: kind),
+    );
+  });
 }
 
 /// Point d'entrée partagé — évite SyncQueue non initialisé si le mauvais main.dart est ciblé.
@@ -46,6 +55,7 @@ Future<void> runMovaPassengerApp() async {
   ErrorReporter.install();
   await loadAppLanguage();
   await SyncQueue.init();
+  await PassengerPushService.registerBackgroundHandlerEarly();
   await PassengerAlertService.init();
   await PassengerVoiceAnnouncer.load(); // « Micro automatique » / « Annonces vocales » switches
   await ChatAlertService.init();
@@ -96,6 +106,7 @@ class _MovaPassengerAppState extends ConsumerState<MovaPassengerApp>
     ref.read(appUpdateServiceProvider.notifier).start();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       NotificationTapRouter.flushPendingAndLaunchDetails();
+      unawaited(CallRingService.onAppResumed());
     });
   }
 
@@ -112,6 +123,7 @@ class _MovaPassengerAppState extends ConsumerState<MovaPassengerApp>
       _chatPoll?.poke();
       ref.read(appUpdateServiceProvider.notifier).onAppResumed();
       NotificationTapRouter.flushPendingAndLaunchDetails();
+      unawaited(CallRingService.onAppResumed());
       unawaited(ChatAlertService.syncLauncherBadge());
     }
   }
@@ -160,6 +172,7 @@ class _MovaDriverAppState extends ConsumerState<MovaDriverApp>
     NativeJobWake.install();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       NotificationTapRouter.flushPendingAndLaunchDetails();
+      unawaited(CallRingService.onAppResumed());
       unawaited(NativeJobWake.consumePending());
     });
   }
@@ -177,6 +190,7 @@ class _MovaDriverAppState extends ConsumerState<MovaDriverApp>
       _chatPoll?.poke();
       ref.read(appUpdateServiceProvider.notifier).onAppResumed();
       NotificationTapRouter.flushPendingAndLaunchDetails();
+      unawaited(CallRingService.onAppResumed());
       unawaited(NativeJobWake.consumePending());
       unawaited(ChatAlertService.syncLauncherBadge());
     }

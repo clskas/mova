@@ -131,9 +131,14 @@ class _MovaSplashScreenState extends ConsumerState<MovaSplashScreen>
     if (!_userSkipped && !_main.isCompleted) return;
 
     _navigated = true;
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => widget.nextScreen),
-    );
+    final next = MaterialPageRoute<void>(builder: (_) => widget.nextScreen);
+    final splash = ModalRoute.of(context);
+    if (splash != null && !splash.isCurrent) {
+      // Un appel a été décroché pendant le démarrage : garder son écran au-dessus.
+      Navigator.of(context).replace(oldRoute: splash, newRoute: next);
+      return;
+    }
+    Navigator.of(context).pushReplacement(next);
   }
 
   @override

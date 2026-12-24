@@ -19,6 +19,7 @@ import '../../core/widgets/mova_screen.dart';
 import '../../core/widgets/mova_widgets.dart';
 import '../../core/widgets/mova_service_icons.dart';
 import '../../core/widgets/passenger_service_icons.dart';
+import '../passenger/passenger_push_service.dart';
 import '../../core/widgets/publicite_carousel.dart';
 import '../../core/widgets/service_area_selector.dart';
 import '../booking/booking_screen.dart';
@@ -72,6 +73,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     _loadActiveDelivery();
     _loadPublicites();
     _loadServiceFlags();
+    unawaited(PassengerPushService.init(ref.read(apiClientProvider)));
   }
 
   Future<void> _loadServiceFlags() async {

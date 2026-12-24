@@ -5,6 +5,7 @@ import '../api/api_client.dart';
 import 'google_sign_in.dart';
 import '../../features/auth/otp_screen.dart';
 import '../../features/driver/driver_otp_screen.dart';
+import '../../features/passenger/passenger_push_service.dart';
 
 /// Logout of the running app, set once by its launcher (logoutPassenger or logoutDriver).
 ///
@@ -17,6 +18,7 @@ Future<void> Function(BuildContext context, WidgetRef ref)? logoutCurrentApp;
 /// Déconnexion complète : token, caches locaux, retour à l'écran OTP.
 Future<void> logoutPassenger(BuildContext context, WidgetRef ref) async {
   final api = ref.read(apiClientProvider);
+  await PassengerPushService.onLogout();
   await api.clearToken(keepPhone: true);
   await signOutGoogle();
   if (!context.mounted) return;

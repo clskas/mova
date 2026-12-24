@@ -104,3 +104,80 @@ enum JobRingIOS {
     return nil
   }
 }
+
+/// Appel vocal SENGA reçu quand l'app n'est pas à l'écran.
+/// iOS joue le son du push une fois ; des notifications locales le répètent tant que
+/// l'appelant attend (35 s). Sans effet si l'utilisateur a forcé la fermeture de l'app.
+enum CallRingIOS {
+  static var inCall = false
+
+  private static let prefix = "senga_call_ring_"
+  private static let intervalSec: TimeInterval = 4
+  private static let maxRingSec: TimeInterval = 40
+  private static let maxRepeats = 8
+
+  private struct Pending {
+    let threadId: String
+    let kind: String
+    let callId: String
+    let at: TimeInterval
+  }
+
+  private static var pending: Pending?
+
+  static func handleRemote(userInfo: [AnyHashable: Any]) {
+    let type = userInfo["type"] as? String ?? ""
+    if type == "CALL_STOP" {
+      stop()
+      return
+    }
+    guard type == "CALL", !inCall else { return }
+    // Premier plan : Flutter sonne déjà.
+    if UIApplication.shared.applicationState == .active { return }
+    guard let threadId = userInfo["threadId"] as? String, !threadId.isEmpty else { return }
+    pending = Pending(
+      threadId: threadId,
+      kind: userInfo["kind"] as? String ?? "ride",
+      callId: userInfo["callTs"] as? String ?? "",
+      at: ProcessInfo.processInfo.systemUptime
+    )
+    cancelRepeats()
+    let content = UNMutableNotificationContent()
+    content.title = userInfo["title"] as? String ?? "Appel vocal SENGA"
+    content.body = userInfo["body"] as? String ?? "Touchez pour répondre."
+    content.sound = UNNotificationSound(named: UNNotificationSoundName(rawValue: JobRingIOS.soundFile))
+    content.threadIdentifier = "senga_call_ring"
+    if #available(iOS 15.0, *) {
+      content.interruptionLevel = .timeSensitive
+    }
+    for i in 0..<maxRepeats {
+      let trigger = UNTimeIntervalNotificationTrigger(
+        timeInterval: intervalSec * Double(i + 1),
+        repeats: false
+      )
+      UNUserNotificationCenter.current().add(
+        UNNotificationRequest(identifier: "\(prefix)\(i)", content: content, trigger: trigger),
+        withCompletionHandler: nil
+      )
+    }
+  }
+
+  static func consumePending() -> [String: Any]? {
+    guard let call = pending else { return nil }
+    pending = nil
+    guard ProcessInfo.processInfo.systemUptime - call.at < maxRingSec else { return nil }
+    return ["threadId": call.threadId, "kind": call.kind, "callId": call.callId, "answer": false]
+  }
+
+  static func stop() {
+    pending = nil
+    cancelRepeats()
+  }
+
+  static func cancelRepeats() {
+    let ids = (0..<maxRepeats).map { "\(prefix)\($0)" }
+    let center = UNUserNotificationCenter.current()
+    center.removePendingNotificationRequests(withIdentifiers: ids)
+    center.removeDeliveredNotifications(withIdentifiers: ids)
+  }
+}

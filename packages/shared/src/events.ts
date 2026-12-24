@@ -24,6 +24,8 @@ export const MOVA_EVENTS = {
   SCHEDULED_REMINDER: 'scheduled.reminder',
   ERRAND_CREATED: 'errand.created',
   CHAT_MESSAGE: 'chat.message',
+  /** A SENGA voice call starts ringing, or stops (hang-up / refusal). */
+  VOICE_CALL: 'voice.call',
   /** An ops agent took a SOS / incident in charge (the user is told). */
   INCIDENT_ACKNOWLEDGED: 'incident.acknowledged',
   /** A SOS nobody took within 2 minutes: alert the ops team again. */
@@ -237,6 +239,25 @@ export interface ChatMessagePayload {
   recipientIds: string[];
   text: string;
 }
+
+export interface VoiceCallPayload {
+  action: 'start' | 'stop';
+  scope: 'ride' | 'delivery';
+  /** Ride or delivery id. */
+  threadId: string;
+  /** Who started (start) or ended (stop) the call. */
+  senderId: string;
+  senderRole: string;
+  passengerId?: string | null;
+  driverId?: string | null;
+  /** Same value as `ts` of the socket event: the phone rings only once per call. */
+  ts: number;
+}
+
+/** Chat lines written by the voice calls (the apps look for these exact texts). */
+export const VOICE_CALL_CHAT_START = 'Appel vocal SENGA — ouvrez « Appel SENGA » pour rejoindre.';
+export const VOICE_CALL_CHAT_DECLINED = 'Appel vocal SENGA refusé.';
+export const VOICE_CALL_CHAT_ENDED = 'Appel vocal SENGA terminé.';
 
 export interface RentalPartnerVehiclePayload {
   vehicleId: string;

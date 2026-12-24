@@ -1,6 +1,15 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
-import { MovaErrorCode, MovaHttpException } from '@mova/shared';
+import {
+  MOVA_EVENTS,
+  MovaErrorCode,
+  MovaHttpException,
+  RedisService,
+  VOICE_CALL_CHAT_DECLINED,
+  VOICE_CALL_CHAT_ENDED,
+  VOICE_CALL_CHAT_START,
+  type VoiceCallPayload,
+} from '@mova/shared';
 import { DeliveryChatService } from './delivery-chat.service';
 import { RideChatService } from './ride-chat.service';
 import { TrackingGateway } from '../websocket/tracking.gateway';
@@ -22,6 +31,7 @@ export class DeliveryLiveKitService {
     private deliveryChat: DeliveryChatService,
     private rideChat: RideChatService,
     private trackingGateway: TrackingGateway,
+    private redis: RedisService,
   ) {
     this.url = (process.env.LIVEKIT_URL ?? '').trim();
     this.apiKey = (process.env.LIVEKIT_API_KEY ?? '').trim();
@@ -150,7 +160,10 @@ export class DeliveryLiveKitService {
       partnerId?: string | null;
     },
   ) {
-    const text = 'Appel vocal SENGA — ouvrez « Appel SENGA » pour rejoindre.';
+    const ts = Date.now();
+    // Push first: it wakes the phone when the app is not on screen.
+    this.publishVoiceCall('start', scope, id, starterId, starterRole, participants, ts);
+    const text = VOICE_CALL_CHAT_START;
     try {
       if (scope === 'ride') {
         await this.rideChat.sendMessage(id, starterId, text);
@@ -168,7 +181,7 @@ export class DeliveryLiveKitService {
           starterId,
           starterRole,
           action: 'start',
-          ts: Date.now(),
+          ts,
         },
         recipients,
       );
@@ -179,11 +192,34 @@ export class DeliveryLiveKitService {
           starterId,
           starterRole,
           action: 'start',
-          ts: Date.now(),
+          ts,
         },
         recipients,
       );
     }
+  }
+
+  /** Rings (or silences) the other phone through a push; the socket only reaches an app on screen. */
+  private publishVoiceCall(
+    action: 'start' | 'stop',
+    scope: LiveKitCallScope,
+    threadId: string,
+    senderId: string,
+    senderRole: string,
+    participants: { passengerId?: string | null; driverId?: string | null },
+    ts: number,
+  ) {
+    const payload: VoiceCallPayload = {
+      action,
+      scope,
+      threadId,
+      senderId,
+      senderRole,
+      passengerId: participants.passengerId ?? null,
+      driverId: participants.driverId ?? null,
+      ts,
+    };
+    void this.redis.publish(MOVA_EVENTS.VOICE_CALL, payload).catch(() => undefined);
   }
 
   async endCall(
@@ -221,12 +257,13 @@ export class DeliveryLiveKitService {
         recipients,
       );
     }
+    this.publishVoiceCall('stop', scope, id, userId, participants.role, participants, Date.now());
     // Message chat : filet si le socket tracking est absent (poll ~8 s).
     try {
       const endText =
         reason === 'declined'
-          ? 'Appel vocal SENGA refusé.'
-          : 'Appel vocal SENGA terminé.';
+          ? VOICE_CALL_CHAT_DECLINED
+          : VOICE_CALL_CHAT_ENDED;
       if (scope === 'ride') {
         await this.rideChat.sendMessage(id, userId, endText);
       } else {

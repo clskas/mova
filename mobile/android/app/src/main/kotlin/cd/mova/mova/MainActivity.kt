@@ -15,6 +15,12 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private val channelName = "senga/job_wake"
 
+    companion object {
+        /** L'app est à l'écran : les appels sonnent dans Flutter, pas dans la notification. */
+        @Volatile
+        var onScreen = false
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         UCropDoneButtonInjector.install(application)
@@ -37,6 +43,27 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        CallRing.channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CallRing.CHANNEL_NAME).apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "consumePending" -> result.success(consumeCall())
+                    "start" -> {
+                        @Suppress("UNCHECKED_CAST")
+                        CallRing.show(this@MainActivity, (call.arguments as? Map<String, String>).orEmpty())
+                        result.success(true)
+                    }
+                    "stop" -> {
+                        CallRing.dismiss(this@MainActivity)
+                        result.success(true)
+                    }
+                    "setInCall" -> {
+                        CallRing.inCall = call.arguments == true
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
         // Invitation link → Play Store « &referrer=ref%3DCODE » → referral code at sign-up.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "senga/install_referrer")
             .setMethodCallHandler { call, result ->
@@ -87,7 +114,34 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
+        onScreen = true
         JobRing.stop(this)
+    }
+
+    override fun onPause() {
+        onScreen = false
+        super.onPause()
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        CallRing.channel = null
+        CallRing.inCall = false
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    /** Appel en attente, avec « answer » si l'utilisateur a touché Décrocher dans la notification. */
+    private fun consumeCall(): Map<String, Any>? {
+        val threadId = intent?.getStringExtra(CallRing.EXTRA_THREAD)
+        val answer = intent?.getBooleanExtra(CallRing.EXTRA_ANSWER, false) == true
+        intent?.removeExtra(CallRing.EXTRA_THREAD)
+        intent?.removeExtra(CallRing.EXTRA_ANSWER)
+        val call = CallRing.active() ?: return null
+        return mapOf(
+            "threadId" to call.threadId,
+            "kind" to call.kind,
+            "callId" to call.callId,
+            "answer" to (answer && threadId == call.threadId),
+        )
     }
 
     private fun consumeJob(): Map<String, String>? {

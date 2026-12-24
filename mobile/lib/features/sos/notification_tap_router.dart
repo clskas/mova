@@ -23,6 +23,9 @@ class NotificationTapRouter {
   /// Enregistré par [DriverHomeScreen] pour ouvrir une offre hors cold-start.
   static Future<void> Function(JobOpenRequest request)? onJobOfferOpen;
 
+  /// Appel vocal (`CallRingService.handlePushData`), branché par le launcher.
+  static bool Function(Map<String, dynamic> data)? onCallData;
+
   static String encodeSosPayload({
     String? incidentId,
     String? title,
@@ -87,6 +90,7 @@ class NotificationTapRouter {
     String? title,
     String? body,
   }) {
+    if (onCallData?.call(data) ?? false) return;
     final type = data['type']?.toString() ?? '';
     final electricityId = data['referenceId']?.toString() ?? '';
     final nav = movaNavigatorKey.currentState;

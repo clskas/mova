@@ -23,6 +23,9 @@ class IncomingCallOverlay extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    CallRingService.onAnswerRequested = _answer;
+    CallRingService.currentUserId = () => ref.read(apiClientProvider).currentUserId();
+    CallRingService.onDeclineRequested = (info) => unawaited(_decline(ref, info));
     return Stack(
       fit: StackFit.expand,
       children: [

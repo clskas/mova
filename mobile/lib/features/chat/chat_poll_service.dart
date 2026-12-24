@@ -43,6 +43,11 @@ class ChatPollService {
     _timer = null;
   }
 
+  static bool _isCallEnd(String body) =>
+      body.contains('Appel vocal SENGA terminé') ||
+      body.contains('Appel SENGA terminé') ||
+      body.contains('Appel vocal SENGA refusé');
+
   Future<void> _poll() async {
     if (_inFlight) return;
     _inFlight = true;
@@ -54,6 +59,18 @@ class ChatPollService {
       final result = await _api.getNotifications();
       if (result is! Success<List<Map<String, dynamic>>>) return;
       final items = result.data;
+
+      // Fil → heure du dernier « terminé / refusé » : au retour dans l'app, un appel déjà
+      // fini ne doit pas se remettre à sonner.
+      final endedAt = <String, DateTime>{};
+      for (final n in items) {
+        final data = n['data'];
+        final at = DateTime.tryParse(n['createdAt']?.toString() ?? '');
+        if (data is! Map || at == null || !_isCallEnd(n['body']?.toString() ?? '')) continue;
+        final threadId = data['threadId']?.toString() ?? '';
+        final known = endedAt[threadId];
+        if (known == null || at.isAfter(known)) endedAt[threadId] = at;
+      }
 
       for (final n in items) {
         final id = n['id']?.toString();
@@ -103,10 +120,7 @@ class ChatPollService {
         final messageId = data['messageId']?.toString();
 
         final body = n['body']?.toString() ?? '';
-        if (threadId.isNotEmpty &&
-            (body.contains('Appel vocal SENGA terminé') ||
-                body.contains('Appel SENGA terminé') ||
-                body.contains('Appel vocal SENGA refusé'))) {
+        if (threadId.isNotEmpty && _isCallEnd(body)) {
           // Ignore un « terminé » périmé du 1er appel si plus rien ne sonne
           // (évite de couper un 2ᵉ appel sur le même fil dans le même batch).
           final activeId = CallRingService.incoming.value?.deliveryId;
@@ -121,7 +135,10 @@ class ChatPollService {
           }
           continue;
         }
-        if (body.contains('Appel vocal SENGA') && threadId.isNotEmpty) {
+        final startedAt = DateTime.tryParse(n['createdAt']?.toString() ?? '');
+        final ended = endedAt[threadId];
+        final callOver = startedAt != null && ended != null && !ended.isBefore(startedAt);
+        if (body.contains('Appel vocal SENGA') && threadId.isNotEmpty && !callOver) {
           final myId = await _api.currentUserId();
           final starterId = data['senderId']?.toString() ??
               data['starterId']?.toString() ??

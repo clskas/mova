@@ -45,6 +45,8 @@ object JobRing {
     }
 
     fun show(context: Context, data: Map<String, String>) {
+        // Les offres ne concernent que SENGA Driver ; l'app client reçoit d'autres statuts.
+        if (context.packageName.endsWith(".passenger")) return
         val title = data["title"]?.takeIf { it.isNotBlank() } ?: "SENGA Driver"
         val body = data["body"]?.takeIf { it.isNotBlank() } ?: "Nouvelle course ou livraison"
         val kindRaw = data["jobKind"] ?: data["type"] ?: "RIDE"

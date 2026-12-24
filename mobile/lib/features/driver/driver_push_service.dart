@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/error/result.dart';
+import '../chat/call_ring_service.dart';
 import '../sos/notification_tap_router.dart';
 import 'driver_job_alert_service.dart';
 import 'native_job_wake.dart';
@@ -48,6 +49,8 @@ String? _offerKeyFromStop(Map<String, dynamic> data) {
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp();
+  // Appel vocal : la sonnerie est gérée par le téléphone (CallRing.kt / CallRingIOS).
+  if (message.data['type']?.toString().startsWith('CALL') ?? false) return;
   if (_isJobStopData(message.data)) {
     await DriverJobAlertService.init();
     final data = message.data;
@@ -158,6 +161,7 @@ class DriverPushService {
       await messaging.setForegroundNotificationPresentationOptions(alert: false, badge: true, sound: false);
 
       FirebaseMessaging.onMessage.listen((message) async {
+        if (CallRingService.handlePushData(message.data)) return;
         if (_isJobStopData(message.data)) {
           final data = message.data;
           final refId = data['referenceId']?.toString() ??
@@ -265,6 +269,7 @@ class DriverPushService {
       'token': token,
       'platform': platform,
       'appFlavor': 'driver',
+      'callRing': true,
       'language': appLanguage.value,
     });
     if (result case Failure(:final error)) {

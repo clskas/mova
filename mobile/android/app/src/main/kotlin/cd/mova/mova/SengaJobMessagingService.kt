@@ -10,6 +10,17 @@ import io.flutter.plugins.firebase.messaging.FlutterFirebaseMessagingService
  */
 class SengaJobMessagingService : FlutterFirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
+        if (CallRing.isCallStop(message.data)) {
+            CallRing.remoteStop(this, message.data)
+            super.onMessageReceived(message)
+            return
+        }
+        if (CallRing.isCall(message.data)) {
+            // App à l'écran : Flutter sonne et affiche Décrocher / Refuser.
+            if (!MainActivity.onScreen) CallRing.show(this, message.data)
+            super.onMessageReceived(message)
+            return
+        }
         if (JobRing.isStop(message.data)) {
             JobRing.stop(this)
             super.onMessageReceived(message)

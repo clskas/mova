@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Patch, Post, Request, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, IsString } from 'class-validator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { NotificationsService } from './notifications.service';
 import { PushTokensService } from '../push/push-tokens.service';
@@ -15,6 +15,8 @@ class RegisterPushTokenDto {
   appFlavor?: string;
   /** App language on this device: 'fr', 'en', 'sw' or 'ln'. */
   @IsOptional() @IsIn(['fr', 'en', 'sw', 'ln']) language?: 'fr' | 'en' | 'sw' | 'ln';
+  /** This app version rings by itself when a call push arrives. */
+  @IsOptional() @IsBoolean() callRing?: boolean;
 }
 
 @ApiTags('notifications')
@@ -61,6 +63,6 @@ export class NotificationsController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Enregistrer un token FCM (mobile) ou abonnement Web Push (portail partenaire)' })
   registerPushToken(@Request() req: { user: { id: string } }, @Body() dto: RegisterPushTokenDto) {
-    return this.pushTokens.register(req.user.id, dto.token, dto.platform, dto.appFlavor ?? 'driver', dto.language);
+    return this.pushTokens.register(req.user.id, dto.token, dto.platform, dto.appFlavor ?? 'driver', dto.language, dto.callRing === true);
   }
 }

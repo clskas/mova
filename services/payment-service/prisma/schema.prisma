@@ -41,6 +41,11 @@ model Payment {
   passengerClaimedPaidAt DateTime?
   /// Clôture auto après délai sans litige (considéré payé).
   autoConfirmedAt        DateTime?
+  /// Monnaie encaissée : CDF (défaut) ou USD (Mobile Money). amountCdf reste la référence.
+  currency               String        @default("CDF")
+  /// Montant encaissé en USD, en centimes (null pour CDF), et taux appliqué.
+  amountUsdCents         Int?
+  rateCdfPerUsd          Float?
   createdAt              DateTime      @default(now())
   updatedAt              DateTime      @updatedAt
 
@@ -121,6 +126,8 @@ model ServicePayment {
   currency               String        @default("CDF")
   /// Montant réellement encaissé en USD, en centimes (null pour CDF).
   amountUsdCents         Int?
+  /// Taux appliqué quand le client a choisi le dollar au moment de payer.
+  rateCdfPerUsd          Float?
   createdAt              DateTime      @default(now())
   updatedAt              DateTime      @updatedAt
 
@@ -167,6 +174,10 @@ model WalletTransaction {
   type        String
   description String?
   reference   String?
+  /// Recharge payée en dollars : le portefeuille reste en FC (amountCdf), au taux gardé ici.
+  currency       String   @default("CDF")
+  amountUsdCents Int?
+  rateCdfPerUsd  Float?
   createdAt   DateTime @default(now())
 
   @@unique([reference, type])

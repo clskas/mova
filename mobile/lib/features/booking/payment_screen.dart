@@ -13,6 +13,7 @@ import '../../core/error/user_friendly_error.dart';
 import '../../core/theme/mova_colors.dart';
 import '../../core/widgets/mova_screen.dart';
 import '../../core/widgets/mova_widgets.dart';
+import '../../core/widgets/pay_currency_picker.dart';
 import '../billing/receipt_screen.dart';
 import '../../core/wallet/mobile_money_prompt.dart';
 import '../../core/i18n/i18n.dart';
@@ -76,17 +77,43 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
   /// Service payé en dollars (courant Enka) : montant en $, Mobile Money seulement.
   double? _amountUsd;
 
-  String get _amountLabel =>
-      _amountUsd != null ? DualCurrency.formatUsd(_amountUsd!) : DualCurrency.label(_amountCdf);
+  /// The customer chose « Dollars » on this screen (admin switch, off by default).
+  bool _usdChosen = false;
+
+  /// FC / \$ choice shown: switch on, at least 1 \$, a Mobile Money operator available.
+  /// Electricity orders already carry their currency (chosen on the order screen).
+  bool get _canChooseCurrency =>
+      _amountUsd == null &&
+      widget.serviceType?.toUpperCase() != 'ELECTRICITY' &&
+      _enabledMm.isNotEmpty &&
+      DualCurrency.canPayAmountInUsd(_amountCdf);
+
+  /// Dollars to pay for that choice, null when paying in FC.
+  double? get _chosenUsd =>
+      _usdChosen && _canChooseCurrency ? DualCurrency.usdCentsFor(_amountCdf) / 100 : null;
+
+  double? get _payUsd => _amountUsd ?? _chosenUsd;
+
+  void _chooseCurrency(bool usd) {
+    setState(() {
+      _usdChosen = usd;
+      _error = null;
+      if (usd && !_mobileMoneyMethods.contains(_method)) {
+        _method = _paymentMethods.isNotEmpty ? _paymentMethods.first.$1 : _enabledMm.first;
+      }
+    });
+  }
+
+  String get _amountLabel => _payUsd != null ? DualCurrency.formatUsd(_payUsd!) : DualCurrency.label(_amountCdf);
 
   List<(String, String, IconData, Color)> get _paymentMethods => [
         // Company first: rides only (services are paid another way).
-        if (_companyName != null && widget.rideId != null && _amountUsd == null)
+        if (_companyName != null && widget.rideId != null && _payUsd == null)
           ('CORPORATE', trf('Payé par {company}', {'company': _companyName!}), Icons.business, MovaColors.violet),
         ..._allPaymentMethods
             .where((m) => !_mobileMoneyMethods.contains(m.$1) || _enabledMm.contains(m.$1))
             // En dollars : le portefeuille SENGA (en FC) et les espèces ne sont pas proposés.
-            .where((m) => _amountUsd == null || _mobileMoneyMethods.contains(m.$1)),
+            .where((m) => _payUsd == null || _mobileMoneyMethods.contains(m.$1)),
       ];
 
   Future<void> _loadCompany() async {
@@ -107,11 +134,13 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
     _loadCompany();
   }
 
-  Future<void> _loadMmVisibility() async {
+  Future<void> _loadMmVisibility({bool fresh = false}) async {
     final api = ref.read(apiClientProvider);
-    final result = await api.get('/public/client-config');
+    final result = await api.get('/public/client-config', skipCache: fresh);
     if (!mounted) return;
     if (result case Success(:final data)) {
+      // Today's dollar rate and switch, before the customer chooses the currency.
+      if (data is Map && data['currency'] is Map) setState(() => DualCurrency.apply(data['currency']));
       final mm = data['mobileMoney'];
       final row = mm is Map ? mm['senga'] : null;
       if (row is Map) {
@@ -123,7 +152,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
           setState(() {
             _enabledMm = next;
             if (_mobileMoneyMethods.contains(_method) && !_enabledMm.contains(_method)) {
-              _method = _amountUsd != null ? _enabledMm.first : 'WALLET';
+              _method = _payUsd != null ? _enabledMm.first : 'WALLET';
             }
           });
         }
@@ -211,6 +240,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
       'type': 'RIDE_PAYMENT',
       'rideId': widget.rideId,
       'amountCdf': _amountCdf,
+      if (_payUsd != null) 'amountUsd': _payUsd,
       'method': _method,
       'ref': 'SENGA-$ref',
     });
@@ -386,6 +416,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
         widget.rideId!,
         method: _method,
         phone: _needsPhone ? MarketConfig.normalizePhone(_phoneController.text) : null,
+        amountUsd: _chosenUsd,
       );
     } else {
       result = await api.payService(
@@ -393,6 +424,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
         widget.serviceId!,
         method: _method,
         phone: _needsPhone ? MarketConfig.normalizePhone(_phoneController.text) : null,
+        amountUsd: _chosenUsd,
       );
     }
     if (!mounted) return;
@@ -434,6 +466,8 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
         setState(() {
           _error = error.message;
         });
+        // The rate may have just changed: show the new amount before a retry.
+        if (_chosenUsd != null) await _loadMmVisibility(fresh: true);
     }
   }
 
@@ -457,6 +491,17 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
                     color: MovaColors.green,
                   ),
                 ),
+                if (_chosenUsd != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    trf('Prix : {cdf} — 1 \$ = {rate}', {
+                      'cdf': MarketConfig.formatCdf(_amountCdf),
+                      'rate': MarketConfig.formatCdf(DualCurrency.usdToCdfRate.round()),
+                    }),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: MovaColors.textSecondary, fontSize: 12),
+                  ),
+                ],
                 if (_needsPhone) ...[
                   const SizedBox(height: 8),
                   Text(
@@ -492,6 +537,21 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
               style: TextStyle(color: MovaColors.textSecondary, fontSize: 13),
             ),
             const SizedBox(height: 12),
+          ],
+          if (_canChooseCurrency) ...[
+            PayCurrencyPicker(
+              usd: _usdChosen,
+              onChanged: _loading || _awaitingMobileMoney ? null : _chooseCurrency,
+            ),
+            if (_chosenUsd != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  tr('En dollars : M-Pesa, Airtel Money ou Orange Money seulement. Le wallet SENGA et les espèces restent en FC.'),
+                  style: const TextStyle(color: MovaColors.textSecondary, fontSize: 12),
+                ),
+              ),
+            const SizedBox(height: 16),
           ],
           Text(tr('Mode de paiement'), style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 8),

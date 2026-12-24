@@ -207,6 +207,106 @@ describe('WalletService', () => {
     );
   });
 
+  describe('recharge en dollars', () => {
+    const backend = (role: string, payInUsd: Record<string, boolean>) => {
+      global.fetch = jest.fn().mockImplementation(async (url: string) => ({
+        ok: true,
+        json: async () =>
+          String(url).includes('client-apps-config')
+            ? {
+                currency: { usdToCdfRate: 2800, payInUsd },
+                mobileMoney: { senga: { MPESA: true }, senga_driver: { MPESA: true } },
+              }
+            : { role },
+      })) as jest.Mock;
+    };
+    const oldFetch = global.fetch;
+    afterEach(() => {
+      global.fetch = oldFetch;
+    });
+    beforeEach(() => {
+      prisma.wallet.upsert.mockResolvedValue({ id: 'w1', userId: 'u1', balanceCdf: 0 });
+      prisma.wallet.findUnique.mockResolvedValue({ id: 'w1', userId: 'u1', balanceCdf: 0 });
+      prisma.walletTransaction.findMany.mockResolvedValue([]);
+    });
+
+    it.each([
+      ['PASSENGER', { senga_driver: true }],
+      ['DRIVER', { senga: true }],
+      ['RESTAURANT', { senga: true, senga_driver: true }],
+    ])('%s : chaque application a son interrupteur', async (role, flags) => {
+      backend(role, flags);
+      const allowed = role === 'RESTAURANT' ? /indisponible/ : /dollars indisponible/;
+      await expect(
+        service.topUp('u1', 14000, 'MPESA', '+243812345678', { currency: 'USD', amountUsd: 5 }),
+      ).rejects.toMatchObject({ response: { message: expect.stringMatching(allowed) } });
+      expect(prisma.walletTransaction.create).not.toHaveBeenCalled();
+    });
+
+    it('le crédit affiché ne correspond plus au taux : refusé', async () => {
+      backend('PASSENGER', { senga: true });
+      await expect(
+        service.topUp('u1', 15000, 'MPESA', '+243812345678', { currency: 'USD', amountUsd: 5 }),
+      ).rejects.toMatchObject({ response: { message: expect.stringMatching(/taux du dollar a changé.*14000 FC/) } });
+    });
+
+    it('envoie 5 $ au hub et garde montant, taux et crédit en FC', async () => {
+      const env: Record<string, string> = {
+        NODE_ENV: 'test',
+        AFRISOFT_PAY_HUB_URL: 'https://hub.test',
+        AFRISOFT_PAY_HUB_APP_ID: 'senga',
+        AFRISOFT_PAY_HUB_API_KEY: 'k',
+        AFRISOFT_PAY_HUB_SECRET: 's',
+        AFRISOFT_PAY_HUB_WEBHOOK_SECRET: 's',
+      };
+      configGet.mockImplementation((key: string) => env[key]);
+      backend('DRIVER', { senga_driver: true });
+      const inner = global.fetch as jest.Mock;
+      const sent: Array<Record<string, unknown>> = [];
+      global.fetch = jest.fn().mockImplementation(async (url: string, init?: { body?: string }) => {
+        if (new URL(String(url)).host !== 'hub.test') return inner(url);
+        sent.push(JSON.parse(init?.body ?? '{}'));
+        const json = { payment_id: 'pay_usd1', status: 'PENDING' };
+        return { ok: true, status: 200, json: async () => json, text: async () => JSON.stringify(json) };
+      }) as jest.Mock;
+      const res = await service.topUp('u1', 14000, 'MPESA', '+243812345678', { currency: 'USD', amountUsd: 5 });
+      expect(sent[0]).toMatchObject({ currency: 'USD', amount_cdf: 5 });
+      expect(res).toMatchObject({ pendingMobileMoney: true, amountCdf: 14000 });
+      expect(prisma.walletTransaction.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          type: 'TOPUP_PENDING',
+          amountCdf: 14000,
+          currency: 'USD',
+          amountUsdCents: 500,
+          rateCdfPerUsd: 2800,
+          description: 'Recharge MPESA 5 $ (1 $ = 2800 FC) en attente',
+        }),
+      });
+    });
+
+    const pendingUsd = {
+      id: 'tx-usd', walletId: 'w1', amountCdf: 14000, currency: 'USD', amountUsdCents: 500, type: 'TOPUP_PENDING',
+      description: 'Recharge MPESA 5 $ (1 $ = 2800 FC) en attente', reference: 'pay_usd1', wallet: { balanceCdf: 0 },
+    };
+
+    it('5 $ reçus : crédite 14 000 FC', async () => {
+      prisma.walletTransaction.findFirst.mockResolvedValue(pendingUsd);
+      tx.walletTransaction.updateMany.mockResolvedValue({ count: 1 });
+      tx.wallet.update.mockResolvedValue({ id: 'w1', balanceCdf: 14000 });
+      const res = await service.completePendingTopUp('pay_usd1', 'COMPLETED', undefined, [], 5000, 5);
+      expect(res).toMatchObject({ status: 'COMPLETED', balanceCdf: 14000 });
+      expect(tx.wallet.update).toHaveBeenCalledWith({ where: { id: 'w1' }, data: { balanceCdf: { increment: 14000 } } });
+    });
+
+    it('moins de dollars que prévu : aucun crédit', async () => {
+      prisma.walletTransaction.findFirst.mockResolvedValue(pendingUsd);
+      prisma.walletTransaction.updateMany.mockResolvedValue({ count: 1 });
+      const res = await service.completePendingTopUp('pay_usd1', 'COMPLETED', undefined, [], 1000, 1);
+      expect(res.status).toBe('FAILED');
+      expect(tx.wallet.update).not.toHaveBeenCalled();
+    });
+  });
+
   it('crédite le wallet sur webhook SUCCESS (montant intention)', async () => {
     prisma.walletTransaction.findFirst.mockResolvedValue({
       id: 'tx-pending',

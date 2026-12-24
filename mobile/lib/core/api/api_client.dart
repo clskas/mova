@@ -2067,11 +2067,13 @@ class ApiClient {
     String rideId, {
     required String method,
     String? phone,
+    double? amountUsd,
   }) async {
     final userPhone = phone ?? await loadUserPhone() ?? '+243812345678';
     return post('/payments/rides/$rideId', {
       'method': method,
       'phone': MarketConfig.normalizePhone(userPhone),
+      if (amountUsd != null) ...{'currency': 'USD', 'amountUsd': amountUsd},
     });
   }
 
@@ -2190,11 +2192,13 @@ class ApiClient {
     String referenceId, {
     required String method,
     String? phone,
+    double? amountUsd,
   }) async {
     final userPhone = phone ?? await loadUserPhone() ?? '+243812345678';
     return post('/payments/services/$referenceType/$referenceId', {
       'method': method,
       'phone': MarketConfig.normalizePhone(userPhone),
+      if (amountUsd != null) ...{'currency': 'USD', 'amountUsd': amountUsd},
     });
   }
 

@@ -150,6 +150,7 @@ export class ClientAppsConfigService implements OnModuleInit, OnModuleDestroy {
         ? {
             usdToCdfRate: patch.currency.usdToCdfRate ?? this.config.currency.usdToCdfRate,
             dualCurrency: { ...this.config.currency.dualCurrency, ...patch.currency.dualCurrency },
+            payInUsd: { ...this.config.currency.payInUsd, ...patch.currency.payInUsd },
           }
         : this.config.currency,
       adminSecurity: patch.adminSecurity
@@ -200,7 +201,8 @@ export class ClientAppsConfigService implements OnModuleInit, OnModuleDestroy {
         'Message de maintenance trop long (max 2000).',
       );
     }
-    if (cfg.currency.usdToCdfRate <= 0 && Object.values(cfg.currency.dualCurrency).some(Boolean)) {
+    const usdOn = [...Object.values(cfg.currency.dualCurrency), ...Object.values(cfg.currency.payInUsd)].some(Boolean);
+    if (cfg.currency.usdToCdfRate <= 0 && usdOn) {
       throw new MovaHttpException(
         MovaErrorCode.VALIDATION_ERROR,
         HttpStatus.BAD_REQUEST,

@@ -2156,5 +2156,11 @@ export const UI_SOURCE_STRINGS: readonly string[] = [
  "Montant en FC",
  "Converti en dollars au taux Enka, arrondi au dollar inférieur.",
  "= {usd} de courant ({cdf})",
- "Indiquez un montant en FC d’au moins 1 $ de courant."
+ "Indiquez un montant en FC d’au moins 1 $ de courant.",
+ "Prix : {cdf} — 1 $ = {rate}",
+ "En dollars : M-Pesa, Airtel Money ou Orange Money seulement. Le wallet SENGA et les espèces restent en FC.",
+ "Montant ($)",
+ "Votre wallet recevra {cdf} (1 $ = {rate}).",
+ "Montant en dollars : entre {min} et {max}.",
+ "Vous payez en dollars par Mobile Money. Votre wallet reste en FC."
 ];

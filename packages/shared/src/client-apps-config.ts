@@ -219,20 +219,38 @@ export type CurrencyConfig = {
   usdToCdfRate: number;
   /** Per app: show dollar prices beside FC (and, for shops, let them price items in $). */
   dualCurrency: Record<ClientAppId, boolean>;
+  /**
+   * Per mobile app: the customer may choose dollars to pay by Mobile Money or to top up the
+   * wallet (which stays in FC). Separate from `dualCurrency`, which only shows dollar prices.
+   */
+  payInUsd: Record<UsdPayAppId, boolean>;
 };
+
+/** Mobile apps where the customer can choose the payment currency. */
+export const USD_PAY_APP_IDS = ['senga', 'senga_driver'] as const;
+export type UsdPayAppId = (typeof USD_PAY_APP_IDS)[number];
+
+/** Bounds of one Mobile Money collection in dollars, in cents. */
+export const USD_PAY_MIN_CENTS = 100;
+export const USD_PAY_MAX_CENTS = 200_000;
 
 export const USD_TO_CDF_RATE_MAX = 100_000;
 
 export const DEFAULT_CURRENCY_CONFIG: CurrencyConfig = {
   usdToCdfRate: 0,
   dualCurrency: { senga: false, senga_driver: false, resto: false, location: false },
+  payInUsd: { senga: false, senga_driver: false },
 };
 
 export function normalizeCurrencyConfig(
   raw: unknown,
   fallback: CurrencyConfig = DEFAULT_CURRENCY_CONFIG,
 ): CurrencyConfig {
-  const out: CurrencyConfig = { usdToCdfRate: fallback.usdToCdfRate, dualCurrency: { ...fallback.dualCurrency } };
+  const out: CurrencyConfig = {
+    usdToCdfRate: fallback.usdToCdfRate,
+    dualCurrency: { ...fallback.dualCurrency },
+    payInUsd: { ...fallback.payInUsd },
+  };
   if (!raw || typeof raw !== 'object') return out;
   const o = raw as Record<string, unknown>;
   const rate = Number(o.usdToCdfRate);
@@ -246,12 +264,48 @@ export function normalizeCurrencyConfig(
       if (typeof v === 'boolean') out.dualCurrency[app] = v;
     }
   }
+  const pay = o.payInUsd;
+  if (pay && typeof pay === 'object') {
+    for (const app of USD_PAY_APP_IDS) {
+      const v = (pay as Record<string, unknown>)[app];
+      if (typeof v === 'boolean') out.payInUsd[app] = v;
+    }
+  }
   return out;
 }
 
 /** Dual currency shown in this app (switch on AND a rate set). */
 export function isDualCurrencyEnabled(config: Pick<ClientAppsConfig, 'currency'>, app: ClientAppId): boolean {
   return config.currency.usdToCdfRate > 0 && config.currency.dualCurrency[app] === true;
+}
+
+/** The customer may pay or top up in dollars in this app (switch on AND a rate set). */
+export function isUsdPaymentEnabled(config: Pick<ClientAppsConfig, 'currency'>, app: ClientAppId): boolean {
+  return config.currency.usdToCdfRate > 0 && config.currency.payInUsd[app as UsdPayAppId] === true;
+}
+
+/** Drops binary rounding noise before ceil/floor. Same formulas in the apps (dual_currency.dart). */
+function trimNoise(n: number): number {
+  return Math.round(n * 10_000) / 10_000;
+}
+
+/** Dollar cents to collect for a price in francs: rounded up, SENGA never collects less. */
+export function cdfToUsdCents(amountCdf: number, rate: number): number {
+  if (!(amountCdf > 0) || !(rate > 0)) return 0;
+  return Math.ceil(trimNoise((amountCdf * 100) / rate));
+}
+
+/** Francs credited on the wallet for dollars received: rounded down to the franc. */
+export function usdCentsToWalletCdf(cents: number, rate: number): number {
+  if (!(cents > 0) || !(rate > 0)) return 0;
+  return Math.floor(trimNoise((cents * rate) / 100));
+}
+
+/** « 5 $ », « 2,50 $ ». */
+export function formatUsdCentsFr(cents: number): string {
+  const c = Math.round(Math.abs(cents));
+  const rest = c % 100;
+  return `${Math.floor(c / 100)}${rest === 0 ? '' : `,${String(rest).padStart(2, '0')}`} $`;
 }
 
 /** A dollar price in francs (rounded up to the franc). 0 when no rate. */

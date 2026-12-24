@@ -521,6 +521,7 @@ describe('PaymentsService', () => {
       undefined,
       expect.any(Array),
       2300,
+      undefined,
     );
   });
 
@@ -837,6 +838,111 @@ describe('PaymentsService', () => {
     });
     const result = await service.findDriverPendingCashRide('driver-1');
     expect(result).toMatchObject({ pendingCash: false });
+  });
+
+  describe('paiement en dollars choisi par le client', () => {
+    const currencyOn = { usdToCdfRate: 2800, payInUsd: { senga: true } };
+    const mockBackend = (currency: unknown = currencyOn, ride: Record<string, unknown> = {}) => {
+      global.fetch = jest.fn().mockImplementation(async (url: string) => ({
+        ok: true,
+        status: 200,
+        json: async () => {
+          const u = String(url);
+          if (u.includes('client-apps-config')) return { currency };
+          if (u.includes('/payment-info'))
+            return { userId: 'user-1', amountCdf: 14000, paymentReady: true, referenceType: 'MOVING', referenceId: 'mov-1' };
+          return { passengerId: 'user-1', status: 'COMPLETED', internalStatus: 'COMPLETED', finalFareCdf: 8500, ...ride };
+        },
+      })) as jest.Mock;
+    };
+    const payRideUsd = (method: PaymentMethod, amountUsd?: number) =>
+      service.payRide('ride-1', 'user-1', method, '0812345678', undefined, { currency: 'USD', amountUsd });
+
+    it('course : montant en centimes et taux gardés, tarif FC inchangé', async () => {
+      mockBackend();
+      await payRideUsd(PaymentMethod.MPESA, 3.04);
+      expect(prisma.payment.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({ amountCdf: 8500, currency: 'USD', amountUsdCents: 304, rateCdfPerUsd: 2800 }),
+        }),
+      );
+    });
+
+    it('interrupteur coupé, ou taux absent : refusé, rien n’est encaissé', async () => {
+      for (const currency of [undefined, { usdToCdfRate: 2800, dualCurrency: { senga: true } }, { payInUsd: { senga: true } }]) {
+        mockBackend(currency);
+        if (currency === undefined) mockBackend({});
+        await expect(payRideUsd(PaymentMethod.MPESA)).rejects.toMatchObject({
+          response: { message: expect.stringMatching(/dollars indisponible/) },
+        });
+      }
+      expect(prisma.payment.upsert).not.toHaveBeenCalled();
+    });
+
+    it('wallet et espèces refusés en dollars', async () => {
+      mockBackend();
+      for (const m of [PaymentMethod.WALLET, PaymentMethod.CASH]) {
+        await expect(payRideUsd(m)).rejects.toMatchObject({ response: { message: expect.stringMatching(/francs/) } });
+      }
+      expect(wallet.debit).not.toHaveBeenCalled();
+    });
+
+    it('le montant affiché ne correspond plus au taux : refusé avec le nouveau montant', async () => {
+      mockBackend();
+      await expect(payRideUsd(PaymentMethod.MPESA, 1)).rejects.toMatchObject({
+        response: { message: expect.stringMatching(/taux du dollar a changé.*3,04 \$/) },
+      });
+      expect(prisma.payment.upsert).not.toHaveBeenCalled();
+    });
+
+    it('moins de 1 $ : refusé', async () => {
+      mockBackend(currencyOn, { finalFareCdf: 1500 });
+      await expect(payRideUsd(PaymentMethod.MPESA)).rejects.toMatchObject({
+        response: { message: expect.stringMatching(/minimum en dollars/) },
+      });
+    });
+
+    it('sans choix : payé en francs comme avant', async () => {
+      mockBackend();
+      await service.payRide('ride-1', 'user-1', PaymentMethod.MPESA, '0812345678');
+      expect(prisma.payment.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({ create: expect.objectContaining({ currency: 'CDF', amountUsdCents: null }) }),
+      );
+    });
+
+    it('service (déménagement) : même choix', async () => {
+      mockBackend();
+      await service.payService('MOVING', 'mov-1', 'user-1', PaymentMethod.AIRTEL_MONEY, '0972345678', undefined, {
+        currency: 'USD',
+        amountUsd: 5,
+      });
+      expect(prisma.servicePayment.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({ amountCdf: 14000, currency: 'USD', amountUsdCents: 500, rateCdfPerUsd: 2800 }),
+        }),
+      );
+    });
+
+    describe('confirmation d’une course payée en dollars', () => {
+      const row = {
+        id: 'pay-usd', rideId: 'ride-1', userId: 'user-1', amountCdf: 8500, currency: 'USD', amountUsdCents: 304,
+        method: PaymentMethod.MPESA, status: 'PENDING', providerRef: 'hub_r1', failureReason: null,
+      };
+      it.each([
+        [3.04, 'PENDING', 'COMPLETED'],
+        [3.04, 'FAILED', 'COMPLETED'],
+        ['1.00', 'PENDING', 'FAILED'],
+      ])('reçu %s $ (était %s) → %s', async (paid, was, expected) => {
+        mockBackend();
+        prisma.payment.findFirst.mockResolvedValueOnce({ ...row, status: was });
+        prisma.payment.updateMany.mockResolvedValue({ count: 1 });
+        // Le parseur FC lirait 3.04 comme 3 040 FC : seul le montant brut compte.
+        await service.completeMobileMoneyFromWebhook('hub_r1', 'COMPLETED', undefined, [], 3040, paid);
+        expect(prisma.payment.updateMany).toHaveBeenCalledWith(
+          expect.objectContaining({ data: expect.objectContaining({ status: expected }) }),
+        );
+      });
+    });
   });
 
   describe('courant prépayé (ELECTRICITY)', () => {

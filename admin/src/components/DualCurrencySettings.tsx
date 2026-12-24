@@ -8,6 +8,22 @@ const DEFAULTS: CurrencyConfig = {
   dualCurrency: { senga: false, senga_driver: false, resto: false, location: false },
 };
 
+type PayInUsd = NonNullable<CurrencyConfig["payInUsd"]>;
+const PAY_OFF: PayInUsd = { senga: false, senga_driver: false };
+
+const PAY_APPS: Array<{ id: keyof PayInUsd; label: string; hint: string }> = [
+  {
+    id: "senga",
+    label: "SENGA (clients) : payer ou recharger en dollars",
+    hint: "Le client choisit FC ou $ pour payer une course ou un service par Mobile Money, et pour recharger son wallet.",
+  },
+  {
+    id: "senga_driver",
+    label: "SENGA Driver : recharger en dollars",
+    hint: "Le chauffeur ou livreur choisit FC ou $ pour recharger son wallet.",
+  },
+];
+
 const APPS: Array<{ id: ClientAppId; label: string; hint: string }> = [
   { id: "senga", label: "Application SENGA (clients)", hint: "Les prix en dollars s’affichent à côté des FC (ex. 5 $ ≈ 14 000 FC)." },
   { id: "senga_driver", label: "Application SENGA Driver", hint: "Les livreurs voient aussi le montant en dollars des articles." },
@@ -21,7 +37,8 @@ function fmtCdf(n: number): string {
 
 /**
  * Super admin: dual currency FC + US dollar, per app, and the dollar rate. Off by default:
- * the apps show only FC. Clients always pay in FC, at this rate.
+ * the apps show only FC. A second group of switches lets the customer choose to pay by
+ * Mobile Money, or top up the wallet, in dollars; the wallet itself stays in FC.
  */
 export function DualCurrencySettings({
   config,
@@ -38,12 +55,13 @@ export function DualCurrencySettings({
   };
   const [rate, setRate] = useState(initial.usdToCdfRate > 0 ? String(initial.usdToCdfRate) : "");
   const [flags, setFlags] = useState<Record<ClientAppId, boolean>>(initial.dualCurrency);
+  const [pay, setPay] = useState<PayInUsd>({ ...PAY_OFF, ...(config.currency?.payInUsd ?? {}) });
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   const rateNum = Number(rate.replace(",", ".").replace(/\s/g, ""));
   const rateOk = rate.trim() === "" || (Number.isFinite(rateNum) && rateNum > 0 && rateNum <= 100000);
-  const anyOn = Object.values(flags).some(Boolean);
+  const anyOn = [...Object.values(flags), ...Object.values(pay)].some(Boolean);
 
   async function save() {
     setMessage(null);
@@ -58,10 +76,11 @@ export function DualCurrencySettings({
     }
     setSaving(true);
     try {
-      const next = await updateClientAppsConfig({ currency: { usdToCdfRate, dualCurrency: flags } });
+      const next = await updateClientAppsConfig({ currency: { usdToCdfRate, dualCurrency: flags, payInUsd: pay } });
       const c = next.currency ?? DEFAULTS;
       setRate(c.usdToCdfRate > 0 ? String(c.usdToCdfRate) : "");
       setFlags({ ...DEFAULTS.dualCurrency, ...c.dualCurrency });
+      setPay({ ...PAY_OFF, ...(c.payInUsd ?? {}) });
       onSaved(next);
       setMessage("Double monnaie enregistrée.");
     } catch (e) {
@@ -77,8 +96,8 @@ export function DualCurrencySettings({
         <p className="text-sm font-medium text-slate-800">Double monnaie (FC et dollar américain)</p>
         <p className="text-xs text-slate-500 mt-1">
           Coupée par défaut : les applications n’affichent que les FC. Activée pour une application, elle affiche aussi
-          les montants en dollars. Le client paie toujours en FC, au taux ci-dessous ; le taux appliqué est gardé sur
-          chaque commande.
+          les montants en dollars, au taux ci-dessous. Afficher les dollars ne change pas la monnaie de paiement : elle se
+          règle plus bas. Le taux appliqué est gardé sur chaque opération.
         </p>
       </div>
       <label className="block text-sm">
@@ -109,6 +128,31 @@ export function DualCurrencySettings({
               checked={flags[app.id] === true}
               disabled={readOnly || saving}
               onChange={(e) => setFlags({ ...flags, [app.id]: e.target.checked })}
+            />
+            <span>
+              <span className="text-slate-800">{app.label}</span>
+              <span className="block text-xs text-slate-500">{app.hint}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      <div className="space-y-2 border-t border-slate-200 pt-3" data-testid="pay-in-usd-settings">
+        <p className="text-sm font-medium text-slate-800">Choix de la monnaie de paiement (FC ou dollar)</p>
+        <p className="text-xs text-slate-500">
+          Coupé par défaut : tout se paie en FC. Activé, le client peut payer en dollars par Mobile Money, à partir de 1 $.
+          Le wallet reste en FC : une recharge en dollars est convertie au taux ci-dessus. Les dollars reçus arrivent sur
+          le solde USD de SerdiPay, alors que les chauffeurs, partenaires et retraits sont payés en FC. Gardez le taux à
+          jour : un taux au-dessus du marché fait perdre de l’argent à SENGA.
+        </p>
+        {PAY_APPS.map((app) => (
+          <label key={app.id} className="flex items-start gap-3 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              data-testid={`pay-in-usd-${app.id}`}
+              checked={pay[app.id]}
+              disabled={readOnly || saving}
+              onChange={(e) => setPay({ ...pay, [app.id]: e.target.checked })}
             />
             <span>
               <span className="text-slate-800">{app.label}</span>

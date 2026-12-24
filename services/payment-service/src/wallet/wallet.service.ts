@@ -42,6 +42,8 @@ import {
   MOVA_EVENTS,
   normalizeWalletWithdrawConfig,
   type PaymentReminderPayload,
+  formatUsdCentsFr,
+  type ClientAppId,
 } from '@mova/shared';
 import { platformCreditsNotVoided, treasuryShares } from '../ledger/platform-income.util';
 import { PrismaService } from '../prisma/prisma.service';
@@ -51,6 +53,8 @@ import {
   mobileMoneyAmountDecision,
   mobileMoneyAmountMismatchMessage,
 } from '../payments/provider-ref.util';
+import { hubAmountDecision, hubAmountMismatchMessage, parseHubConfirmedAmount } from '../hub/hub-amount';
+import { CDF_MONEY_FIELDS, quoteUsdTopUp, usdMoneyFields, wantsUsd, type MoneyChoice } from '../payments/pay-in-usd';
 
 const TOPUP_LOCK_PREFIX = 'wallet:topup:';
 const TOPUP_LOCK_TTL_SEC = 60;
@@ -684,7 +688,8 @@ export class WalletService {
     );
   }
 
-  async topUp(userId: string, amountCdf: number, provider: string, phone?: string) {
+  /** `money`: top-up paid in dollars (admin switch); `amountCdf` is then the credit shown in the app. */
+  async topUp(userId: string, amountCdf: number, provider: string, phone?: string, money?: MoneyChoice) {
     this.assertPositiveIntAmount(amountCdf, 'Montant de recharge');
     // SerdiPay Public API floor (402 below min) — see SERDIPAY_MIN_AMOUNT_CDF.
     if (amountCdf < SERDIPAY_MIN_AMOUNT_CDF) {
@@ -703,10 +708,14 @@ export class WalletService {
       );
     }
     await this.assertMmOperatorAllowed(userId, providerKey, 'topup');
+    // Dollars: the rate is read again here and frozen on the top-up. The wallet stays in FC.
+    const usd = wantsUsd(money) ? await this.quoteTopUpInUsd(userId, amountCdf, money ?? {}) : null;
+    const moneyFields = usd ? usdMoneyFields(usd) : CDF_MONEY_FIELDS;
+    const usdLabel = usd ? ` ${formatUsdCentsFr(usd.amountUsdCents)} (1 $ = ${usd.rateCdfPerUsd} FC)` : '';
     await this.acquireTopUpLock(userId, amountCdf, providerKey);
 
     // Reuse an in-flight top-up so Cancel on STK + retry does not fire a 2nd C2B push.
-    const existingPending = await this.findReusableTopUpPending(userId, amountCdf, providerKey);
+    const existingPending = await this.findReusableTopUpPending(userId, amountCdf, providerKey, moneyFields.currency);
     if (existingPending) {
       const wallet = await this.createWallet(userId);
       return {
@@ -756,7 +765,9 @@ export class WalletService {
       throw new MovaHttpException(MovaErrorCode.PAYMENT_INVALID_METHOD, undefined, mismatch);
     }
 
-    const mm = await initiateViaGateway(this.config, operator, amountCdf, normalizedPhone, ref, 'topup');
+    const mm = usd
+      ? await initiateViaGateway(this.config, operator, usd.amountUsdCents / 100, normalizedPhone, ref, 'topup', 'USD')
+      : await initiateViaGateway(this.config, operator, amountCdf, normalizedPhone, ref, 'topup');
     if (!mm) {
       this.assertMockAllowed();
       const wallet = await this.credit(userId, amountCdf, `Recharge ${provider} (simulation)`, ref);
@@ -779,13 +790,14 @@ export class WalletService {
     const paymentUrl = mm.paymentUrl;
     const isAsync = isAfrisoftHubAsyncRef(providerRef) || Boolean(mm.pending);
     const isTreasury = userId === MOVA_PLATFORM_USER_ID;
-    const rechargeLabel = isTreasury ? `Recharge trésorerie ${provider}` : `Recharge ${provider}`;
+    const rechargeLabel = (isTreasury ? `Recharge trésorerie ${provider}` : `Recharge ${provider}`) + usdLabel;
     if (isAsync) {
       const wallet = await this.createWallet(userId);
       await this.prisma.walletTransaction.create({
         data: {
           walletId: wallet.id,
           amountCdf,
+          ...moneyFields,
           type: 'TOPUP_PENDING',
           description: `${rechargeLabel} en attente`,
           reference: providerRef,
@@ -797,7 +809,7 @@ export class WalletService {
         pendingMobileMoney: true,
         message: rdcC2bPendingUserMessageFr({
           operator,
-          amountLabel: formatCdf(amountCdf),
+          amountLabel: usd ? formatUsdCentsFr(usd.amountUsdCents) : formatCdf(amountCdf),
           phone: normalizedPhone,
           gatewayMessage: mm.message,
           paymentUrl,
@@ -1914,6 +1926,8 @@ export class WalletService {
     message?: string,
     altRefs: string[] = [],
     confirmedAmountCdf?: number,
+    /** Raw amount from the hub: read in dollars for a top-up paid in USD. */
+    confirmedAmountRaw?: unknown,
   ): Promise<{ found: boolean; status?: string; balanceCdf?: number; alreadyFinal?: boolean }> {
     const refs = [...new Set([providerRef, ...altRefs].map((r) => r?.trim()).filter(Boolean) as string[])];
     const pending = await this.prisma.walletTransaction.findFirst({
@@ -1938,8 +1952,7 @@ export class WalletService {
       ) {
         // The user tapped « Annuler » in the app but still validated the PIN: the money was
         // taken, so the top-up is credited (amount checks as for a normal completion).
-        const decision = mobileMoneyAmountDecision(done.amountCdf, confirmedAmountCdf);
-        if (decision !== 'under' && decision !== 'over') {
+        if (!this.topUpMismatchReason(done, confirmedAmountCdf, confirmedAmountRaw)) {
           const lateWallet = await this.prisma.$transaction(async (tx) => {
             const claimed = await tx.walletTransaction.updateMany({
               where: { id: done.id, type: 'TOPUP_FAILED' },
@@ -1985,17 +1998,14 @@ export class WalletService {
       return { found: true, status: 'FAILED', balanceCdf: pending.wallet.balanceCdf };
     }
 
-    const amountDecision = mobileMoneyAmountDecision(pending.amountCdf, confirmedAmountCdf);
-    if (amountDecision === 'under' || amountDecision === 'over') {
-      const paid = Math.round(confirmedAmountCdf as number);
-      this.logger.error(
-        `Top-up amount mismatch ref=${pending.reference} pending=${pending.amountCdf} hub=${paid} decision=${amountDecision}`,
-      );
+    const mismatch = this.topUpMismatchReason(pending, confirmedAmountCdf, confirmedAmountRaw);
+    if (mismatch) {
+      this.logger.error(`Top-up amount mismatch ref=${pending.reference}: ${mismatch}`);
       const failed = await this.prisma.walletTransaction.updateMany({
         where: { id: pending.id, type: 'TOPUP_PENDING' },
         data: {
           type: 'TOPUP_FAILED',
-          description: mobileMoneyAmountMismatchMessage(pending.amountCdf, paid, amountDecision, 'montant en attente'),
+          description: mismatch,
         },
       });
       if (failed.count !== 1) {
@@ -2027,6 +2037,55 @@ export class WalletService {
       };
     }
     return { found: true, status: 'COMPLETED', balanceCdf: wallet.balanceCdf };
+  }
+
+  /** Top-up refused by the amount check (in dollars for a USD top-up), or null when it is right. */
+  private topUpMismatchReason(
+    row: { amountCdf: number; currency?: string | null; amountUsdCents?: number | null },
+    confirmedAmountCdf: number | undefined,
+    confirmedAmountRaw: unknown,
+  ): string | null {
+    if (row.currency === 'USD' && row.amountUsdCents) {
+      const expected = row.amountUsdCents / 100;
+      const paid = parseHubConfirmedAmount(confirmedAmountRaw, 'USD');
+      const usdDecision = hubAmountDecision(expected, paid, 'USD');
+      if (usdDecision !== 'under' && usdDecision !== 'over') return null;
+      return hubAmountMismatchMessage(expected, paid as number, usdDecision, 'USD');
+    }
+    const decision = mobileMoneyAmountDecision(row.amountCdf, confirmedAmountCdf);
+    if (decision !== 'under' && decision !== 'over') return null;
+    return mobileMoneyAmountMismatchMessage(
+      row.amountCdf,
+      Math.round(confirmedAmountCdf as number),
+      decision,
+      'montant en attente',
+    );
+  }
+
+  /** Top-up in dollars: only in SENGA and SENGA Driver, each with its own admin switch. */
+  private async quoteTopUpInUsd(userId: string, shownCdf: number, money: MoneyChoice) {
+    const app = userId === MOVA_PLATFORM_USER_ID ? null : await this.clientAppOf(userId).catch(() => null);
+    if (!app) {
+      throw new MovaHttpException(
+        MovaErrorCode.VALIDATION_ERROR,
+        HttpStatus.BAD_REQUEST,
+        'Paiement en dollars indisponible pour le moment : payez en francs (FC).',
+      );
+    }
+    return quoteUsdTopUp(app, shownCdf, money);
+  }
+
+  /** The client app of an account, from its role; null when the account cannot be read. */
+  private async clientAppOf(userId: string): Promise<ClientAppId | null> {
+    const res = await fetch(serviceUrl('auth', `/internal/users/${userId}`), {
+      headers: { 'x-internal-api-key': INTERNAL_API_KEY },
+    });
+    if (!res.ok) return null;
+    const role = (((await res.json()) as { role?: string }).role ?? '').toUpperCase();
+    if (role === 'DRIVER' || role === 'PENDING_KYC') return 'senga_driver';
+    if (role === 'RESTAURANT') return 'resto';
+    if (role === 'RENTAL_PARTNER') return 'location';
+    return 'senga';
   }
 
   private topUpLockKey(userId: string, amountCdf: number, providerKey: string) {
@@ -2061,6 +2120,7 @@ export class WalletService {
     userId: string,
     amountCdf: number,
     providerKey: string,
+    currency = 'CDF',
   ): Promise<{ reference: string } | null> {
     const since = new Date(Date.now() - 10 * 60 * 1000);
     const wallet = await this.prisma.wallet.findUnique({ where: { userId } });
@@ -2070,6 +2130,7 @@ export class WalletService {
         walletId: wallet.id,
         type: 'TOPUP_PENDING',
         amountCdf,
+        currency,
         createdAt: { gte: since },
       },
       orderBy: { createdAt: 'desc' },
@@ -2096,17 +2157,7 @@ export class WalletService {
       const cfg = (await res.json()) as {
         mobileMoney?: Record<string, Record<string, boolean | { topup?: boolean; withdraw?: boolean }>>;
       };
-      const roleRes = await fetch(serviceUrl('auth', `/internal/users/${userId}`), {
-        headers: { 'x-internal-api-key': INTERNAL_API_KEY },
-      });
-      let app = 'senga';
-      if (roleRes.ok) {
-        const user = (await roleRes.json()) as { role?: string };
-        const role = (user.role ?? '').toUpperCase();
-        if (role === 'DRIVER' || role === 'PENDING_KYC') app = 'senga_driver';
-        else if (role === 'RESTAURANT') app = 'resto';
-        else if (role === 'RENTAL_PARTNER') app = 'location';
-      }
+      const app = (await this.clientAppOf(userId)) ?? 'senga';
       const raw = cfg.mobileMoney?.[app]?.[providerKey];
       let ok = false;
       if (typeof raw === 'boolean') ok = raw;
@@ -2200,6 +2251,8 @@ export class WalletService {
         remote.status,
         remote.message,
         [remote.paymentId ?? '', remote.providerRef ?? '', remote.reference ?? ''],
+        remote.amountCdf,
+        // The hub answers in the payment's currency: dollars for a USD top-up.
         remote.amountCdf,
       );
     }

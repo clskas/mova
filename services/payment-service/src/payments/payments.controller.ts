@@ -39,7 +39,7 @@ export class PaymentsController {
   @Post('rides/:rideId')
   @ApiOperation({ summary: 'Payer une course' })
   payRide(@Request() req: { user: { id: string } }, @Param('rideId') rideId: string, @Body() dto: ProcessPaymentDto) {
-    return this.paymentsService.payRide(rideId, req.user.id, dto.method, dto.phone);
+    return this.paymentsService.payRide(rideId, req.user.id, dto.method, dto.phone, undefined, dto);
   }
 
   @Post('rides/:rideId/mobile-money/cancel-pending')
@@ -150,7 +150,7 @@ export class PaymentsController {
     @Param('referenceId') referenceId: string,
     @Body() dto: ProcessPaymentDto,
   ) {
-    return this.paymentsService.payService(referenceType, referenceId, req.user.id, dto.method, dto.phone);
+    return this.paymentsService.payService(referenceType, referenceId, req.user.id, dto.method, dto.phone, undefined, dto);
   }
 
   @Get('cash-debts/summary')

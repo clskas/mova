@@ -3196,6 +3196,8 @@ export type CurrencyConfig = {
   /** FC pour 1 $ (0 = pas encore fixé). */
   usdToCdfRate: number;
   dualCurrency: Record<ClientAppId, boolean>;
+  /** Le client peut choisir $ pour payer par Mobile Money ou recharger son portefeuille. Coupé par défaut. */
+  payInUsd?: { senga: boolean; senga_driver: boolean };
 };
 
 export type SeatLimits = {

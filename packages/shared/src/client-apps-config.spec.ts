@@ -6,6 +6,10 @@ import {
   isMmOperatorEnabled,
   mergeClientAppsConfig,
   usdToCdf,
+  cdfToUsdCents,
+  formatUsdCentsFr,
+  isUsdPaymentEnabled,
+  usdCentsToWalletCdf,
 } from './client-apps-config';
 
 describe('client-apps-config merge', () => {
@@ -124,6 +128,33 @@ describe('dual currency (FC + USD)', () => {
   it('ignores an invalid rate', () => {
     const cfg = mergeClientAppsConfig({ currency: { usdToCdfRate: -5 } });
     expect(cfg.currency.usdToCdfRate).toBe(0);
+  });
+
+  it('paying in dollars is a separate switch, off by default', () => {
+    expect(isUsdPaymentEnabled(mergeClientAppsConfig(undefined), 'senga')).toBe(false);
+    // Showing dollar prices never opens dollar payments (configs saved before the switch).
+    const shown = mergeClientAppsConfig({ currency: { usdToCdfRate: 2800, dualCurrency: { senga: true } } });
+    expect(isUsdPaymentEnabled(shown, 'senga')).toBe(false);
+    const on = mergeClientAppsConfig({ currency: { usdToCdfRate: 2800, payInUsd: { senga: true, resto: true } } });
+    expect(isUsdPaymentEnabled(on, 'senga')).toBe(true);
+    expect(isUsdPaymentEnabled(on, 'senga_driver')).toBe(false);
+    expect(isUsdPaymentEnabled(on, 'resto')).toBe(false);
+    expect(isUsdPaymentEnabled(mergeClientAppsConfig({ currency: { payInUsd: { senga: true } } }), 'senga')).toBe(false);
+  });
+
+  it('price in dollars rounded up to the cent, wallet credit rounded down to the franc', () => {
+    expect(cdfToUsdCents(14000, 2800)).toBe(500);
+    expect(cdfToUsdCents(8500, 2800)).toBe(304);
+    expect(usdCentsToWalletCdf(500, 2800)).toBe(14000);
+    expect(usdCentsToWalletCdf(101, 2850.5)).toBe(2879);
+    expect(cdfToUsdCents(8500, 0)).toBe(0);
+    // Never a cent more because of binary rounding on exact amounts.
+    for (let cents = 100; cents <= 5000; cents++) expect(cdfToUsdCents(cents * 28, 2800)).toBe(cents);
+  });
+
+  it('formats dollars', () => {
+    expect(formatUsdCentsFr(500)).toBe('5 $');
+    expect(formatUsdCentsFr(250)).toBe('2,50 $');
   });
 
   it('converts dollars to francs, rounded up', () => {

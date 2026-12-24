@@ -936,4 +936,11 @@ export const SERVER_STRINGS_EN: ReadonlyArray<readonly [string, string]> = [
   ["Équipe SENGA", "SENGA team"],
   ["Nouvelle commande repas", "New food order"],
   ["Nouvelle réservation location", "New rental booking"],
+  ["Paiement en dollars indisponible pour le moment : payez en francs (FC).", "Dollar payment is unavailable for now: pay in francs (FC)."],
+  ["Paiement en dollars : choisissez M-Pesa, Airtel Money ou Orange Money (le portefeuille SENGA est en francs).", "Dollar payment: choose M-Pesa, Airtel Money or Orange Money (the SENGA wallet is in francs)."],
+  ["Montant minimum en dollars : {0}. Payez en francs (FC).", "Minimum amount in dollars: {0}. Pay in francs (FC)."],
+  ["Montant maximum en dollars : {0}.", "Maximum amount in dollars: {0}."],
+  ["Montant en dollars invalide.", "Invalid dollar amount."],
+  ["Le taux du dollar a changé : le montant est maintenant {0}. Vérifiez puis réessayez.", "The dollar rate has changed: the amount is now {0}. Check it, then try again."],
+  ["Le taux du dollar a changé : {0} donnent maintenant {1} FC. Vérifiez puis réessayez.", "The dollar rate has changed: {0} now give {1} FC. Check it, then try again."],
 ];

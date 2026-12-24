@@ -32,6 +32,7 @@ import { HubPaymentsService } from '../hub/hub-payments.service';
 import { AirtelMoneyProvider, MockPaymentProvider, MpesaProvider, OrangeMoneyProvider, isAsyncMobileMoneyRef } from './payment-providers';
 import { PaymentProvider } from './payment-provider.interface';
 import { hubAmountDecision, hubAmountMismatchMessage, parseHubConfirmedAmount } from '../hub/hub-amount';
+import { CDF_MONEY_FIELDS, quoteUsdPayment, usdMoneyFields, wantsUsd, type MoneyChoice, type UsdCharge } from './pay-in-usd';
 import {
   expandProviderRefKeys,
   mobileMoneyAmountDecision,
@@ -548,9 +549,19 @@ export class PaymentsService {
     return Boolean(result.pending) || isAsyncMobileMoneyRef(result.providerRef);
   }
 
-  async processPayment(rideId: string, userId: string, amountCdf: number, method: PaymentMethod, phone: string) {
+  async processPayment(
+    rideId: string,
+    userId: string,
+    amountCdf: number,
+    method: PaymentMethod,
+    phone: string,
+    usd?: UsdCharge | null,
+  ) {
     const provider = this.getProvider(method);
-    const result = await provider.initiatePayment(amountCdf, phone, rideId);
+    const moneyFields = usd ? usdMoneyFields(usd) : CDF_MONEY_FIELDS;
+    const result = usd
+      ? await provider.initiatePayment(usd.amountUsdCents / 100, phone, rideId, { currency: 'USD' })
+      : await provider.initiatePayment(amountCdf, phone, rideId);
     if (!result.success) {
       const payment = await this.prisma.payment.upsert({
         where: { rideId },
@@ -558,6 +569,7 @@ export class PaymentsService {
           rideId,
           userId,
           amountCdf,
+          ...moneyFields,
           method,
           status: PaymentStatus.FAILED,
           providerRef: result.providerRef,
@@ -565,6 +577,7 @@ export class PaymentsService {
         },
         update: {
           status: PaymentStatus.FAILED,
+          ...moneyFields,
           providerRef: result.providerRef,
           failureReason: result.message,
         },
@@ -580,6 +593,7 @@ export class PaymentsService {
         rideId,
         userId,
         amountCdf,
+        ...moneyFields,
         method,
         status,
         providerRef: result.providerRef,
@@ -589,6 +603,7 @@ export class PaymentsService {
         status,
         method,
         amountCdf,
+        ...moneyFields,
         providerRef: result.providerRef,
         failureReason: null,
       },
@@ -611,7 +626,7 @@ export class PaymentsService {
     return { success: true, payment, message: result.message ?? 'Paiement effectué' };
   }
 
-  async payRide(rideId: string, userId: string, method: PaymentMethod, phone?: string, _amountOverride?: number) {
+  async payRide(rideId: string, userId: string, method: PaymentMethod, phone?: string, _amountOverride?: number, money?: MoneyChoice) {
     const ride = await this.fetchRide(rideId);
     if (ride.passengerId !== userId) throw new MovaHttpException(MovaErrorCode.AUTH_UNAUTHORIZED, HttpStatus.FORBIDDEN);
     if (ride.isShared === true || ride.shared === true || ride.type === 'RIDE_SHARE') {
@@ -649,6 +664,7 @@ export class PaymentsService {
     }
     // C2B : le montant envoyé à SerdiPay/hub est exclusivement le tarif serveur (jamais le client).
     const paymentPhone = this.resolvePaymentPhone(method, phone);
+    const usd = await this.usdChargeFor(method, amountCdf, money);
 
     await this.acquirePayLock('RIDE', rideId);
     const lockedExisting = await this.prisma.payment.findUnique({ where: { rideId } });
@@ -678,7 +694,7 @@ export class PaymentsService {
         const payment = await this.prisma.payment.upsert({
           where: { rideId },
           create: { rideId, userId, amountCdf, method, status: PaymentStatus.COMPLETED, providerRef: `corporate_${rideId}` },
-          update: { status: PaymentStatus.COMPLETED, method, amountCdf },
+          update: { status: PaymentStatus.COMPLETED, method, amountCdf, ...CDF_MONEY_FIELDS },
         });
         await this.publishPaymentCompleted({ rideId, userId, amountCdf, method: method.toString() });
         await this.creditDriverAfterRidePayment(rideId);
@@ -690,7 +706,7 @@ export class PaymentsService {
         const payment = await this.prisma.payment.upsert({
           where: { rideId },
           create: { rideId, userId, amountCdf, method, status: PaymentStatus.COMPLETED, providerRef: `wallet_${rideId}` },
-          update: { status: PaymentStatus.COMPLETED, method, amountCdf },
+          update: { status: PaymentStatus.COMPLETED, method, amountCdf, ...CDF_MONEY_FIELDS },
         });
         await this.publishPaymentCompleted({ rideId, userId, amountCdf, method: method.toString() });
         await this.creditDriverAfterRidePayment(rideId);
@@ -701,7 +717,7 @@ export class PaymentsService {
         const payment = await this.prisma.payment.upsert({
           where: { rideId },
           create: { rideId, userId, amountCdf, method, status: PaymentStatus.PENDING, providerRef: `cash_pending_${rideId}` },
-          update: { status: PaymentStatus.PENDING, method, amountCdf },
+          update: { status: PaymentStatus.PENDING, method, amountCdf, ...CDF_MONEY_FIELDS },
         });
         await this.publishRideCashPending({
           rideId,
@@ -717,7 +733,7 @@ export class PaymentsService {
           message: 'Paiement espèces en attente — remettez l\'argent au chauffeur ; il confirmera « Cash reçu ».',
         };
       }
-      const mm = await this.processPayment(rideId, userId, amountCdf, method, paymentPhone);
+      const mm = await this.processPayment(rideId, userId, amountCdf, method, paymentPhone, usd);
       if (!(mm as { pendingMobileMoney?: boolean }).pendingMobileMoney) {
         await this.releasePayLock('RIDE', rideId);
       }
@@ -726,6 +742,24 @@ export class PaymentsService {
       await this.releasePayLock('RIDE', rideId);
       throw e;
     }
+  }
+
+  /**
+   * Dollars to collect when the customer chose « $ » (admin switch « Payer en dollars »), or
+   * null for francs. Mobile Money only: the SENGA wallet and cash stay in francs.
+   */
+  private async usdChargeFor(method: PaymentMethod, amountCdf: number, money?: MoneyChoice): Promise<UsdCharge | null> {
+    if (!wantsUsd(money)) return null;
+    if (!MOBILE_MONEY_METHODS.has(method)) throw this.usdNeedsMobileMoney();
+    return quoteUsdPayment('senga', amountCdf, money ?? {});
+  }
+
+  private usdNeedsMobileMoney() {
+    return new MovaHttpException(
+      MovaErrorCode.PAYMENT_INVALID_METHOD,
+      undefined,
+      'Paiement en dollars : choisissez M-Pesa, Airtel Money ou Orange Money (le portefeuille SENGA est en francs).',
+    );
   }
 
   private async fetchServicePaymentInfo(referenceType: string, referenceId: string) {
@@ -836,9 +870,10 @@ export class PaymentsService {
     method: PaymentMethod,
     phone?: string,
     _amountOverride?: number,
+    money?: MoneyChoice,
   ) {
     const type = referenceType.toUpperCase();
-    if (type === 'RIDE') return this.payRide(referenceId, userId, method, phone);
+    if (type === 'RIDE') return this.payRide(referenceId, userId, method, phone, undefined, money);
 
     let info = await this.fetchServicePaymentInfo(type, referenceId);
     if (info.userId !== userId) throw new MovaHttpException(MovaErrorCode.AUTH_UNAUTHORIZED, HttpStatus.FORBIDDEN);
@@ -859,17 +894,16 @@ export class PaymentsService {
       );
     }
     // Paiement en dollars (ex. courant Enka) : Mobile Money USD seulement, le portefeuille est en FC.
-    const amountUsdCents = this.serviceUsdCents(info);
-    if (amountUsdCents && !MOBILE_MONEY_METHODS.has(method)) {
-      throw new MovaHttpException(
-        MovaErrorCode.PAYMENT_INVALID_METHOD,
-        undefined,
-        'Paiement en dollars : choisissez M-Pesa, Airtel Money ou Orange Money (le portefeuille SENGA est en francs).',
-      );
-    }
-    const moneyFields = amountUsdCents
-      ? { currency: 'USD', amountUsdCents }
-      : { currency: 'CDF', amountUsdCents: null };
+    const orderUsdCents = this.serviceUsdCents(info);
+    if (orderUsdCents && !MOBILE_MONEY_METHODS.has(method)) throw this.usdNeedsMobileMoney();
+    // Autres services : le client a choisi « $ » sur l'écran de paiement (taux du jour, figé ici).
+    const usdChoice = orderUsdCents ? null : await this.usdChargeFor(method, amountCdf, money);
+    const amountUsdCents = orderUsdCents ?? usdChoice?.amountUsdCents ?? null;
+    const moneyFields = usdChoice
+      ? usdMoneyFields(usdChoice)
+      : orderUsdCents
+        ? { currency: 'USD', amountUsdCents: orderUsdCents }
+        : CDF_MONEY_FIELDS;
     let escrowCollect = Boolean(info.escrowCollect);
     if (method === PaymentMethod.CASH && escrowCollect) {
       const switched = await this.switchServiceToCashCod(type, referenceId, userId);
@@ -993,6 +1027,7 @@ export class PaymentsService {
           status: PaymentStatus.COMPLETED,
           method,
           amountCdf,
+          ...CDF_MONEY_FIELDS,
           escrowHeld: escrowCollect || undefined,
           failureReason: null,
         },
@@ -1022,7 +1057,7 @@ export class PaymentsService {
       const payment = await this.prisma.servicePayment.upsert({
         where: { referenceType_referenceId: { referenceType: type, referenceId } },
         create: { referenceType: type, referenceId, userId, amountCdf, method, status: PaymentStatus.PENDING, providerRef: `cash_pending_${refKey}` },
-        update: { status: PaymentStatus.PENDING, method, amountCdf },
+        update: { status: PaymentStatus.PENDING, method, amountCdf, ...CDF_MONEY_FIELDS },
       });
       await this.publishServiceCashPending({
         referenceType: type,
@@ -1991,11 +2026,16 @@ export class PaymentsService {
     amountCdf: number;
     providerRef: string | null;
     updatedAt: Date;
+    currency?: string | null;
+    amountUsdCents?: number | null;
   }) {
     return {
       method: payment.method,
       status: payment.status,
       amountCdf: payment.amountCdf,
+      ...(payment.currency === 'USD' && payment.amountUsdCents
+        ? { currency: 'USD', amountUsd: payment.amountUsdCents / 100 }
+        : {}),
       providerRef: payment.providerRef,
       paidAt: payment.status === PaymentStatus.COMPLETED ? payment.updatedAt.toISOString() : null,
     };
@@ -2263,7 +2303,7 @@ export class PaymentsService {
     });
     if (ridePayment && MOBILE_MONEY_METHODS.has(ridePayment.method)) {
       if (ridePayment.status === PaymentStatus.FAILED && outcome === 'COMPLETED') {
-        return this.recoverLateRideMobileMoney(ridePayment, confirmedAmountCdf);
+        return this.recoverLateRideMobileMoney(ridePayment, confirmedAmountCdf, confirmedAmountRaw);
       }
       if (ridePayment.status === PaymentStatus.COMPLETED || ridePayment.status === PaymentStatus.FAILED) {
         return {
@@ -2278,10 +2318,11 @@ export class PaymentsService {
         return { success: false, message: `Statut course inattendu: ${ridePayment.status}` };
       }
 
-      const amountReject = this.mobileMoneyAmountMismatchReason(
+      const amountReject = this.paidAmountMismatchReason(
         'course',
-        ridePayment.amountCdf,
+        ridePayment,
         confirmedAmountCdf,
+        confirmedAmountRaw,
         ridePayment.rideId,
       );
       const effectiveOutcome = amountReject ? 'FAILED' : outcome;
@@ -2341,7 +2382,8 @@ export class PaymentsService {
         return { success: false, message: `Statut service inattendu: ${servicePayment.status}` };
       }
 
-      const amountReject = this.serviceAmountMismatchReason(
+      const amountReject = this.paidAmountMismatchReason(
+        'service',
         servicePayment,
         confirmedAmountCdf,
         confirmedAmountRaw,
@@ -2405,6 +2447,7 @@ export class PaymentsService {
       message,
       refs.slice(1),
       confirmedAmountCdf,
+      confirmedAmountRaw,
     );
     if (topUp.found) {
       return { success: true, kind: 'TOPUP', ...topUp };
@@ -2438,12 +2481,15 @@ export class PaymentsService {
       status: PaymentStatus;
       providerRef: string | null;
       failureReason: string | null;
+      currency?: string | null;
+      amountUsdCents?: number | null;
     },
     confirmedAmountCdf?: number,
+    confirmedAmountRaw?: unknown,
   ): Promise<LateMobileMoneyResult> {
     const unchanged: LateMobileMoneyResult = { success: true, kind: 'RIDE', alreadyFinal: true, status: row.status, rideId: row.rideId };
     if (isMobileMoneyAmountMismatchReason(row.failureReason)) return unchanged;
-    if (this.mobileMoneyAmountMismatchReason('course', row.amountCdf, confirmedAmountCdf, row.rideId)) {
+    if (this.paidAmountMismatchReason('course', row, confirmedAmountCdf, confirmedAmountRaw, row.rideId)) {
       return unchanged;
     }
     // Same attempt only: a retry since then carries a new providerRef.
@@ -2493,7 +2539,7 @@ export class PaymentsService {
     };
     if (isMobileMoneyAmountMismatchReason(row.failureReason)) return unchanged;
     const label = `${row.referenceType}/${row.referenceId}`;
-    if (this.serviceAmountMismatchReason(row, confirmedAmountCdf, confirmedAmountRaw, label)) {
+    if (this.paidAmountMismatchReason('service', row, confirmedAmountCdf, confirmedAmountRaw, label)) {
       return unchanged;
     }
     // Unreachable ride-service → throw: the callback is answered with an error and retried.
@@ -2553,21 +2599,22 @@ export class PaymentsService {
     return Number.isFinite(cents) && cents > 0 ? cents : null;
   }
 
-  /** Contrôle du montant d'un service : en dollars (montant brut) pour un paiement USD, sinon en FC. */
-  private serviceAmountMismatchReason(
+  /** Contrôle du montant payé : en dollars (montant brut) pour un paiement USD, sinon en FC. */
+  private paidAmountMismatchReason(
+    kind: 'course' | 'service',
     row: { amountCdf: number; currency?: string | null; amountUsdCents?: number | null },
     confirmedAmountCdf: number | undefined,
     confirmedAmountRaw: unknown,
     refLabel: string,
   ): string | null {
     if (row.currency !== 'USD' || !row.amountUsdCents) {
-      return this.mobileMoneyAmountMismatchReason('service', row.amountCdf, confirmedAmountCdf, refLabel);
+      return this.mobileMoneyAmountMismatchReason(kind, row.amountCdf, confirmedAmountCdf, refLabel);
     }
     const expected = row.amountUsdCents / 100;
     const confirmed = parseHubConfirmedAmount(confirmedAmountRaw, 'USD');
     const decision = hubAmountDecision(expected, confirmed, 'USD');
     if (decision === 'ok' || decision === 'unknown') return null;
-    this.logger.error(`Service MM USD amount mismatch ref=${refLabel} expected=${expected} paid=${confirmed} decision=${decision}`);
+    this.logger.error(`Ride/service MM USD amount mismatch kind=${kind} ref=${refLabel} expected=${expected} paid=${confirmed} decision=${decision}`);
     return hubAmountMismatchMessage(expected, confirmed as number, decision, 'USD');
   }
 

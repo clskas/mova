@@ -1,7 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { rentalBookingDepositCdf } from '../rental/rental-escrow.util';
 import { DeliveryType, RentalInquiryStatus } from '@prisma/client';
-import { INTERNAL_API_KEY, MovaErrorCode, MovaHttpException, serviceUrl } from '@mova/shared';
+import { formatUsdCentsFr, INTERNAL_API_KEY, MovaErrorCode, MovaHttpException, serviceUrl } from '@mova/shared';
 import { fetchAuthUserBrief } from '../common/internal-lookup.util';
 import { PaymentInfoService } from '../internal/payment-info.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -20,6 +20,9 @@ type PaymentDetail = {
   amountCdf: number;
   providerRef?: string | null;
   paidAt?: string | null;
+  /** USD: paid in dollars by Mobile Money. */
+  currency?: string;
+  amountUsd?: number;
 };
 
 @Injectable()
@@ -75,7 +78,10 @@ export class BillingReceiptService {
     if (!detail) return null;
     return {
       method: detail.method,
-      methodLabel: PAYMENT_METHOD_LABELS[detail.method] ?? detail.method,
+      // Paid in dollars: the receipt says how many (the lines stay in FC).
+      methodLabel:
+        (PAYMENT_METHOD_LABELS[detail.method] ?? detail.method) +
+        (detail.currency === 'USD' && detail.amountUsd ? ` (${formatUsdCentsFr(Math.round(detail.amountUsd * 100))})` : ''),
       status: detail.status,
       amountCdf: detail.amountCdf,
       providerRef: detail.providerRef,

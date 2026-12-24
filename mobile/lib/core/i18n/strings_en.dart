@@ -2157,4 +2157,10 @@ const Map<String, String> kStringsEn = {
   "Converti en dollars au taux Enka, arrondi au dollar inférieur.": "Converted to dollars at the Enka rate, rounded down to the dollar.",
   "= {usd} de courant ({cdf})": "= {usd} of electricity ({cdf})",
   "Indiquez un montant en FC d’au moins 1 \$ de courant.": "Enter an amount in FC worth at least 1 \$ of electricity.",
+  "Prix : {cdf} — 1 \$ = {rate}": "Price: {cdf} — 1 \$ = {rate}",
+  "En dollars : M-Pesa, Airtel Money ou Orange Money seulement. Le wallet SENGA et les espèces restent en FC.": "In dollars: M-Pesa, Airtel Money or Orange Money only. The SENGA wallet and cash stay in FC.",
+  "Montant (\$)": "Amount (\$)",
+  "Votre wallet recevra {cdf} (1 \$ = {rate}).": "Your wallet will receive {cdf} (1 \$ = {rate}).",
+  "Montant en dollars : entre {min} et {max}.": "Amount in dollars: between {min} and {max}.",
+  "Vous payez en dollars par Mobile Money. Votre wallet reste en FC.": "You pay in dollars by Mobile Money. Your wallet stays in FC.",
 };

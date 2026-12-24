@@ -2,7 +2,7 @@ import { SERDIPAY_MIN_AMOUNT_CDF } from '@mova/shared';
 import { Body, Controller, Get, Post, Query, Request, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { IsEnum, IsInt, IsNotEmpty, IsOptional, IsString, Matches, Min } from 'class-validator';
+import { IsEnum, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Matches, Max, Min } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { WalletService } from './wallet.service';
@@ -64,6 +64,14 @@ class TopUpDto {
   @IsEnum(['ORANGE_MONEY', 'MPESA', 'AIRTEL_MONEY', 'AFRIMONEY', 'MOCK'])
   provider?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() phone?: string;
+  /** USD: pay `amountUsd` by Mobile Money; `amountCdf` is the credit in francs shown in the app. */
+  @ApiPropertyOptional({ enum: ['CDF', 'USD'] }) @IsOptional() @IsIn(['CDF', 'USD']) currency?: 'CDF' | 'USD';
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Montant en dollars invalide.' })
+  @Min(0.01, { message: 'Montant en dollars invalide.' })
+  @Max(1_000_000, { message: 'Montant en dollars invalide.' })
+  amountUsd?: number;
 }
 
 class PayFromWalletDto {
@@ -105,7 +113,7 @@ export class WalletController {
   @Post('top-up')
   @ApiOperation({ summary: 'Recharger portefeuille (Mobile Money ou simulation dev)' })
   topUp(@Request() req: { user: { id: string } }, @Body() dto: TopUpDto) {
-    return this.walletService.topUp(req.user.id, dto.amountCdf, dto.provider ?? '', dto.phone);
+    return this.walletService.topUp(req.user.id, dto.amountCdf, dto.provider ?? '', dto.phone, dto);
   }
 
   @Post('top-up/cancel-pending')
@@ -120,7 +128,7 @@ export class WalletController {
   @Post('topup')
   @ApiOperation({ summary: 'Alias recharge portefeuille' })
   topUpAlias(@Request() req: { user: { id: string } }, @Body() dto: TopUpDto) {
-    return this.walletService.topUp(req.user.id, dto.amountCdf, dto.provider ?? '', dto.phone);
+    return this.walletService.topUp(req.user.id, dto.amountCdf, dto.provider ?? '', dto.phone, dto);
   }
 
   @Post('pay')

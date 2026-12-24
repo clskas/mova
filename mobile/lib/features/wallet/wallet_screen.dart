@@ -5,10 +5,13 @@ import '../growth/growth_widgets.dart';
 import '../growth/automation_widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/config/client_apps_config.dart';
+import '../../core/config/dual_currency.dart';
 import '../../core/config/market_config.dart';
 import '../../core/theme/mova_colors.dart';
 import '../../core/widgets/mova_screen.dart';
 import '../../core/widgets/mova_widgets.dart';
+import '../../core/widgets/pay_currency_picker.dart';
+import '../electricity/electricity_money.dart' show parseUsdInput;
 import '../../core/api/api_client.dart';
 import '../../core/cache/wallet_cache.dart';
 import '../../core/error/result.dart';
@@ -72,11 +75,13 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
     _loadTopUpProviders();
   }
 
-  Future<void> _loadTopUpProviders() async {
+  Future<void> _loadTopUpProviders({bool fresh = false}) async {
     final api = ref.read(apiClientProvider);
-    final result = await api.get('/public/client-config');
+    final result = await api.get('/public/client-config', skipCache: fresh);
     if (!mounted) return;
     if (result case Success(:final data)) {
+      // Today's dollar rate and switch, before the customer chooses the currency.
+      if (data is Map && data['currency'] is Map) DualCurrency.apply(data['currency']);
       final mm = data['mobileMoney'];
       final row = mm is Map ? mm['senga'] : null;
       if (row is Map) {
@@ -224,7 +229,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
     if (!mounted) return;
 
     setState(() => _topUpSheetOpen = true);
-    final confirmed = await showModalBottomSheet<({int amount, String phone})>(
+    final confirmed = await showModalBottomSheet<({int amount, double? usd, String phone})>(
       context: context,
       isScrollControlled: true,
       builder: (ctx) => _WalletTopUpSheet(
@@ -236,7 +241,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
     setState(() => _topUpSheetOpen = false);
 
     if (confirmed != null) {
-      await _topUp(provider.id, confirmed.amount, confirmed.phone);
+      await _topUp(provider.id, confirmed.amount, confirmed.phone, usd: confirmed.usd);
     }
   }
 
@@ -318,7 +323,8 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
     }
   }
 
-  Future<void> _topUp(String provider, int amountCdf, String phone) async {
+  /// [usd]: paid in dollars by Mobile Money; [amountCdf] is then the credit in FC.
+  Future<void> _topUp(String provider, int amountCdf, String phone, {double? usd}) async {
     if (_topUpLoading) return;
     setState(() => _topUpLoading = true);
     final api = ref.read(apiClientProvider);
@@ -326,6 +332,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
     final result = await api.post('/wallet/top-up', {
       'provider': provider,
       'amountCdf': amountCdf,
+      if (usd != null) ...{'currency': 'USD', 'amountUsd': usd},
       'phone': MarketConfig.normalizePhone(phone),
     });
     if (!mounted) return;
@@ -398,6 +405,8 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
           _topUpLoading = false;
           _error = error.message;
         });
+        // The rate may have just changed: read it again before a retry.
+        if (usd != null) await _loadTopUpProviders(fresh: true);
     }
   }
 
@@ -1100,6 +1109,41 @@ class _WalletTopUpSheetState extends State<_WalletTopUpSheet> {
   late final TextEditingController _amountController;
   late final TextEditingController _phoneController;
 
+  /// Top-up paid in dollars (admin switch, off by default). The wallet stays in FC.
+  bool _usd = false;
+
+  int get _usdCents => ((parseUsdInput(_amountController.text) ?? 0) * 100).round();
+
+  void _chooseCurrency(bool usd) {
+    if (usd == _usd) return;
+    setState(() {
+      _usd = usd;
+      _amountController.text = usd ? '5' : '10000';
+    });
+  }
+
+  void _confirmUsd() {
+    final cents = _usdCents;
+    if (cents < DualCurrency.minPayCents || cents > DualCurrency.maxPayCents) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(trf('Montant en dollars : entre {min} et {max}.', {
+            'min': DualCurrency.formatUsd(DualCurrency.minPayCents / 100),
+            'max': DualCurrency.formatUsd(DualCurrency.maxPayCents / 100),
+          })),
+        ),
+      );
+      return;
+    }
+    final phone = _phoneController.text.trim();
+    final mismatch = MarketConfig.mmPrefixMismatchFr(widget.provider.id, phone);
+    if (mismatch != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mismatch)));
+      return;
+    }
+    Navigator.pop(context, (amount: DualCurrency.walletCdfFor(cents), usd: cents / 100, phone: phone));
+  }
+
   @override
   void initState() {
     super.initState();
@@ -1115,6 +1159,7 @@ class _WalletTopUpSheetState extends State<_WalletTopUpSheet> {
   }
 
   void _confirm() {
+    if (_usd) return _confirmUsd();
     final amount = int.tryParse(_amountController.text.trim()) ?? 0;
     if (amount < MarketConfig.minWalletAmountCdf) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1130,7 +1175,7 @@ class _WalletTopUpSheetState extends State<_WalletTopUpSheet> {
     }
     Navigator.pop(
       context,
-      (amount: amount, phone: phone),
+      (amount: amount, usd: null, phone: phone),
     );
   }
 
@@ -1154,18 +1199,31 @@ class _WalletTopUpSheetState extends State<_WalletTopUpSheet> {
             ),
             const SizedBox(height: 8),
             Text(
-              widget.provider.id == 'ORANGE_MONEY'
+              _usd
+                  ? tr('Vous payez en dollars par Mobile Money. Votre wallet reste en FC.')
+                  : widget.provider.id == 'ORANGE_MONEY'
                   ? tr('Numéro Orange (80 / 84 / 85 / 89), minimum 2 300 FC. Si aucune confirmation n’apparaît, utilisez M-Pesa ou Airtel Money.')
                   : tr('Confirmez le paiement sur votre téléphone (PIN Mobile Money). Minimum 2 300 FC.'),
               style: const TextStyle(color: MovaColors.textSecondary, fontSize: 13),
             ),
             const SizedBox(height: 16),
+            if (DualCurrency.canPayInUsd) ...[
+              PayCurrencyPicker(usd: _usd, onChanged: _chooseCurrency),
+              const SizedBox(height: 12),
+            ],
             TextField(
               controller: _amountController,
-              keyboardType: TextInputType.number,
+              keyboardType: _usd ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.number,
+              onChanged: _usd ? (_) => setState(() {}) : null,
               decoration: InputDecoration(
-                labelText: tr('Montant (FC)'),
-                helperText: MarketConfig.minWalletAmountLabel,
+                labelText: _usd ? tr('Montant (\$)') : tr('Montant (FC)'),
+                helperText: _usd
+                    ? trf('Votre wallet recevra {cdf} (1 \$ = {rate}).', {
+                        'cdf': MarketConfig.formatCdf(DualCurrency.walletCdfFor(_usdCents)),
+                        'rate': MarketConfig.formatCdf(DualCurrency.usdToCdfRate.round()),
+                      })
+                    : MarketConfig.minWalletAmountLabel,
+                helperMaxLines: 2,
                 prefixIcon: const Icon(Icons.payments_outlined),
               ),
             ),

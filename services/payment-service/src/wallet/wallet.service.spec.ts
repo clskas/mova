@@ -264,7 +264,7 @@ describe('WalletService', () => {
       const inner = global.fetch as jest.Mock;
       const sent: Array<Record<string, unknown>> = [];
       global.fetch = jest.fn().mockImplementation(async (url: string, init?: { body?: string }) => {
-        if (!String(url).startsWith('https://hub.test')) return inner(url);
+        if (new URL(String(url)).host !== 'hub.test') return inner(url);
         sent.push(JSON.parse(init?.body ?? '{}'));
         const json = { payment_id: 'pay_usd1', status: 'PENDING' };
         return { ok: true, status: 200, json: async () => json, text: async () => JSON.stringify(json) };

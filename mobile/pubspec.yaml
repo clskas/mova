@@ -1,7 +1,7 @@
 name: mova
 description: SENGA — Plateforme de mobilité RDC
 publish_to: 'none'
-version: 1.0.96+247
+version: 1.0.97+248
 
 environment:
   sdk: ^3.8.1

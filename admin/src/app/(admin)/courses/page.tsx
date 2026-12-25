@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   apiFetch,
   assignRideDriver,
@@ -89,6 +89,8 @@ export default function CoursesPage() {
   const scopedCity = canFilterCity ? cityFilter.trim() : "";
   const [limit, setLimit] = useState(LIST_STEP);
   const [loading, setLoading] = useState(true);
+  /** Only the latest request may fill the table (a refresh can end after a filter change). */
+  const loadSeq = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<RideOverview | null>(null);
   const [cancelTarget, setCancelTarget] = useState<RideOverview | null>(null);
@@ -145,9 +147,13 @@ export default function CoursesPage() {
     };
   }, [selected?.id, rideActive]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  // Silent: the 15 s refresh keeps the table on screen instead of flashing the loading state.
+  const load = useCallback(async (silent = false) => {
+    const seq = ++loadSeq.current;
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const params = new URLSearchParams();
       if (status) params.set("status", status);
@@ -160,18 +166,21 @@ export default function CoursesPage() {
       if (dateTo) sumParams.set("to", dateTo);
       if (scopedCity) sumParams.set("city", scopedCity);
       apiFetch<RidesSummary>(`/api/admin/rides/summary?${sumParams}`)
-        .then(setSummary)
-        .catch(() => setSummary(null));
+        .then((s) => { if (seq === loadSeq.current) setSummary(s); })
+        .catch(() => { if (seq === loadSeq.current && !silent) setSummary(null); });
       const [data, driverList] = await Promise.all([
         apiFetch<RideOverview[]>(`/api/admin/rides?${params}`),
         isOpsAdmin ? fetchDriversForAssignment().catch(() => [] as AdminDriver[]) : Promise.resolve([] as AdminDriver[]),
       ]);
+      if (seq !== loadSeq.current) return;
       setRides(Array.isArray(data) ? data : []);
       setDrivers(driverList);
+      setError(null);
     } catch (e) {
+      if (seq !== loadSeq.current) return;
       setError(e instanceof Error ? e.message : "Erreur de chargement");
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   }, [status, dateFrom, dateTo, scopedCity, isOpsAdmin, limit]);
 
@@ -197,7 +206,7 @@ export default function CoursesPage() {
 
   useEffect(() => {
     const timer = setInterval(() => {
-      if (!loading && !saving) load();
+      if (!loading && !saving) load(true);
     }, 15000);
     return () => clearInterval(timer);
   }, [load, loading, saving]);
@@ -214,7 +223,7 @@ export default function CoursesPage() {
         }
         await markRidePaid(selected.id);
         setSelected(null);
-        load();
+        load(true);
       } catch (e) {
         setError(e instanceof Error ? e.message : "Échec du marquage payé");
       } finally {
@@ -228,7 +237,7 @@ export default function CoursesPage() {
     try {
       await updateRideStatus(selected.id, newStatus);
       setSelected(null);
-      load();
+      load(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Échec de la mise à jour");
     } finally {
@@ -243,7 +252,7 @@ export default function CoursesPage() {
     try {
       await assignRideDriver(selected.id, assignDriverId);
       setSelected(null);
-      await load();
+      await load(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Échec de l'assignation");
     } finally {
@@ -258,7 +267,7 @@ export default function CoursesPage() {
       await cancelRide(cancelTarget.id, "Annulé par administrateur");
       setCancelTarget(null);
       setSelected(null);
-      load();
+      load(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Échec de l'annulation");
     } finally {
@@ -278,7 +287,7 @@ export default function CoursesPage() {
   return (
     <div className="max-w-6xl mx-auto">
       <PageHeader title="Courses taxi" subtitle="Liste et gestion des courses en temps réel" />
-      {error && <div className="mb-4"><ErrorBanner message={error} onRetry={load} /></div>}
+      {error && <div className="mb-4"><ErrorBanner message={error} onRetry={() => void load()} /></div>}
       <div className="flex flex-wrap gap-3 mb-4">
         <div className="w-44">
           <FieldLabel>Statut</FieldLabel>

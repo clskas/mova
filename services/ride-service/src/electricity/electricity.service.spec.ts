@@ -593,6 +593,31 @@ describe('ElectricityService', () => {
     });
   });
 
+  describe('notification aux agents (page fermée)', () => {
+    const alerts = () => redis.publish.mock.calls.filter(([c]) => c === 'electricity.agent.alert').map(([, p]) => p);
+
+    it('commande payée : une seule alerte, sans donnée du client', async () => {
+      const o = await paidOrder();
+      await jest.advanceTimersByTimeAsync(0);
+      expect(alerts()).toEqual([
+        { kind: 'PAID', orderId: o.id, amountLabel: '10 $', cityName: null, agentUserId: null, excludeUserIds: [] },
+      ]);
+      await service.onPaymentCompleted(o.id);
+      await jest.advanceTimersByTimeAsync(0);
+      expect(alerts()).toHaveLength(1);
+      expect(JSON.stringify(alerts())).not.toMatch(/Mukendi|812345678|4567/);
+    });
+
+    it('transfert : seulement l’agent choisi ; message : l’agent qui a la commande', async () => {
+      const o = await paidOrder();
+      await service.transfer(o.id, agentB);
+      await jest.advanceTimersByTimeAsync(0);
+      expect(alerts().at(-1)).toMatchObject({ kind: 'TRANSFER', agentUserId: 'agent-b' });
+      await service.alertAgents(o.id, 'CHAT');
+      expect(alerts().at(-1)).toMatchObject({ kind: 'CHAT', agentUserId: 'agent-b' });
+    });
+  });
+
   describe('point de caisse', () => {
     it('avance de caisse : reste théorique ; remboursement : dû à l’agent', async () => {
       cfg.dailyAdvanceCdf = 100_000;

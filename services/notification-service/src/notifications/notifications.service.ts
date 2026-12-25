@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { incidentNotifiesReporter,
   MOVA_EVENTS,
+  type ElectricityAgentAlertPayload,
   CashDisputedPayload,
   PaymentReminderPayload,
   ChatMessagePayload,
@@ -34,7 +35,9 @@ import {
   fetchOpsStaffForAlerts,
   fetchSosSmsConfig,
   fetchTrustedContacts,
+  canHandleElectricity,
 } from '../common/user-lookup.util';
+import { ENKA_AGENT_FLAVOR } from '../push/push-internal.controller';
 
 @Injectable()
 export class NotificationsService implements OnModuleInit {
@@ -70,6 +73,7 @@ export class NotificationsService implements OnModuleInit {
       MOVA_EVENTS.INCIDENT_ACKNOWLEDGED,
       MOVA_EVENTS.INCIDENT_ESCALATED,
       MOVA_EVENTS.INCIDENT_RESOLVED,
+      MOVA_EVENTS.ELECTRICITY_AGENT_ALERT,
     ];
     this.redis.sub.subscribe(...channels, (err) => {
       if (err) {
@@ -101,6 +105,7 @@ export class NotificationsService implements OnModuleInit {
         if (channel === MOVA_EVENTS.INCIDENT_ACKNOWLEDGED) await this.onIncidentAcknowledged(data as IncidentUpdatePayload);
         if (channel === MOVA_EVENTS.INCIDENT_ESCALATED) await this.onIncidentEscalated(data as IncidentUpdatePayload);
         if (channel === MOVA_EVENTS.INCIDENT_RESOLVED) await this.onIncidentResolved(data as IncidentUpdatePayload);
+        if (channel === MOVA_EVENTS.ELECTRICITY_AGENT_ALERT) await this.onElectricityAgentAlert(data as ElectricityAgentAlertPayload);
       } catch (e) {
         this.logger.error('Event handler error', e);
       }
@@ -130,6 +135,40 @@ export class NotificationsService implements OnModuleInit {
     }
     await this.fcm.sendToTokens(tokens, { title, body, data }, { profile: opts?.profile ?? 'job' });
     return tokens.length;
+  }
+
+  /**
+   * Enka agents who turned the alerts on, page closed included. The right is checked again
+   * at each alert, so an agent whose access was removed is no longer told. No client data
+   * (name, phone, meter) in the text: it shows on a locked phone.
+   */
+  async onElectricityAgentAlert(p: ElectricityAgentAlertPayload) {
+    if (!this.webPush.isConfigured()) return;
+    const excluded = new Set(p.excludeUserIds ?? []);
+    const candidates = (await this.pushTokens.userIdsOfFlavor(ENKA_AGENT_FLAVOR)).filter((id) =>
+      p.agentUserId ? id === p.agentUserId : !excluded.has(id),
+    );
+    const allowed = await Promise.all(candidates.map((id) => canHandleElectricity(id)));
+    const targets = candidates.filter((_, i) => allowed[i]);
+    if (targets.length === 0) return;
+    const where = p.cityName ? ` (${p.cityName})` : '';
+    // Same tags as the open page: one notice, not two.
+    const message = {
+      PAID: { title: 'Nouvelle commande de courant', body: `${p.amountLabel}${where} : à traiter.`, tag: 'senga-courant-order' },
+      TRANSFER: {
+        title: 'Commande de courant transférée',
+        body: `${p.amountLabel}${where} : elle est dans « Mes commandes ».`,
+        tag: 'senga-courant-transfer',
+      },
+      CHAT: {
+        title: 'Nouveau message d’un client',
+        body: `Commande de ${p.amountLabel}${where} : ouvrez « Messages clients ».`,
+        tag: 'senga-courant-chat',
+      },
+    }[p.kind];
+    if (!message) return;
+    const sent = await this.webPush.sendToUsers(targets, ENKA_AGENT_FLAVOR, { ...message, url: '/courant-enka' });
+    this.logger.log(`enka agent push ${p.kind} ${p.orderId}: ${sent} device(s)`);
   }
 
   /** Web Push + SMS optionnel pour portails restaurant / location. */

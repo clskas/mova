@@ -57,7 +57,10 @@ export class ElectricityController {
   @Post('orders/:id/messages')
   @ApiOperation({ summary: 'Écrire à l’agent SENGA (texte et/ou photo)' })
   sendMessage(@Request() req: { user: { id: string } }, @Param('id') id: string, @Body() dto: ElectricityChatMessageDto) {
-    return this.chat.sendFromClient(req.user.id, id, dto);
+    return this.chat.sendFromClient(req.user.id, id, dto).then((res) => {
+      void this.electricity.alertAgents(id, 'CHAT');
+      return res;
+    });
   }
 
   @Post('orders/:id/cancel')

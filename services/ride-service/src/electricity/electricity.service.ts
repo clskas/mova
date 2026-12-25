@@ -2,6 +2,7 @@ import { HttpStatus, Injectable, Logger, OnApplicationBootstrap } from '@nestjs/
 import { ElectricityOrder, ElectricityOrderStatus, Prisma } from '@prisma/client';
 import {
   INTERNAL_API_KEY,
+  type ElectricityAgentAlertPayload,
   MOVA_EVENTS,
   MovaErrorCode,
   MovaHttpException,
@@ -441,7 +442,34 @@ export class ElectricityService implements OnApplicationBootstrap {
     });
     if (res.count === 1) {
       this.logger.log(`Electricity order ${id} paid`);
-      void this.tryAutoVend(id).catch((e) => this.logger.warn(`auto vend ${id}: ${(e as Error).message}`));
+      void this.tryAutoVend(id)
+        .catch((e) => {
+          this.logger.warn(`auto vend ${id}: ${(e as Error).message}`);
+          return false;
+        })
+        .then((sold) => (sold ? undefined : this.alertAgents(id, 'PAID')));
+    }
+  }
+
+  /** Notification aux agents Enka, même page fermée. N'arrête jamais une commande. */
+  async alertAgents(id: string, kind: ElectricityAgentAlertPayload['kind'], agentUserId?: string | null) {
+    try {
+      const order = await this.prisma.electricityOrder.findUnique({ where: { id } });
+      if (!order) return;
+      if (kind === 'PAID' && order.status !== ElectricityOrderStatus.PAID) return;
+      const cities = this.config().agentCities;
+      const taker = order.agentUserId === AUTO_AGENT.id ? null : order.agentUserId;
+      await this.redis.publish(MOVA_EVENTS.ELECTRICITY_AGENT_ALERT, {
+        kind,
+        orderId: id,
+        amountLabel: orderAmountLabel(order),
+        cityName: electricityCityName(order.city),
+        agentUserId: agentUserId ?? (kind === 'CHAT' ? taker : null),
+        // Même règle que la file : un agent attaché à une ville ne voit pas les autres.
+        excludeUserIds: order.city ? Object.keys(cities).filter((a) => cities[a] && cities[a] !== order.city) : [],
+      } satisfies ElectricityAgentAlertPayload);
+    } catch (e) {
+      this.logger.warn(`agent alert ${id}: ${(e as Error).message}`);
     }
   }
 
@@ -720,6 +748,7 @@ export class ElectricityService implements OnApplicationBootstrap {
       },
     });
     if (res.count !== 1) fail('La commande vient de changer : rechargez la page.', HttpStatus.CONFLICT);
+    void this.alertAgents(id, 'TRANSFER', target.id);
     return this.formatForAgent(await this.loadForAgent(id), target);
   }
 

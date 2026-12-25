@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   assignDeliveryDriver,
   cancelDelivery,
@@ -97,6 +97,8 @@ export default function LivraisonsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [limit, setLimit] = useState(LIST_STEP);
   const [loading, setLoading] = useState(true);
+  /** Only the latest request may fill the table (a refresh can end after a filter change). */
+  const loadSeq = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<DeliveryOverview | null>(null);
   const [newStatus, setNewStatus] = useState("");
@@ -151,9 +153,13 @@ export default function LivraisonsPage() {
     };
   }, [selected?.id, selected?.status, selected?.type]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  // Silent: the 15 s refresh keeps the table on screen instead of flashing the loading state.
+  const load = useCallback(async (silent = false) => {
+    const seq = ++loadSeq.current;
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const [data, driverList] = await Promise.all([
         fetchDeliveries({
@@ -166,12 +172,15 @@ export default function LivraisonsPage() {
         }),
         fetchDriversForAssignment(),
       ]);
+      if (seq !== loadSeq.current) return;
       setDeliveries(data);
       setDrivers(driverList);
+      setError(null);
     } catch (e) {
+      if (seq !== loadSeq.current) return;
       setError(e instanceof Error ? e.message : "Erreur de chargement");
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   }, [status, type, dateFrom, dateTo, searchQuery, limit]);
 
@@ -188,7 +197,7 @@ export default function LivraisonsPage() {
 
   useEffect(() => {
     const timer = setInterval(() => {
-      if (!loading && !saving) load();
+      if (!loading && !saving) load(true);
     }, 15000);
     return () => clearInterval(timer);
   }, [load, loading, saving]);
@@ -222,7 +231,7 @@ export default function LivraisonsPage() {
       await cancelDelivery(cancelTarget.id, "Annulé par administrateur");
       setCancelTarget(null);
       setSelected(null);
-      await load();
+      await load(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Échec de l'annulation");
     } finally {
@@ -243,7 +252,7 @@ export default function LivraisonsPage() {
         }
         await markDeliveryPaid(selected.id, selected.type);
         setSelected(null);
-        await load();
+        await load(true);
       } catch (e) {
         setError(e instanceof Error ? e.message : "Échec du marquage payé");
       } finally {
@@ -256,7 +265,7 @@ export default function LivraisonsPage() {
     try {
       await updateDeliveryStatus(selected.id, newStatus);
       setSelected(null);
-      await load();
+      await load(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Échec de la mise à jour");
     } finally {
@@ -271,7 +280,7 @@ export default function LivraisonsPage() {
     try {
       await assignDeliveryDriver(recordId, driverId);
       setSelected(null);
-      await load();
+      await load(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Échec assignation chauffeur");
     } finally {
@@ -304,7 +313,7 @@ export default function LivraisonsPage() {
           Accès lecture seule pour votre rôle.
         </p>
       )}
-      {error && <ErrorBanner message={error} onRetry={load} />}
+      {error && <ErrorBanner message={error} onRetry={() => void load()} />}
       <div className="flex flex-wrap gap-3 mb-4 items-end">
         <div className="w-44">
           <FieldLabel>Type</FieldLabel>

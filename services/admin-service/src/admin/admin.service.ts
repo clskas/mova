@@ -2678,6 +2678,14 @@ export class AdminService {
     return this.proxy('ride', `/internal/electricity${path}`, init);
   }
 
+  /** Notifications de l'agent Enka sur son appareil (notification-service). */
+  electricityPush(action: 'register' | 'unregister' | 'test', userId: string, token?: string) {
+    return this.proxy('notification', `/internal/push/enka-agent/${action}`, {
+      method: 'POST',
+      body: JSON.stringify({ userId, ...(token ? { token } : {}) }),
+    });
+  }
+
   /** Avances SENGA chez les partenaires (payment-service). */
   partnerAdvanceRequest(path: string, init: RequestInit = { method: 'GET' }) {
     return this.proxy('payment', `/internal/partner-advances${path}`, init);

@@ -29,6 +29,22 @@ export class WebPushService {
     }
   }
 
+  /** A browser subscription (JSON) whose endpoint is an https push service. */
+  static isSubscription(token: string): boolean {
+    if (!token || token.length > 4000) return false;
+    try {
+      const s = JSON.parse(token) as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } };
+      return (
+        typeof s?.endpoint === 'string' &&
+        new URL(s.endpoint).protocol === 'https:' &&
+        typeof s.keys?.p256dh === 'string' &&
+        typeof s.keys?.auth === 'string'
+      );
+    } catch {
+      return false;
+    }
+  }
+
   isConfigured(): boolean {
     return this.configured;
   }
@@ -72,7 +88,7 @@ export class WebPushService {
     });
 
     try {
-      await webpush.sendNotification(subscription, payload, { TTL: 3600 });
+      await webpush.sendNotification(subscription, payload, { TTL: 3600, urgency: 'high' });
       return true;
     } catch (err: unknown) {
       const status = (err as { statusCode?: number }).statusCode;

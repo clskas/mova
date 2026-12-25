@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
+/** Browser subscriptions are stored as JSON: they go through Web Push, never through FCM. */
+const isFcmToken = (token: string) => !token.startsWith('{');
+
 @Injectable()
 export class PushTokensService {
   constructor(private prisma: PrismaService) {}
@@ -67,7 +70,7 @@ export class PushTokensService {
       where: { userId: { in: userIds }, callRing: false },
       select: { token: true },
     });
-    return [...new Set(rows.map((r) => r.token))];
+    return [...new Set(rows.map((r) => r.token))].filter(isFcmToken);
   }
 
   /** User IDs among [userIds] that have at least one FCM token for [appFlavor]. */
@@ -88,7 +91,22 @@ export class PushTokensService {
       where: { userId: { in: userIds } },
       select: { token: true },
     });
-    return [...new Set(rows.map((r) => r.token))];
+    return [...new Set(rows.map((r) => r.token))].filter(isFcmToken);
+  }
+
+  /** Users having at least one device of this flavor. */
+  async userIdsOfFlavor(appFlavor: string): Promise<string[]> {
+    const rows = await this.prisma.pushDevice.findMany({
+      where: { appFlavor },
+      select: { userId: true },
+      distinct: ['userId'],
+      take: 200,
+    });
+    return rows.map((r) => r.userId);
+  }
+
+  async removeUserToken(userId: string, token: string) {
+    return this.prisma.pushDevice.deleteMany({ where: { userId, token } });
   }
 
   async removeToken(token: string) {

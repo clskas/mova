@@ -32,6 +32,7 @@ import {
 } from "@/components/AdminIcons";
 import { DemoBadge } from "@/components/ui";
 import { checkGatewayHealth, fetchAdminSearch } from "@/lib/api";
+import { disableAgentPush } from "@/lib/agent-push";
 import { clearToken, getToken, managedCityFromToken } from "@/lib/auth";
 import {
   navForRole,
@@ -173,7 +174,9 @@ function ShellInner({ children }: { children: React.ReactNode }) {
   const moreNav = useMemo(() => nav.filter((n) => !primaryHrefs.has(n.href)), [nav, primaryHrefs]);
   const menuActive = menuOpen || moreNav.some((n) => (n.href === "/" ? pathname === "/" : pathname.startsWith(n.href)));
 
-  function logout() {
+  async function logout() {
+    // This device must not keep receiving the alerts of the account that leaves (2 s at most).
+    await Promise.race([disableAgentPush().catch(() => undefined), new Promise((r) => setTimeout(r, 2000))]);
     clearToken();
     window.location.href = "/login";
   }

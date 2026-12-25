@@ -32,6 +32,8 @@ export const MOVA_EVENTS = {
   INCIDENT_ESCALATED: 'incident.escalated',
   /** A SOS / incident was closed. */
   INCIDENT_RESOLVED: 'incident.resolved',
+  /** Prepaid electricity: something waits for an Enka agent (push, page closed). */
+  ELECTRICITY_AGENT_ALERT: 'electricity.agent.alert',
 } as const;
 
 export type MovaEventName = (typeof MOVA_EVENTS)[keyof typeof MOVA_EVENTS];
@@ -162,6 +164,18 @@ export interface ServiceStatusUpdatedPayload {
   message?: string;
   /** Message de l'agent dans le chat de la commande (courant) : le toucher ouvre le chat. */
   chat?: boolean;
+}
+
+export interface ElectricityAgentAlertPayload {
+  /** PAID: new order in the queue; TRANSFER: given to [agentUserId]; CHAT: message from the client. */
+  kind: 'PAID' | 'TRANSFER' | 'CHAT';
+  orderId: string;
+  amountLabel: string;
+  cityName: string | null;
+  /** Only this agent is told (transfer, or order already taken). */
+  agentUserId?: string | null;
+  /** Agents attached to another city: they do not see this order. */
+  excludeUserIds?: string[];
 }
 
 export type RentalBookingEventKind = 'NEW_BOOKING' | 'CONFIRMED' | 'CANCELLED' | 'LOGISTICS_ASSIGNED';

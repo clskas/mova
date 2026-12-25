@@ -49,6 +49,29 @@ export class ElectricityAdminController {
     return this.admin.electricityRequest(`/orders?${q}`);
   }
 
+  // Notifications sur l'appareil de l'agent, page fermée (toujours pour son propre compte).
+
+  @Post('push/register')
+  @RequirePermissions(AdminPermission.ELECTRICITY_WRITE)
+  @ApiOperation({ summary: 'Recevoir les alertes de commandes sur cet appareil' })
+  pushRegister(@Request() req: { user: StaffUser }, @Body() body: { token?: string }) {
+    return this.admin.electricityPush('register', req.user.id ?? '', String(body?.token ?? '').slice(0, 4000));
+  }
+
+  @Post('push/unregister')
+  @RequirePermissions(AdminPermission.ELECTRICITY_READ)
+  @ApiOperation({ summary: 'Ne plus recevoir les alertes sur cet appareil' })
+  pushUnregister(@Request() req: { user: StaffUser }, @Body() body: { token?: string }) {
+    return this.admin.electricityPush('unregister', req.user.id ?? '', String(body?.token ?? '').slice(0, 4000));
+  }
+
+  @Post('push/test')
+  @RequirePermissions(AdminPermission.ELECTRICITY_WRITE)
+  @ApiOperation({ summary: 'Envoyer une alerte de test sur mes appareils' })
+  pushTest(@Request() req: { user: StaffUser }) {
+    return this.admin.electricityPush('test', req.user.id ?? '');
+  }
+
   @Get('summary')
   @RequirePermissions(AdminPermission.ELECTRICITY_READ)
   @ApiOperation({ summary: 'Point de caisse du jour' })

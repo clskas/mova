@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useAdmin } from "@/components/AdminProvider";
 import { AuthenticatedMedia } from "@/components/AuthenticatedMedia";
+import { AgentPushCard } from "@/components/AgentPushCard";
 import { SoundAlertHost } from "@/components/SoundAlertHost";
 import { ElectricityCityStats } from "@/components/ElectricityCityStats";
 import { notifyPartnerAlert } from "@/lib/sound-alerts";
@@ -242,6 +243,7 @@ export default function CourantEnkaPage() {
       />
 
       {!readOnly ? <SoundAlertHost what="nouvelles commandes de courant et les messages des clients" /> : null}
+      {!readOnly ? <AgentPushCard /> : null}
 
       {agentCityName ? (
         <p className="rounded-xl bg-indigo-50 px-4 py-2 text-sm text-indigo-900">

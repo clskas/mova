@@ -1,4 +1,5 @@
 import {
+  AdminPermission,
   DEFAULT_SOS_SMS_CONFIG,
   normalizeSosSmsConfig,
   type SosSmsConfig,
@@ -24,6 +25,20 @@ export async function fetchAuthUserBrief(userId: string): Promise<UserBrief | nu
     return { name: name || undefined, phone: user.phone, language: normalizeAppLanguage(user.language) };
   } catch {
     return null;
+  }
+}
+
+/** Active staff account that still has the right to handle Enka orders (false when unreachable). */
+export async function canHandleElectricity(userId: string): Promise<boolean> {
+  try {
+    const res = await fetch(serviceUrl('auth', `/internal/users/${encodeURIComponent(userId)}`), {
+      headers: { 'x-internal-api-key': INTERNAL_API_KEY },
+    });
+    if (!res.ok) return false;
+    const u = (await res.json()) as { status?: string; effectivePermissions?: string[] };
+    return u.status === 'ACTIVE' && (u.effectivePermissions ?? []).includes(AdminPermission.ELECTRICITY_WRITE);
+  } catch {
+    return false;
   }
 }
 

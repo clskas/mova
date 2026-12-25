@@ -451,6 +451,13 @@ envVarGroups:
         sync: false
       - key: FCM_PROJECT_ID
         value: senga-6ffda
+      # Web Push (browser notifications: Enka agents, SENGA Partner, SENGA Location)
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        value: https://senga.afri-soft.com
       # In-app update banners: source of truth is
       # services/ride-service/src/public/mobile-store-version.json (CI after Play).
       # Do NOT pin MOBILE_*_VERSION / VERSION_CODE here — a stale blueprint value

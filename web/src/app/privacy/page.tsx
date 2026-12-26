@@ -33,13 +33,13 @@ export default async function PrivacyPage() {
             Politique de Confidentialité — SENGA RDC
           </h1>
           <p>
-            <strong>Dernière mise à jour :</strong> 12 juin 2026
+            <strong>Dernière mise à jour :</strong> 26 décembre 2026
             <br />
-            <strong>Responsable du traitement :</strong> SENGA SARL, Kinshasa, RDC
+            <strong>Responsable du traitement :</strong> AFRISOFT SARL, Beni, RDC
             <br />
             <strong>DPO :</strong>{" "}
-            <a className="text-[var(--mova-violet)] underline" href="mailto:privacy@mova.cd">
-              privacy@mova.cd
+            <a className="text-[var(--mova-violet)] underline" href="mailto:dev@afri-soft.com">
+              dev@afri-soft.com
             </a>
           </p>
         </header>
@@ -229,10 +229,10 @@ export default async function PrivacyPage() {
           </ul>
           <p>
             Pour exercer vos droits :{" "}
-            <a className="text-[var(--mova-violet)] underline" href="mailto:privacy@mova.cd">
-              <strong>privacy@mova.cd</strong>
+            <a className="text-[var(--mova-violet)] underline" href="mailto:dev@afri-soft.com">
+              <strong>dev@afri-soft.com</strong>
             </a>{" "}
-            ou WhatsApp +243 900 000 000.
+            ou WhatsApp +243 973382808.
           </p>
         </section>
 
@@ -254,15 +254,7 @@ export default async function PrivacyPage() {
         </section>
 
         <section className="space-y-3">
-          <h2 className="text-xl font-semibold">10. Transferts internationaux</h2>
-          <p>
-            Les données sont hébergées prioritairement en Afrique. Tout transfert hors RDC
-            fait l&apos;objet de garanties appropriées.
-          </p>
-        </section>
-
-        <section className="space-y-3">
-          <h2 className="text-xl font-semibold">11. Modifications</h2>
+          <h2 className="text-xl font-semibold">10. Modifications</h2>
           <p>
             Cette politique peut être mise à jour. La date de dernière révision est indiquée
             en tête de document. Les modifications substantielles seront notifiées dans
@@ -271,7 +263,7 @@ export default async function PrivacyPage() {
         </section>
 
         <section className="space-y-3">
-          <h2 className="text-xl font-semibold">12. Contact</h2>
+          <h2 className="text-xl font-semibold">11. Contact</h2>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
@@ -286,9 +278,9 @@ export default async function PrivacyPage() {
                   <td className="py-2">
                     <a
                       className="text-[var(--mova-violet)] underline"
-                      href="mailto:privacy@mova.cd"
+                      href="mailto:dev@afri-soft.com"
                     >
-                      privacy@mova.cd
+                      dev@afri-soft.com
                     </a>
                   </td>
                 </tr>
@@ -297,19 +289,19 @@ export default async function PrivacyPage() {
                   <td className="py-2">
                     <a
                       className="text-[var(--mova-violet)] underline"
-                      href="mailto:support@mova.cd"
+                      href="mailto:dev@afri-soft.com"
                     >
-                      support@mova.cd
+                      dev@afri-soft.com
                     </a>
                   </td>
                 </tr>
                 <tr className="border-b border-black/10">
                   <td className="py-2 pr-3">WhatsApp</td>
-                  <td className="py-2">+243 900 000 000</td>
+                  <td className="py-2">+243 973382808</td>
                 </tr>
                 <tr>
                   <td className="py-2 pr-3">Adresse</td>
-                  <td className="py-2">Kinshasa, République Démocratique du Congo</td>
+                  <td className="py-2">AFRISOFT SARL, 13, avenue Mbutsi, Quartier Matonge, Commune Mulekera, Beni, Nord-Kivu, RDC</td>
                 </tr>
               </tbody>
             </table>

@@ -113,7 +113,7 @@ export default function AccountDeletionPage() {
         </section>
 
         <footer className="border-t border-black/10 pt-6 text-sm text-black/60">
-          SENGA · AfriSoft · Kinshasa, RDC ·{" "}
+          SENGA · AFRISOFT SARL · Beni, RDC ·{" "}
           <Link href="/support" className="text-[var(--mova-violet)] underline">
             Support
           </Link>

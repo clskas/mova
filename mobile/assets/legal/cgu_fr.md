@@ -1,7 +1,7 @@
 # Conditions Générales d'Utilisation — SENGA RDC
 
-**Dernière mise à jour :** 08 Août 2026
-**Éditeur :** Afrisoft SARL, Beni, RDC
+**Dernière mise à jour :** 26 décembre 2026
+**Éditeur :** AFRISOFT SARL, Beni, RDC
 
 ## 1. Objet
 
@@ -96,4 +96,4 @@ Les présentes CGU sont soumises au **droit congolais**. Tout litige relève de 
 |-------|-------------|
 | Support WhatsApp | +243 971163574|
 | E-mail | dev@afri-soft.com |
-| Adresse | Kinshasa, RDC |
+| Adresse | AFRISOFT SARL, 13, avenue Mbutsi, Quartier Matonge, Commune Mulekera, Beni, Nord-Kivu, RDC |

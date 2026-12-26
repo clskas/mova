@@ -1,6 +1,7 @@
 import { LegalDocumentsService } from './legal-documents.service';
 import { MovaHttpException } from '@mova/shared';
-import { DEFAULT_CGU_TITLE } from './legal-cgu.default';
+import { DEFAULT_CGU_BODY, DEFAULT_CGU_TITLE } from './legal-cgu.default';
+import { DEFAULT_PRIVACY_BODY } from './legal-privacy.default';
 
 describe('LegalDocumentsService', () => {
   const prisma = {
@@ -43,6 +44,12 @@ describe('LegalDocumentsService', () => {
     expect(published.source).toBe('fallback');
     expect(published.title).toBe(DEFAULT_CGU_TITLE);
     expect(published.body.length).toBeGreaterThan(100);
+  });
+
+  it.each([DEFAULT_CGU_BODY, DEFAULT_PRIVACY_BODY])('nomme la société et son siège', (body) => {
+    expect(body).toContain('AFRISOFT SARL, Beni, RDC');
+    expect(body).toContain('13, avenue Mbutsi');
+    expect(body).not.toMatch(/SENGA SARL|Nyamwisi|Adresse \| Kinshasa/);
   });
 
   it('refuse une CGU sans version', async () => {

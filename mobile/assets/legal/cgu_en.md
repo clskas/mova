@@ -2,8 +2,8 @@
 
 > **Translation for information only.** This English version is provided for convenience. The French version of these Terms of Use is the only legally binding version; in case of any difference, the French version prevails.
 
-**Last updated:** 8 August 2026  
-**Publisher:** Afrisoft SARL, Beni, DRC
+**Last updated:** 26 December 2026  
+**Publisher:** AFRISOFT SARL, Beni, DRC
 
 ## 1. Purpose
 
@@ -98,4 +98,4 @@ These Terms are governed by **Congolese law**. Any dispute falls under the exclu
 |---------|---------|
 | WhatsApp support | +243 971163574 |
 | Email | dev@afri-soft.com |
-| Address | Kinshasa, DRC |
+| Address | AFRISOFT SARL, 13 Mbutsi Avenue, Quartier Matonge, Commune Mulekera, Beni, North Kivu, DRC |

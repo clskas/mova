@@ -763,6 +763,15 @@ describe('DeliveriesService', () => {
     expect(prisma.restaurant.delete).not.toHaveBeenCalled();
   });
 
+  describe('upsertRestaurant', () => {
+    it('ignore le champ city (absent de la table restaurants)', async () => {
+      (prisma.restaurant.create as jest.Mock).mockResolvedValue({ id: 'r1' });
+      await service.upsertRestaurant(null, { name: 'Boutique', city: 'Butembo', lat: 0.14, lng: 29.29 });
+      const arg = (prisma.restaurant.create as jest.Mock).mock.calls[0][0];
+      expect(arg.data).toEqual({ name: 'Boutique', lat: 0.14, lng: 29.29 });
+    });
+  });
+
   describe('listForAdmin (filtres admin Livraisons)', () => {
     it('un statut de courses/commissions ne fait pas planter la liste : aucune livraison', async () => {
       await expect(service.listForAdmin({ status: 'ASSIGNED' })).resolves.toEqual([]);

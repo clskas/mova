@@ -1,7 +1,8 @@
 name: Hetzner Apps Monitor
 
 # Toutes les 15 minutes : santé de Reserva, CongoWash, SafeAlert, Kasa et KongoImmo (serveur Hetzner
-# afrisoft-apps-1). Panne → ouvre (ou complète) une issue « incident-hetzner » :
+# afrisoft-apps-1) et du Compte AfriSoft (serveur afrisoft-compte-1 : service, SMS, disque, sauvegarde).
+# Panne → ouvre (ou complète) une issue « incident-hetzner » :
 # GitHub prévient le propriétaire par e-mail / appli mobile. Rétabli → l'issue est fermée.
 
 on:
@@ -36,6 +37,7 @@ jobs:
             "Kasa|https://kasa.afri-soft.com/api/health|\"ok\":true"
             "KongoImmo API|https://kongoimmo-api.afri-soft.com/health|\"database\":\"up\""
             "KongoImmo site|https://kongoimmo.afri-soft.com/|<html"
+            "Compte AfriSoft|https://compte.afri-soft.com/sante|\"sante\":\"ok\""
           )
           run_checks() {
             : > report.txt; local bad=0
@@ -73,7 +75,7 @@ jobs:
           if [ -n "$open" ]; then
             gh issue comment "$open" --body "$body"
           else
-            gh issue create --title "🚨 App Hetzner en panne (Reserva / CongoWash / SafeAlert / Kasa / KongoImmo)" --label incident-hetzner --body "$body"
+            gh issue create --title "🚨 App Hetzner en panne (Reserva / CongoWash / SafeAlert / Kasa / KongoImmo / Compte AfriSoft)" --label incident-hetzner --body "$body"
           fi
           exit 1
 

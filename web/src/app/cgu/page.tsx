@@ -33,9 +33,9 @@ export default async function CguPage() {
             Conditions Générales d&apos;Utilisation — SENGA RDC
           </h1>
           <p>
-            <strong>Dernière mise à jour :</strong> 12 juin 2026
+            <strong>Dernière mise à jour :</strong> 26 décembre 2026
             <br />
-            <strong>Éditeur :</strong> SENGA SARL, Kinshasa, RDC
+            <strong>Éditeur :</strong> AFRISOFT SARL, Beni, RDC
           </p>
         </header>
 
@@ -117,8 +117,8 @@ export default async function CguPage() {
           <p>
             Vous êtes responsable de la confidentialité de votre code OTP et de votre
             appareil. Signalez immédiatement toute utilisation non autorisée à{" "}
-            <a className="text-[var(--mova-violet)] underline" href="mailto:support@mova.cd">
-              support@mova.cd
+            <a className="text-[var(--mova-violet)] underline" href="mailto:dev@afri-soft.com">
+              dev@afri-soft.com
             </a>
             .
           </p>
@@ -231,22 +231,22 @@ export default async function CguPage() {
               <tbody>
                 <tr className="border-b border-black/10">
                   <td className="py-2 pr-3">Support WhatsApp</td>
-                  <td className="py-2">+243 900 000 000</td>
+                  <td className="py-2">+243 971163574</td>
                 </tr>
                 <tr className="border-b border-black/10">
                   <td className="py-2 pr-3">E-mail</td>
                   <td className="py-2">
                     <a
                       className="text-[var(--mova-violet)] underline"
-                      href="mailto:support@mova.cd"
+                      href="mailto:dev@afri-soft.com"
                     >
-                      support@mova.cd
+                      dev@afri-soft.com
                     </a>
                   </td>
                 </tr>
                 <tr>
                   <td className="py-2 pr-3">Adresse</td>
-                  <td className="py-2">Kinshasa, RDC</td>
+                  <td className="py-2">AFRISOFT SARL, 13, avenue Mbutsi, Quartier Matonge, Commune Mulekera, Beni, Nord-Kivu, RDC</td>
                 </tr>
               </tbody>
             </table>

@@ -2,8 +2,8 @@
 
 > **Translation for information only.** This English version is provided for convenience. The French version of this Privacy Policy is the only legally binding version; in case of any difference, the French version prevails.
 
-**Last updated:** 12 June 2026  
-**Data controller:** SENGA SARL, Beni, DRC  
+**Last updated:** 26 December 2026  
+**Data controller:** AFRISOFT SARL, Beni, DRC  
 **DPO:** dev@afri-soft.com
 
 ## 1. Introduction
@@ -109,4 +109,4 @@ This policy may be updated. The date of the last revision is shown at the top of
 | DPO | dev@afri-soft.com |
 | Support | dev@afri-soft.com |
 | WhatsApp | +243 973382808 |
-| Address | Afri‑Soft SARL, Boulevard Nyamwisi N°96, Quartier Matonge, Commune Mulekera, Beni, North Kivu, DRC |
+| Address | AFRISOFT SARL, 13 Mbutsi Avenue, Quartier Matonge, Commune Mulekera, Beni, North Kivu, DRC |

@@ -4,8 +4,8 @@ export const DEFAULT_PRIVACY_VERSION = '1.0';
 export const DEFAULT_PRIVACY_TITLE = "Politique de Confidentialité — SENGA RDC";
 export const DEFAULT_PRIVACY_BODY = `# Politique de Confidentialité — SENGA RDC
 
-**Dernière mise à jour :** 12 juin 2026  
-**Responsable du traitement :** SENGA SARL, Beni, RDC  
+**Dernière mise à jour :** 26 décembre 2026  
+**Responsable du traitement :** AFRISOFT SARL, Beni, RDC  
 **DPO :** dev@afri-soft.com
 
 ## 1. Introduction
@@ -111,5 +111,5 @@ Cette politique peut être mise à jour. La date de dernière révision est indi
 | DPO | dev@afri-soft.com |
 | Support | dev@afri-soft.com |
 | WhatsApp | +243 973382808 |
-| Adresse | Afri‑Soft SARL, Boulevard Nyamwisi N°96, Quartier Matonge, Commune Mulekera, Beni, Nord‑Kivu, RDC |
+| Adresse | AFRISOFT SARL, 13, avenue Mbutsi, Quartier Matonge, Commune Mulekera, Beni, Nord-Kivu, RDC |
 `;

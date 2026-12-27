@@ -247,6 +247,28 @@ describe('DeliveriesService', () => {
     expect(data[0].minMenuPriceCdf).toBe(25000);
   });
 
+  it('ne montre pas les données privées du commerce aux clients', async () => {
+    commission.get.mockResolvedValue({ platformPercent: 0 });
+    const secret = {
+      ownerUserId: 'o1', nif: 'NIF-1', rccm: 'RCCM-1', payoutProvider: 'ORANGE', payoutPhone: '+243890000000',
+      kycNotes: 'note interne', activationPinVerifiedAt: new Date(), usdToCdfRate: 2500, stockAlertThreshold: 5,
+    };
+    const row = {
+      id: 'r1', name: 'Chez Flore', cuisine: 'Pizza', address: 'Gombe', lat: -4.31, lng: 15.3, rating: 4,
+      isActive: true, isAcceptingOrders: true, kycStatus: 'APPROVED',
+      menuItems: [{ name: 'Pizza', unitPriceCdf: 23000 }], ...secret,
+    };
+    prisma.restaurant.findUnique.mockResolvedValue(row);
+    prisma.restaurant.findMany.mockResolvedValue([row]);
+    const detail = await service.getRestaurant('r1');
+    const { data } = await service.listRestaurants(-4.32, 15.31);
+    for (const shown of [detail, data[0]]) {
+      expect(shown).toMatchObject({ id: 'r1', name: 'Chez Flore', address: 'Gombe' });
+      expect(shown.menuItems).toHaveLength(1);
+      for (const key of [...Object.keys(secret), 'kycStatus']) expect(shown).not.toHaveProperty(key);
+    }
+  });
+
   it('refuse un restaurant non validé par SENGA', async () => {
     prisma.restaurant.findUnique.mockResolvedValue({
       id: 'r-pending',

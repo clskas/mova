@@ -4,6 +4,7 @@ import { Prisma, PartnerKycStatus, RentalInquiryStatus, RentalLogisticsMode, Ren
 import { parseDayBoundary, MARKET_RDC, MOVA_EVENTS, MovaErrorCode, MovaHttpException, canCancelRentalBooking, formatCdf, formatRentalRemaining, isRentalCancelBlockedByStatus, shouldChargeGpsAddOn, vehicleHasBuiltInGps, type RentalBookingEventKind, resolveVehiclePhotos, vehiclePhotoList } from '@mova/shared';
 import { RedisService, isDualCurrencyEnabled, usdToCdf } from '@mova/shared';
 import { parsePartnerUsdRate, partnerUsdRate } from '../common/partner-usd-rate';
+import { publicBookedVehicle } from '../common/public-shop.util';
 import { fetchAuthUserBrief } from '../common/internal-lookup.util';
 import { fetchServicePaymentStatus } from '../common/payment-status.util';
 import { refundEscrow, releaseEscrowPayout } from '../common/escrow.util';
@@ -1028,6 +1029,10 @@ export class RentalService {
           : 'Total à payer';
     return {
       ...inquiry,
+      // The owner's phone reaches the customer through ownerContactPhone, once confirmed.
+      ...(inquiry.vehicle && audience !== 'owner' && audience !== 'admin'
+        ? { vehicle: publicBookedVehicle(inquiry.vehicle) }
+        : {}),
       type: 'RENTAL',
       ...this.mapLogisticsFields(inquiry),
       priceCdf: grossCdf,

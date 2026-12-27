@@ -1,4 +1,5 @@
 import { effectiveUsdRate } from '../common/partner-usd-rate';
+import { publicShop } from '../common/public-shop.util';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { DeliveryStatus, DeliveryType, PartnerKycStatus, PartnerKycSubject, Prisma, SurchargeType, TrackingReferenceType, VehicleType, WeightCategory, CommissionServiceType } from '@prisma/client';
 import { dayRangeFilter, driverEligibleForParcelWeight, driverFitsParcelVehicle, isParcelVehicleAllowed, parcelVehicleOptions, recommendedParcelVehicle, PARCEL_VEHICLE_LABELS, PARCEL_VEHICLE_FALLBACK_FACTOR, type ParcelVehicleType, INTERNAL_API_KEY, MOVA_EVENTS, MovaErrorCode, MovaHttpException, canCancelDelivery, estimateTripDurationMin, formatCdf, normalizeVehicleType, resolveCityFromCoords, serviceUrl, VehicleTypeValue, checklistSatisfiesJobsGate, JOBS_GATE_RESTAURANT_KYC_TYPES } from '@mova/shared';
@@ -1149,7 +1150,7 @@ export class DeliveriesService {
     const menu = await this.publicMenuItemsMarkedUp(restaurant);
     const foodMarkupPercent = await this.foodMarkupPercent();
     return {
-      ...restaurant,
+      ...publicShop(restaurant),
       menuItems: menu,
       menu,
       foodMarkupPercent,
@@ -1428,7 +1429,7 @@ export class DeliveriesService {
           deliveryEtaMin = Math.max(20, travelMin + 15);
         }
         return {
-          ...r,
+          ...publicShop(r),
           menuItems,
           foodMarkupPercent,
           deliveryEtaMin,

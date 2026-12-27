@@ -321,6 +321,27 @@ describe('RentalService', () => {
     expect(result.canCancel).toBe(true);
   });
 
+  it('cache le téléphone du propriétaire tant que la location n’est pas confirmée', async () => {
+    const { start, end } = futureDates(2);
+    const row = {
+      id: 'r1', userId: 'user-1', vehicleId: 'v1', vehicleType: 'SUV', startDate: start, endDate: end,
+      rentalPeriod: 'DAILY', estimatedPriceCdf: 300000, totalCdf: 300000, logisticsMode: 'SELF_PASSENGER',
+      driverId: null, createdAt: new Date(), updatedAt: new Date(),
+      vehicle: { ...baseVehicle, ownerUserId: 'o1', approvalStatus: 'APPROVED' },
+    };
+    prisma.rentalInquiry.findUnique.mockResolvedValue({ ...row, status: 'PENDING' });
+    const pending = await service.get('r1', 'user-1');
+    expect(pending.ownerContactPhone).toBeNull();
+    expect(pending.vehicle).toMatchObject({ id: 'v1', name: 'Toyota RAV4' });
+    expect(JSON.stringify(pending)).not.toContain(baseVehicle.ownerContactPhone);
+    expect(pending.vehicle).not.toHaveProperty('ownerUserId');
+
+    prisma.rentalInquiry.findUnique.mockResolvedValue({ ...row, status: 'CONFIRMED' });
+    const confirmed = await service.get('r1', 'user-1');
+    expect(confirmed.ownerContactPhone).toBe(baseVehicle.ownerContactPhone);
+    expect(confirmed.vehicle).not.toHaveProperty('ownerContactPhone');
+  });
+
   it('indique canCancel false quand la location est en cours', async () => {
     const { start, end } = futureDates(2);
     prisma.rentalInquiry.findUnique.mockResolvedValue({

@@ -171,14 +171,21 @@ export class ClientAppsConfigService implements OnModuleInit, OnModuleDestroy {
     return this.getAdmin();
   }
 
-  /** Rental vehicles priced in dollars follow a new dollar rate (FC rate recomputed, rounded up). */
+  /**
+   * Rental vehicles priced in dollars follow a new dollar rate (FC rate recomputed, rounded up),
+   * except those of partners who set their own rate.
+   */
   private async syncDollarRentalRates(previousRate: number) {
     const rate = this.config.currency.usdToCdfRate;
     if (!(rate > 0) || rate === previousRate) return;
     try {
       const n = await this.prisma.$executeRaw`
         UPDATE "rental_vehicles" SET "dailyRateCdf" = CEIL("dailyRateUsd" * ${rate})::int
-        WHERE "dailyRateUsd" IS NOT NULL AND "dailyRateUsd" > 0`;
+        WHERE "dailyRateUsd" IS NOT NULL AND "dailyRateUsd" > 0
+          AND NOT EXISTS (
+            SELECT 1 FROM "rental_partner_profiles" p
+            WHERE p."userId" = "rental_vehicles"."ownerUserId" AND p."usdToCdfRate" > 0
+          )`;
       if (n) this.logger.log(`Dollar rate ${rate}: ${n} rental vehicle rate(s) updated`);
     } catch (e) {
       this.logger.warn(`Dollar rental rates not updated: ${e instanceof Error ? e.message : e}`);

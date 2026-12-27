@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateIf } from 'class-validator';
 
 export class UpdateRentalBusinessDto {
   @ApiPropertyOptional() @IsOptional() @IsString() businessName?: string;
@@ -11,6 +11,13 @@ export class UpdateRentalBusinessDto {
   @IsOptional()
   @IsBoolean()
   completeSetup?: boolean;
+}
+
+export class UpdateRentalUsdRateDto {
+  @ApiProperty({ example: 2350, nullable: true, description: 'FC pour 1 $ (500 à 20 000), ou null pour suivre le taux SENGA' })
+  @ValidateIf((o: { rateCdfPerUsd: unknown }) => o.rateCdfPerUsd !== null)
+  @IsNumber()
+  rateCdfPerUsd!: number | null;
 }
 
 export class CreatePartnerVehicleDto {

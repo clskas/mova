@@ -12,6 +12,7 @@ import {
   type MenuOptionGroup,
   type MenuSize,
 } from "@/lib/api";
+import { DUAL_CURRENCY_OFF, fetchMyDualCurrency, formatUsd, usdToCdf, type DualCurrency } from "@/lib/currency";
 import { toUserErrorMessage } from "@/lib/user-messages";
 import { ImageSourcePicker } from "@/components/ImageSourcePicker";
 import { NumberField } from "@/components/NumberField";
@@ -38,6 +39,17 @@ function emptyGroup(): MenuOptionGroup {
 export default function MenuPage() {
   const [items, setItems] = useState<MenuItem[]>([]);
   const [draft, setDraft] = useState<MenuItem>(emptyDraft);
+  const [fx, setFx] = useState<DualCurrency>(DUAL_CURRENCY_OFF);
+  useEffect(() => {
+    let cancelled = false;
+    void fetchMyDualCurrency().then((v) => {
+      if (!cancelled) setFx(v);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const draftInUsd = fx.enabled && draft.priceUsd != null;
   const [editIndex, setEditIndex] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -121,7 +133,9 @@ export default function MenuPage() {
       setError("Nom du plat requis");
       return;
     }
-    if (!draft.unitPriceCdf || draft.unitPriceCdf <= 0) {
+    const usd = draftInUsd ? Math.round(Number(draft.priceUsd) * 100) / 100 : 0;
+    const unitPriceCdf = draftInUsd ? usdToCdf(usd, fx.usdToCdfRate) : Math.round(draft.unitPriceCdf);
+    if (!unitPriceCdf || unitPriceCdf <= 0) {
       setError("Prix invalide");
       return;
     }
@@ -146,7 +160,8 @@ export default function MenuPage() {
     const next: MenuItem = {
       ...draft,
       name,
-      unitPriceCdf: Math.round(draft.unitPriceCdf),
+      priceUsd: draftInUsd ? usd : undefined,
+      unitPriceCdf,
       sizes: sizes.length ? sizes : undefined,
       optionGroups: optionGroups.length ? optionGroups : undefined,
       options: optionGroups.length
@@ -254,16 +269,50 @@ export default function MenuPage() {
               placeholder="Ex. Poulet moambe"
             />
           </label>
-          <label className="block text-sm">
-            <span className="text-gray-600">Prix de base (FC)</span>
-            <NumberField
-              min={100}
-              emptyAsNull={false}
-              className="mt-1 w-full rounded-xl border p-3"
-              value={draft.unitPriceCdf}
-              onChange={(n) => setDraft({ ...draft, unitPriceCdf: n == null ? 0 : Math.round(n) })}
-            />
-          </label>
+          {fx.enabled && (
+            <label className="block text-sm">
+              <span className="text-gray-600">Monnaie du prix</span>
+              <select
+                data-testid="dish-price-currency"
+                className="mt-1 w-full rounded-xl border p-3 bg-white"
+                value={draftInUsd ? "USD" : "CDF"}
+                onChange={(e) =>
+                  setDraft({ ...draft, priceUsd: e.target.value === "USD" ? (draft.priceUsd ?? 1) : undefined })
+                }
+              >
+                <option value="CDF">Francs congolais (FC)</option>
+                <option value="USD">Dollars américains ($)</option>
+              </select>
+            </label>
+          )}
+          {draftInUsd ? (
+            <label className="block text-sm">
+              <span className="text-gray-600">Prix de base ($)</span>
+              <NumberField
+                min={0.01}
+                step="0.01"
+                emptyAsNull={false}
+                className="mt-1 w-full rounded-xl border p-3"
+                value={draft.priceUsd ?? 0}
+                onChange={(n) => setDraft({ ...draft, priceUsd: n == null ? 0 : n })}
+              />
+              <span className="text-xs text-gray-500">
+                Soit {formatCdf(usdToCdf(Number(draft.priceUsd ?? 0), fx.usdToCdfRate))} au taux de 1 $ ={" "}
+                {formatCdf(fx.usdToCdfRate)}, à régler dans Paramètres. Tailles et suppléments restent en FC.
+              </span>
+            </label>
+          ) : (
+            <label className="block text-sm">
+              <span className="text-gray-600">Prix de base (FC)</span>
+              <NumberField
+                min={100}
+                emptyAsNull={false}
+                className="mt-1 w-full rounded-xl border p-3"
+                value={draft.unitPriceCdf}
+                onChange={(n) => setDraft({ ...draft, unitPriceCdf: n == null ? 0 : Math.round(n) })}
+              />
+            </label>
+          )}
         </div>
         <label className="block text-sm">
           <span className="text-gray-600">Description (optionnel)</span>
@@ -476,7 +525,10 @@ export default function MenuPage() {
                     <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded shrink-0">Indispo.</span>
                   )}
                 </div>
-                <p className="text-[#6C63FF] text-sm font-medium">{formatCdf(item.unitPriceCdf)}</p>
+                <p className="text-[#6C63FF] text-sm font-medium">
+                  {item.priceUsd ? `${formatUsd(item.priceUsd)} · ` : ""}
+                  {formatCdf(item.unitPriceCdf)}
+                </p>
                 {item.description && <p className="text-xs text-gray-500 mt-1 line-clamp-2">{item.description}</p>}
                 {(item.sizes?.length || item.optionGroups?.length || item.options?.length) ? (
                   <p className="text-[11px] text-gray-500 mt-1">

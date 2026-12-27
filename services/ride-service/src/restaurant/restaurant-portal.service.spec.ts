@@ -57,6 +57,53 @@ describe('RestaurantPortalService', () => {
     prisma.restaurant.findFirst.mockResolvedValue({ ...restaurant });
   });
 
+  describe('taux du dollar de la boutique', () => {
+    const currency = { usdToCdfRate: 2300, dualCurrency: { resto: true } };
+    const withRates = new RestaurantPortalService(
+      prisma as never,
+      redis as never,
+      uploads as never,
+      partnerBilling as never,
+      deliveries as never,
+      partnerKyc as never,
+      { get: () => ({ currency }) } as never,
+    );
+    const shop = {
+      ...restaurant,
+      kycStatus: PartnerKycStatus.APPROVED,
+      menuItems: [
+        { name: 'Pizza', priceUsd: 10, unitPriceCdf: 23000 },
+        { name: 'Fufu', unitPriceCdf: 5000 },
+      ],
+    };
+
+    it('enregistre le taux, puis revient au taux SENGA avec null', async () => {
+      prisma.restaurant.update.mockImplementation(async ({ data }: { data: object }) => ({ ...shop, ...data }));
+      await expect(withRates.setUsdRate('owner-1', 2500)).resolves.toEqual({
+        own: 2500, senga: 2300, effective: 2500, enabled: true,
+      });
+      expect(prisma.restaurant.update).toHaveBeenCalledWith({ where: { id: 'resto-1' }, data: { usdToCdfRate: 2500 } });
+      await expect(withRates.setUsdRate('owner-1', null)).resolves.toMatchObject({ own: null, effective: 2300 });
+    });
+
+    it('refuse un taux impossible sans rien enregistrer', async () => {
+      await expect(withRates.setUsdRate('owner-1', 25)).rejects.toBeInstanceOf(MovaHttpException);
+      expect(prisma.restaurant.update).not.toHaveBeenCalled();
+    });
+
+    it('affiche et enregistre les prix en dollars au taux de la boutique', async () => {
+      const owned = { ...shop, usdToCdfRate: 2500 };
+      deliveries.ensureRestaurantForOwner.mockResolvedValue(owned);
+      prisma.restaurant.findFirst.mockResolvedValue(owned);
+      const menu = await withRates.getMenu('owner-1');
+      expect(menu.menuItems.map((i) => i.unitPriceCdf)).toEqual([25000, 5000]);
+
+      prisma.restaurant.update.mockImplementation(async ({ data }: { data: object }) => ({ ...owned, ...data }));
+      const saved = await withRates.updateMenu('owner-1', { menuItems: [{ name: 'Pizza', priceUsd: 4, unitPriceCdf: 1 }] as never });
+      expect(saved.menuItems[0]).toMatchObject({ priceUsd: 4, unitPriceCdf: 10000 });
+    });
+  });
+
   it('refuse de publier le menu si le KYC n\'est pas validé', async () => {
     await expect(
       service.updateMenu('owner-1', {

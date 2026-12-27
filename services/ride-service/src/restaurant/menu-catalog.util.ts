@@ -242,13 +242,16 @@ export function flattenMenuItems(raw: unknown, usdToCdfRate?: number): MenuCatal
  * FC price stays; an item with no FC price at all is left out (it cannot be sold).
  */
 export function applyUsdRateToItems(items: MenuCatalogItem[], usdToCdfRate: number): MenuCatalogItem[] {
-  return items
-    .map((item) => {
-      if (item.priceUsd == null) return item;
-      const cdf = usdToCdf(item.priceUsd, usdToCdfRate);
-      return cdf > 0 ? { ...item, unitPriceCdf: cdf } : item;
-    })
-    .filter((item) => item.unitPriceCdf > 0);
+  return withUsdRate(items, usdToCdfRate).filter((item) => item.unitPriceCdf > 0);
+}
+
+/** FC prices of dollar-priced items at this rate, without dropping any item (shop portal). */
+export function withUsdRate(items: MenuCatalogItem[], usdToCdfRate: number): MenuCatalogItem[] {
+  return items.map((item) => {
+    if (item.priceUsd == null) return item;
+    const cdf = usdToCdf(item.priceUsd, usdToCdfRate);
+    return cdf > 0 ? { ...item, unitPriceCdf: cdf } : item;
+  });
 }
 
 function normalizeSizeInput(raw: unknown): MenuSizeDto | null {

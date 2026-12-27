@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ConnectionCard } from "@/components/ConnectionCard";
+import { UsdRateCard } from "@/components/UsdRateCard";
 import { GpsCoordButton } from "@/components/GpsCoordButton";
 import { fetchProfile, updateRentalBusiness } from "@/lib/api";
 import { MOVA_CITIES } from "@/lib/mova-cities";
@@ -120,6 +121,7 @@ export default function ParametresPage() {
         </p>
       )}
       <ConnectionCard />
+      <UsdRateCard />
       {loading ? (
         <p className="text-gray-400">Chargement…</p>
       ) : (

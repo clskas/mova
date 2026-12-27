@@ -8,7 +8,11 @@ export function getApiBase() {
   return API_BASE;
 }
 
+/** Dollar rate (FC for 1 $): the partner's own one, else the SENGA one. */
+export type PartnerUsdRate = { own: number | null; senga: number; effective: number; enabled: boolean };
+
 export type PartnerProfile = {
+  usdRate?: PartnerUsdRate;
   userId: string;
   id?: string;
   name?: string;
@@ -156,6 +160,14 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
 
 export function fetchProfile() {
   return apiFetch<PartnerProfile>("/api/rental-partner/profile");
+}
+
+/** null = back to the SENGA rate. */
+export function updateUsdRate(rateCdfPerUsd: number | null) {
+  return apiFetch<PartnerUsdRate>("/api/rental-partner/usd-rate", {
+    method: "PATCH",
+    body: JSON.stringify({ rateCdfPerUsd }),
+  });
 }
 
 export function updateRentalBusiness(data: {

@@ -54,6 +54,15 @@ Le dossier KYC doit être validé avant de publier.
 5. Pour l’âge : cochez **Restriction d’âge** si le produit est réservé aux adultes.
 6. **Publier le catalogue** — visible immédiatement côté passager après enregistrement.
 
+## Taux du dollar
+
+Dans **Paramètres → Taux du dollar**, fixez **votre propre taux** (FC pour 1 $, entre 500 et 20 000). Vos prix en dollars sont aussitôt convertis en francs à ce taux ; les commandes déjà passées gardent leur prix.
+
+- Sans taux personnel, c'est le **taux SENGA** qui s'applique. **Revenir au taux SENGA** efface le vôtre.
+- Pour vendre un plat ou un article en dollars, choisissez **Dollars américains ($)** dans **Monnaie du prix**. Les tailles et suppléments restent en francs.
+- Vos prix saisis en francs ne changent pas.
+- Si le client choisit de payer en dollars, le total en francs est reconverti au **taux SENGA** : le montant en $ peut donc différer un peu de votre prix.
+
 ## Stock
 
 Disponible pour supermarché, pharmacie et boutique.

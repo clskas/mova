@@ -151,13 +151,16 @@ function PhotoLightbox({ src, alt, onClose }: { src: string; alt: string; onClos
   const [big, setBig] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      // La photo peut être ouverte depuis une fiche : Échap ne ferme que la photo.
+      e.stopImmediatePropagation();
+      onClose();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-[100] flex flex-col bg-black/90" role="dialog" aria-modal="true" aria-label={alt}>
+    <div className="fixed inset-0 z-[100] !m-0 flex flex-col bg-black/90" role="dialog" aria-modal="true" aria-label={alt}>
       <div className="flex items-center justify-end gap-4 p-3 text-sm text-white">
         <span className="mr-auto text-white/70">{big ? "Cliquez pour réduire" : "Cliquez sur la photo pour zoomer"}</span>
         <a href={src} target="_blank" rel="noreferrer" className="underline">

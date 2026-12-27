@@ -233,6 +233,20 @@ describe('DeliveriesService', () => {
     expect(result.itemsPartnerSubtotalCdf).toBe(50000);
   });
 
+  it('la liste des boutiques lit le taux de chaque boutique', async () => {
+    commission.get.mockResolvedValue({ platformPercent: 0 });
+    const shop = { name: 'Chez Flore', cuisine: 'Pizza', lat: -4.31, lng: 15.3, rating: 4, ownerUserId: 'o1' };
+    // Like the database: only the selected columns come back.
+    prisma.restaurant.findMany.mockImplementation(async ({ select }: { select: Record<string, boolean> }) =>
+      [{ ...shop, id: 'r1', usdToCdfRate: 2500, menuItems: [{ name: 'Pizza', priceUsd: 10, unitPriceCdf: 23000 }] }].map(
+        (row) => Object.fromEntries(Object.entries(row).filter(([k]) => select[k])),
+      ),
+    );
+    const { data } = await service.listRestaurants(-4.32, 15.31);
+    expect(data[0].menuItems[0].unitPriceCdf).toBe(25000);
+    expect(data[0].minMenuPriceCdf).toBe(25000);
+  });
+
   it('refuse un restaurant non validé par SENGA', async () => {
     prisma.restaurant.findUnique.mockResolvedValue({
       id: 'r-pending',

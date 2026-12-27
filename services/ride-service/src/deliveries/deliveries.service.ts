@@ -88,8 +88,8 @@ type MenuItem = MenuCatalogItem & {
   options?: MenuOption[];
 };
 
-/** What a shop's prices depend on. */
-type ShopMenu = { menuItems: unknown; usdToCdfRate?: number | null };
+/** What a shop's prices depend on. The rate is required: a query that forgets it must not compile. */
+type ShopMenu = { menuItems: unknown; usdToCdfRate: number | null };
 
 @Injectable()
 export class DeliveriesService {
@@ -1363,7 +1363,7 @@ export class DeliveriesService {
       select: {
         id: true, name: true, cuisine: true, address: true, lat: true, lng: true,
         rating: true, imageUrl: true, menuItems: true, promotionLabel: true,
-        commerceType: true, ownerUserId: true,
+        commerceType: true, ownerUserId: true, usdToCdfRate: true,
       },
     });
 

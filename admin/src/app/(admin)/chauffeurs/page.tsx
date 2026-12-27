@@ -1319,7 +1319,8 @@ export default function ChauffeursPage() {
                         key={url}
                         url={url}
                         alt={`Photo engin ${i + 1}`}
-                        className="w-full h-28 object-cover rounded-lg border bg-white"
+                        zoomable
+                        className="w-full h-44 object-contain rounded-lg border bg-white"
                         fallback="Photo indisponible"
                       />
                     ))}
@@ -1328,7 +1329,8 @@ export default function ChauffeursPage() {
                   <AuthenticatedMedia
                     url={selectedVehicle.imageUrl}
                     alt="Photo engin"
-                    className="w-full max-w-xs h-36 object-cover rounded-lg border bg-white"
+                    zoomable
+                    className="min-h-36 min-w-48 max-h-96 max-w-full object-contain rounded-lg border bg-white"
                     fallback="Photo de l'engin non fournie — demandez une mise à jour au chauffeur."
                   />
                 )}
@@ -1478,7 +1480,8 @@ export default function ChauffeursPage() {
                           {v.imageUrl ? (
                             <AuthenticatedMedia
                               url={v.imageUrl}
-                              alt=""
+                              alt="Photo engin"
+                              zoomable
                               className="w-16 h-12 object-cover rounded border shrink-0"
                             />
                           ) : null}

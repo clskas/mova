@@ -32,6 +32,14 @@ describe('Market RDC Config', () => {
     expect(rdcMobileMoneyOperatorMismatchFr('AIRTEL_MONEY', '+243970000001')).toBeNull();
   });
 
+  it('accepts every Airtel prefix, 096 included, and only for Airtel', () => {
+    for (const phone of ['0960000001', '+243970000001', '+243980000001', '+243990000001']) {
+      expect(rdcMobileMoneyOperatorMismatchFr('AIRTEL_MONEY', phone)).toBeNull();
+    }
+    expect(rdcMobileMoneyOperatorMismatchFr('MPESA', '0960000001')).toMatch(/M-Pesa/i);
+    expect(rdcMobileMoneyOperatorMismatchFr('ORANGE_MONEY', '0960000001')).toMatch(/Orange Money/i);
+  });
+
   it('rejects unknown RDC prefixes for a chosen operator (strict MSISDN match)', () => {
     expect(rdcMobileMoneyOperatorMismatchFr('MPESA', '+243900000001')).toMatch(/M-Pesa/i);
     expect(rdcMobileMoneyOperatorMismatchFr('AIRTEL_MONEY', '+243900000001')).toMatch(/Airtel/i);

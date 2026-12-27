@@ -91,8 +91,8 @@ export function PartnerWithdrawPanel({ balanceCdf, walletAvailable = true, onWit
     const prefix = nsn.slice(0, 2);
     const prefixes: Record<string, string[]> = {
       ORANGE_MONEY: ["80", "84", "85", "89"],
-      MPESA: ["81", "82", "83"],
-      AIRTEL_MONEY: ["97", "98", "99"],
+      MPESA: ["81", "82", "83", "86"],
+      AIRTEL_MONEY: ["96", "97", "98", "99"],
     };
     const allowed = prefixes[provider];
     if (!allowed) return null;
@@ -101,9 +101,9 @@ export function PartnerWithdrawPanel({ balanceCdf, walletAvailable = true, onWit
       return "Ce numéro n’est pas un numéro Orange Money (préfixes 80, 84, 85, 89).";
     }
     if (provider === "MPESA") {
-      return "Ce numéro n’est pas un numéro Vodacom M-Pesa (préfixes 81, 82, 83).";
+      return "Ce numéro n’est pas un numéro Vodacom M-Pesa (préfixes 81, 82, 83, 86).";
     }
-    return "Ce numéro n’est pas un numéro Airtel Money (préfixes 97, 98, 99).";
+    return "Ce numéro n’est pas un numéro Airtel Money (préfixes 96, 97, 98, 99).";
   }
 
   async function submitWithdraw() {

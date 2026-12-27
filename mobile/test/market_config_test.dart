@@ -35,4 +35,17 @@ void main() {
       expect(MarketConfig.driverVehicleTypesForRide('VIP'), ['VIP']);
     });
   });
+
+  test('Mobile Money: 096 is an Airtel number', () {
+    for (final phone in ['0960000001', '0970000001', '+243980000001', '+243990000001']) {
+      expect(MarketConfig.mmPrefixMismatchFr('AIRTEL_MONEY', phone), isNull);
+    }
+    expect(MarketConfig.mmPrefixMismatchFr('MPESA', '0960000001'), isNotNull);
+    expect(MarketConfig.mmPrefixMismatchFr('AIRTEL_MONEY', '0810000001'), isNotNull);
+  });
+
+  test('Mobile Money: a prefix the app does not know is left to the server', () {
+    expect(MarketConfig.mmPrefixMismatchFr('AIRTEL_MONEY', '0950000001'), isNull);
+    expect(MarketConfig.mmPrefixMismatchFr('AIRTEL_MONEY', '096'), isNotNull);
+  });
 }

@@ -196,7 +196,7 @@ class MarketConfig {
   static const mmPrefixes = {
     'ORANGE_MONEY': ['80', '84', '85', '89'],
     'MPESA': ['81', '82', '83', '86'],
-    'AIRTEL_MONEY': ['97', '98', '99'],
+    'AIRTEL_MONEY': ['96', '97', '98', '99'],
   };
 
   static const vehicleTypes = [
@@ -353,6 +353,9 @@ class MarketConfig {
     if (prefixes == null) return null;
     final prefix = normalized.substring(4, 6);
     if (prefixes.contains(prefix)) return null;
+    // A prefix this version does not know may be a new one: the server decides, so a new
+    // operator prefix never needs an app update.
+    if (!mmPrefixes.values.any((p) => p.contains(prefix))) return null;
     final list = prefixes.join(', ');
     if (providerId == 'ORANGE_MONEY') {
       return trf('Ce numéro n’est pas un numéro Orange Money (préfixes {list}). Saisissez le numéro de la SIM Orange (80, 84, 85, 89).', {'list': list});

@@ -10,6 +10,7 @@ describe('otp-delivery-stats', () => {
   it('maps RDC prefixes to operators', () => {
     expect(otpOperatorForPhone('+243812345678')).toBe('VODACOM');
     expect(otpOperatorForPhone('+243971234567')).toBe('AIRTEL');
+    expect(otpOperatorForPhone('+243961234567')).toBe('AIRTEL');
     expect(otpOperatorForPhone('+243841234567')).toBe('ORANGE');
     expect(otpOperatorForPhone('0901234567')).toBe('AFRICELL');
     expect(otpOperatorForPhone('+33612345678')).toBe('AUTRE');

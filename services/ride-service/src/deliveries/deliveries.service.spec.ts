@@ -210,6 +210,29 @@ describe('DeliveriesService', () => {
     expect(result.estimatedPriceCdf).toBeGreaterThan(11200);
   });
 
+  it('convertit un prix en dollars au taux de la boutique', async () => {
+    commission.get.mockResolvedValue({ platformPercent: 0 });
+    prisma.restaurant.findUnique.mockResolvedValue({
+      id: 'r1',
+      name: 'Chez Flore',
+      lat: -4.31,
+      lng: 15.3,
+      isActive: true,
+      isAcceptingOrders: true,
+      kycStatus: 'APPROVED',
+      usdToCdfRate: 2500,
+      menuItems: [{ name: 'Pizza', priceUsd: 10, unitPriceCdf: 23000, isAvailable: true }],
+    });
+    const result = await service.estimateFood({
+      restaurantId: 'r1',
+      items: [{ name: 'Pizza', quantity: 2, unitPriceCdf: 1 }],
+      deliveryAddress: 'Gombe',
+      deliveryLat: -4.32,
+      deliveryLng: 15.31,
+    });
+    expect(result.itemsPartnerSubtotalCdf).toBe(50000);
+  });
+
   it('refuse un restaurant non validé par SENGA', async () => {
     prisma.restaurant.findUnique.mockResolvedValue({
       id: 'r-pending',

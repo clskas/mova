@@ -3,6 +3,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { Prisma, PartnerKycStatus, RentalInquiryStatus, RentalLogisticsMode, RentalVehicleApprovalStatus } from '@prisma/client';
 import { parseDayBoundary, MARKET_RDC, MOVA_EVENTS, MovaErrorCode, MovaHttpException, canCancelRentalBooking, formatCdf, formatRentalRemaining, isRentalCancelBlockedByStatus, shouldChargeGpsAddOn, vehicleHasBuiltInGps, type RentalBookingEventKind, resolveVehiclePhotos, vehiclePhotoList } from '@mova/shared';
 import { RedisService, isDualCurrencyEnabled, usdToCdf } from '@mova/shared';
+import { parsePartnerUsdRate, partnerUsdRate } from '../common/partner-usd-rate';
 import { fetchAuthUserBrief } from '../common/internal-lookup.util';
 import { fetchServicePaymentStatus } from '../common/payment-status.util';
 import { refundEscrow, releaseEscrowPayout } from '../common/escrow.util';
@@ -2021,7 +2022,7 @@ export class RentalService {
 
   async createVehicleForOwner(ownerUserId: string, data: Record<string, unknown>) {
     await this.assertRentalPartnerApproved(ownerUserId);
-    const payload = this.normalizeVehicleAdminPayload(this.ownerVehicleInput(data));
+    const payload = await this.vehiclePayload(this.ownerVehicleInput(data), ownerUserId);
     const created = await this.prisma.rentalVehicle.create({
       data: {
         ...payload,
@@ -2039,13 +2040,17 @@ export class RentalService {
     const existing = await this.prisma.rentalVehicle.findFirst({ where: { id, ownerUserId } });
     if (!existing) throw new MovaHttpException(MovaErrorCode.RENTAL_VEHICLE_NOT_FOUND, HttpStatus.NOT_FOUND);
     const input = this.ownerVehicleInput(data);
-    const payload = this.normalizeVehicleAdminPayload(this.withPhotoPatch({ ...existing, ...input }, input));
+    const merged = this.withPhotoPatch({ ...existing, ...input }, input);
+    // The form sends an FC rate without a dollar one when the partner goes back to francs.
+    if (input.dailyRateCdf != null && input.dailyRateUsd == null) merged.dailyRateUsd = null;
+    const payload = await this.vehiclePayload(merged, ownerUserId);
     const isApproved = existing.approvalStatus === RentalVehicleApprovalStatus.APPROVED;
     const updated = await this.prisma.rentalVehicle.update({
       where: { id },
       data: isApproved
         ? {
             dailyRateCdf: payload.dailyRateCdf,
+            dailyRateUsd: payload.dailyRateUsd,
             hourlyRateCdf: payload.hourlyRateCdf ?? null,
             depositCdf: payload.depositCdf,
             imageUrl: payload.imageUrl,
@@ -2084,7 +2089,7 @@ export class RentalService {
       const existing = await this.prisma.rentalVehicle.findUnique({ where: { id } });
       if (!existing) throw new MovaHttpException(MovaErrorCode.RENTAL_VEHICLE_NOT_FOUND, HttpStatus.NOT_FOUND);
       const merged = this.mergeVehicleAdminPayload(existing, data);
-      const payload = this.normalizeVehicleAdminPayload(merged);
+      const payload = await this.vehiclePayload(merged, merged.ownerUserId);
       const updated = await this.prisma.rentalVehicle.update({ where: { id }, data: payload });
       const mapped = this.mapVehicleForAdmin(updated);
       if (updated.ownerUserId) {
@@ -2099,7 +2104,7 @@ export class RentalService {
       }
       return mapped;
     }
-    const payload = this.normalizeVehicleAdminPayload(data);
+    const payload = await this.vehiclePayload(data, data.ownerUserId);
     const created = await this.prisma.rentalVehicle.create({ data: payload });
     const mapped = this.mapVehicleForAdmin(created);
     if (created.ownerUserId) {
@@ -2120,6 +2125,7 @@ export class RentalService {
       city: string;
     seats: number;
     dailyRateCdf: number;
+    dailyRateUsd?: number | null;
     hourlyRateCdf?: number | null;
     depositCdf: number;
       weeklyDiscountPct: number;
@@ -2150,6 +2156,11 @@ export class RentalService {
       city: existing.city,
       seats: existing.seats,
       dailyRateCdf: existing.dailyRateCdf,
+      // Kept through an approval; an admin who types another FC rate replaces the dollar one.
+      dailyRateUsd:
+        patch.dailyRateCdf != null && Number(patch.dailyRateCdf) !== existing.dailyRateCdf
+          ? null
+          : existing.dailyRateUsd ?? null,
       depositCdf: existing.depositCdf,
       weeklyDiscountPct: existing.weeklyDiscountPct,
       rating: existing.rating,
@@ -2225,7 +2236,50 @@ export class RentalService {
     return merged;
   }
 
-  private normalizeVehicleAdminPayload(data: Record<string, unknown>): Prisma.RentalVehicleCreateInput {
+  /** The rate a partner's dollar prices use: their own, else the SENGA one. */
+  usdRateOf(partner: { usdToCdfRate?: number | null } | null) {
+    const cfg = this.clientApps?.get();
+    return partnerUsdRate(
+      partner?.usdToCdfRate,
+      cfg?.currency.usdToCdfRate ?? 0,
+      cfg ? isDualCurrencyEnabled(cfg, 'location') : false,
+    );
+  }
+
+  /** Sets the partner's own rate (null = SENGA rate) and reprices their dollar vehicles. Bookings keep their price. */
+  async setOwnerUsdRate(ownerUserId: string, raw: unknown) {
+    const next = parsePartnerUsdRate(raw);
+    return this.prisma.$transaction(async (tx) => {
+      const partner = await tx.rentalPartnerProfile.update({
+        where: { userId: ownerUserId },
+        data: { usdToCdfRate: next },
+      });
+      const rate = this.usdRateOf(partner);
+      const vehicles = await tx.rentalVehicle.findMany({
+        where: { ownerUserId, dailyRateUsd: { gt: 0 } },
+        select: { id: true, dailyRateUsd: true },
+      });
+      for (const v of vehicles) {
+        const dailyRateCdf = usdToCdf(v.dailyRateUsd ?? 0, rate.effective);
+        if (dailyRateCdf > 0) await tx.rentalVehicle.update({ where: { id: v.id }, data: { dailyRateCdf } });
+      }
+      return rate;
+    });
+  }
+
+  private async vehiclePayload(data: Record<string, unknown>, ownerUserId: unknown) {
+    const inUsd = Number(data.dailyRateUsd) > 0;
+    const partner =
+      inUsd && typeof ownerUserId === 'string' && ownerUserId
+        ? await this.prisma.rentalPartnerProfile.findUnique({ where: { userId: ownerUserId } })
+        : null;
+    return this.normalizeVehicleAdminPayload(data, this.usdRateOf(partner).effective);
+  }
+
+  private normalizeVehicleAdminPayload(
+    data: Record<string, unknown>,
+    usdRate: number,
+  ): Prisma.RentalVehicleCreateInput {
     const name = String(data.name ?? '').trim();
     if (!name) throw new MovaHttpException(MovaErrorCode.VALIDATION_ERROR, undefined, 'Nom du véhicule requis.');
     const category = this.normalizeCategory(String(data.category ?? 'ECONOMY')) ?? 'ECONOMY';
@@ -2237,7 +2291,7 @@ export class RentalService {
         ? Math.round(usdRaw * 100) / 100
         : null;
     const dailyRateCdf =
-      dailyRateUsd != null ? usdToCdf(dailyRateUsd, cfg!.currency.usdToCdfRate) : Number(data.dailyRateCdf ?? 0);
+      dailyRateUsd != null ? usdToCdf(dailyRateUsd, usdRate) : Number(data.dailyRateCdf ?? 0);
     if (!Number.isFinite(dailyRateCdf) || dailyRateCdf <= 0) {
       throw new MovaHttpException(MovaErrorCode.VALIDATION_ERROR, undefined, 'Tarif journalier invalide.');
     }

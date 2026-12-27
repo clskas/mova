@@ -27,6 +27,11 @@ export function applyMarkupToMenuItemPrices<T extends Record<string, unknown>>(
     next.unitPriceCdf = customer;
     if (item.priceCdf != null) next.priceCdf = customer;
   }
+  // The app shows « 11,20 $ ≈ 25 760 FC »: both sides must be what the customer pays.
+  const usd = Number(item.priceUsd ?? 0);
+  if (Number.isFinite(usd) && usd > 0) {
+    next.priceUsd = customerPriceFromPartner(usd * 100, platformPercent) / 100;
+  }
   if (Array.isArray(item.sizes)) {
     next.sizes = item.sizes.map((s) => {
       const row = s as Record<string, unknown>;

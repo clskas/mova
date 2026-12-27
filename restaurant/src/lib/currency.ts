@@ -1,3 +1,4 @@
+import { fetchProfile } from "@/lib/api";
 import { PUBLIC_API_BASE } from "@/lib/public-api-base";
 
 /** Dual currency FC + $ for the shop portal (super admin switch « resto »). Off by default. */
@@ -18,6 +19,17 @@ export async function fetchDualCurrency(): Promise<DualCurrency> {
   } catch {
     return DUAL_CURRENCY_OFF;
   }
+}
+
+/** Dollar prices for the signed-in partner: at their own rate when they set one. */
+export async function fetchMyDualCurrency(): Promise<DualCurrency> {
+  const mine = await fetchProfile()
+    .then((p) => p.usdRate)
+    .catch(() => undefined);
+  if (!mine) return fetchDualCurrency();
+  return mine.enabled && mine.effective > 0
+    ? { enabled: true, usdToCdfRate: mine.effective }
+    : DUAL_CURRENCY_OFF;
 }
 
 /** Same rounding as the server: up to the franc. */

@@ -9,6 +9,7 @@ import {
   IsOptional,
   IsString,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { COMMERCE_TYPES } from './restaurant-profile.util';
@@ -101,6 +102,13 @@ export class UpdateRestaurantMenuDto {
   @ApiPropertyOptional() @IsOptional() @IsString() promotionLabel?: string;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isAcceptingOrders?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(5) prepTimeMin?: number;
+}
+
+export class UpdateShopUsdRateDto {
+  @ApiProperty({ example: 2350, nullable: true, description: 'FC pour 1 $ (500 à 20 000), ou null pour suivre le taux SENGA' })
+  @ValidateIf((o: { rateCdfPerUsd: unknown }) => o.rateCdfPerUsd !== null)
+  @IsNumber()
+  rateCdfPerUsd!: number | null;
 }
 
 export class UploadMenuPhotoDto {

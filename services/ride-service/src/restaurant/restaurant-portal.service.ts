@@ -37,9 +37,10 @@ import { refundEscrow } from '../common/escrow.util';
 import { PartnerBillingService } from '../billing/partner-billing.service';
 import { computeRestaurantPartnerDisplay } from '../billing/partner-display.util';
 import { parseOrderPlacedMetadata } from '../deliveries/food-delivery-settlement.util';
-import { normalizeMenuCatalogInput, parseMenuCatalog, prepareUsdPricesForSave } from './menu-catalog.util';
+import { normalizeMenuCatalogInput, parseMenuCatalog, prepareUsdPricesForSave, withUsdRate } from './menu-catalog.util';
 import { ClientAppsConfigService } from '../platform/client-apps-config.service';
 import { isDualCurrencyEnabled } from '@mova/shared';
+import { effectiveUsdRate, parsePartnerUsdRate, partnerUsdRate } from '../common/partner-usd-rate';
 import { resolvePartnerPeriod } from '../common/partner-period.util';
 import { getPartnerEntityId } from '../common/partner-entity.context';
 import { isRestaurantOpenNow, type OpeningHoursJson } from '../common/restaurant-hours.util';
@@ -185,6 +186,7 @@ export class RestaurantPortalService {
       isAcceptingOrders: restaurant.isAcceptingOrders && dossier.canOperate,
       prepTimeMin: restaurant.prepTimeMin,
       promotionLabel: restaurant.promotionLabel,
+      usdRate: this.usdRateOf(restaurant),
       menuItems: restaurant.menuItems ?? [],
       courierMode: restaurant.courierMode ?? 'PLATFORM',
       allowInternalCouriers: (restaurant.courierMode ?? 'PLATFORM') !== 'PLATFORM',
@@ -678,7 +680,8 @@ export class RestaurantPortalService {
 
   async getMenu(ownerUserId: string) {
     const restaurant = await this.getRestaurantForOwner(ownerUserId);
-    const catalog = parseMenuCatalog(restaurant.menuItems);
+    const stored = parseMenuCatalog(restaurant.menuItems);
+    const catalog = { ...stored, items: withUsdRate(stored.items, this.usdRateOf(restaurant).effective) };
     return {
       restaurantId: restaurant.id,
       categories: catalog.categories,
@@ -799,6 +802,26 @@ export class RestaurantPortalService {
     };
   }
 
+  private usdRateOf(restaurant: { usdToCdfRate?: number | null }) {
+    const cfg = this.clientApps?.get();
+    return partnerUsdRate(
+      restaurant.usdToCdfRate,
+      cfg?.currency.usdToCdfRate ?? 0,
+      cfg ? isDualCurrencyEnabled(cfg, 'resto') : false,
+    );
+  }
+
+  /** The shop's own dollar rate (null = SENGA rate). New orders use it; past orders keep theirs. */
+  async setUsdRate(ownerUserId: string, rate: unknown) {
+    const next = parsePartnerUsdRate(rate);
+    const restaurant = await this.getRestaurantForOwner(ownerUserId);
+    const updated = await this.prisma.restaurant.update({
+      where: { id: restaurant.id },
+      data: { usdToCdfRate: next },
+    });
+    return this.usdRateOf(updated);
+  }
+
   async updateMenu(ownerUserId: string, dto: UpdateRestaurantMenuDto) {
     const restaurant = await this.getRestaurantForOwner(ownerUserId);
     if (
@@ -831,7 +854,7 @@ export class RestaurantPortalService {
         const cfg = this.clientApps?.get();
         const items = prepareUsdPricesForSave(normalized.items, {
           usdAllowed: cfg ? isDualCurrencyEnabled(cfg, 'resto') : false,
-          usdToCdfRate: cfg?.currency.usdToCdfRate ?? 0,
+          usdToCdfRate: effectiveUsdRate(restaurant.usdToCdfRate, cfg?.currency.usdToCdfRate ?? 0),
         });
         const stored = Array.isArray(normalized.stored)
           ? items

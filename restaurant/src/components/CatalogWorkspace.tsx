@@ -15,7 +15,7 @@ import { toUserErrorMessage } from "@/lib/user-messages";
 import { ImageSourcePicker } from "@/components/ImageSourcePicker";
 import { NumberField } from "@/components/NumberField";
 import { COMMERCE_TYPE_LABELS_FR, parseCommerceType, type CommerceType } from "@/lib/commerce-type";
-import { DUAL_CURRENCY_OFF, fetchDualCurrency, formatUsd, usdToCdf, type DualCurrency } from "@/lib/currency";
+import { DUAL_CURRENCY_OFF, fetchMyDualCurrency, formatUsd, usdToCdf, type DualCurrency } from "@/lib/currency";
 
 /** « 5 $ · 14 000 FC » for a dollar item, else the FC price. */
 function priceLabel(item: MenuItem): string {
@@ -82,7 +82,7 @@ export function CatalogWorkspace({ mode }: { mode: CatalogMode }) {
   const [fx, setFx] = useState<DualCurrency>(DUAL_CURRENCY_OFF);
   useEffect(() => {
     let cancelled = false;
-    void fetchDualCurrency().then((v) => {
+    void fetchMyDualCurrency().then((v) => {
       if (!cancelled) setFx(v);
     });
     return () => {
@@ -385,7 +385,7 @@ export function CatalogWorkspace({ mode }: { mode: CatalogMode }) {
                 />
                 <span className="text-xs text-gray-500">
                   Le client paie en FC : {formatCdf(usdToCdf(Number(draft.priceUsd ?? 0), fx.usdToCdfRate))} au taux
-                  SENGA du jour (1 $ = {formatCdf(fx.usdToCdfRate)}).
+                  de 1 $ = {formatCdf(fx.usdToCdfRate)}, à régler dans Paramètres.
                 </span>
               </label>
             ) : (

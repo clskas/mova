@@ -168,6 +168,7 @@ export class RentalPartnerPortalService {
       phone: user?.phone,
       kycStatus: partner.kycStatus,
       partnerType: partner.partnerType,
+      usdRate: this.rental.usdRateOf(partner),
       canOperate: dossier.canOperate,
       documentsRequiredForJobs: dossier.documentsRequiredForJobs,
       documentsJobsGateOk: dossier.documentsJobsGateOk,
@@ -180,6 +181,11 @@ export class RentalPartnerPortalService {
       },
       pendingBookings,
     };
+  }
+
+  async setUsdRate(ownerUserId: string, rate: unknown) {
+    await this.partnerKyc.ensureRentalProfile(ownerUserId);
+    return this.rental.setOwnerUsdRate(ownerUserId, rate);
   }
 
   async updateBusiness(ownerUserId: string, dto: UpdateRentalBusinessDto) {

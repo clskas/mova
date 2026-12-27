@@ -5,7 +5,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PartnerPromoDto } from '../promo/partner-promo.dto';
 import { PartnerPromoService } from '../promo/partner-promo.service';
 import { PartnerBillingService } from '../billing/partner-billing.service';
-import { CreatePartnerVehicleDto, PartnerBookingActionDto, PartnerLogisticsDto, UploadPartnerVehiclePhotoDto, UpdateRentalBusinessDto } from './rental-partner-portal.dto';
+import { CreatePartnerVehicleDto, PartnerBookingActionDto, PartnerLogisticsDto, UploadPartnerVehiclePhotoDto, UpdateRentalBusinessDto, UpdateRentalUsdRateDto } from './rental-partner-portal.dto';
 import { RentalPartnerPortalService } from './rental-partner-portal.service';
 import { RentalPartnerRoleGuard } from './rental-partner-role.guard';
 import { PartnerKycService } from '../partner-kyc/partner-kyc.service';
@@ -38,6 +38,12 @@ export class RentalPartnerPortalController {
   @ApiOperation({ summary: 'Alias — mettre à jour la fiche activité de location' })
   updateLocation(@Request() req: { user: { id: string } }, @Body() dto: UpdateRentalBusinessDto) {
     return this.portal.updateBusiness(req.user.id, dto);
+  }
+
+  @Patch('usd-rate')
+  @ApiOperation({ summary: 'Taux du dollar du loueur (null = taux SENGA)' })
+  usdRate(@Request() req: { user: { id: string } }, @Body() dto: UpdateRentalUsdRateDto) {
+    return this.portal.setUsdRate(req.user.id, dto.rateCdfPerUsd);
   }
 
   @Get('kyc')

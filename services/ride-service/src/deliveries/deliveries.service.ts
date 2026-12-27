@@ -1,3 +1,4 @@
+import { effectiveUsdRate } from '../common/partner-usd-rate';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { DeliveryStatus, DeliveryType, PartnerKycStatus, PartnerKycSubject, Prisma, SurchargeType, TrackingReferenceType, VehicleType, WeightCategory, CommissionServiceType } from '@prisma/client';
 import { dayRangeFilter, driverEligibleForParcelWeight, driverFitsParcelVehicle, isParcelVehicleAllowed, parcelVehicleOptions, recommendedParcelVehicle, PARCEL_VEHICLE_LABELS, PARCEL_VEHICLE_FALLBACK_FACTOR, type ParcelVehicleType, INTERNAL_API_KEY, MOVA_EVENTS, MovaErrorCode, MovaHttpException, canCancelDelivery, estimateTripDurationMin, formatCdf, normalizeVehicleType, resolveCityFromCoords, serviceUrl, VehicleTypeValue, checklistSatisfiesJobsGate, JOBS_GATE_RESTAURANT_KYC_TYPES } from '@mova/shared';
@@ -87,6 +88,9 @@ type MenuItem = MenuCatalogItem & {
   options?: MenuOption[];
 };
 
+/** What a shop's prices depend on. */
+type ShopMenu = { menuItems: unknown; usdToCdfRate?: number | null };
+
 @Injectable()
 export class DeliveriesService {
   constructor(
@@ -105,9 +109,9 @@ export class DeliveriesService {
     private clientApps?: ClientAppsConfigService,
   ) {}
 
-  /** FC for 1 dollar (0 = not set): shop prices in $ are sold at this rate. */
-  private usdToCdfRate(): number {
-    return this.clientApps?.usdToCdfRate() ?? 0;
+  /** FC for 1 dollar (0 = not set): the shop's own rate, else the SENGA one. */
+  private usdToCdfRate(shop: ShopMenu): number {
+    return effectiveUsdRate(shop.usdToCdfRate, this.clientApps?.usdToCdfRate() ?? 0);
   }
 
   private deliveryCfg() {
@@ -485,9 +489,9 @@ export class DeliveriesService {
     return Math.max(0, total);
   }
 
-  private resolveFoodItemsSubtotalCdf(restaurantMenu: unknown, items: CreateFoodDeliveryDto['items']) {
-    const rate = this.usdToCdfRate();
-    const menu = flattenMenuItems(restaurantMenu, rate) as MenuItem[];
+  private resolveFoodItemsSubtotalCdf(shop: ShopMenu, items: CreateFoodDeliveryDto['items']) {
+    const rate = this.usdToCdfRate(shop);
+    const menu = flattenMenuItems(shop.menuItems, rate) as MenuItem[];
     let subtotal = 0;
     const normalized = items.map((it) => {
       const menuItem = menu.find((m) => (m.name ?? '').toString() === it.name);
@@ -513,11 +517,11 @@ export class DeliveriesService {
 
   /** Prix catalogue → prix client (markup FOOD) + totaux. */
   private async resolveFoodItemsWithMarkup(
-    restaurantMenu: unknown,
+    shop: ShopMenu,
     items: CreateFoodDeliveryDto['items'],
   ) {
     const { subtotalCdf: itemsPartnerSubtotalCdf, normalizedItems: partnerItems } =
-      this.resolveFoodItemsSubtotalCdf(restaurantMenu, items);
+      this.resolveFoodItemsSubtotalCdf(shop, items);
     const foodRule = await this.commission.get(CommissionServiceType.FOOD);
     const foodMarkupPercent = foodRule.platformPercent;
     const normalizedItems = partnerItems.map((it) => {
@@ -620,7 +624,7 @@ export class DeliveriesService {
     const restaurant = await this.prisma.restaurant.findUnique({ where: { id: dto.restaurantId } });
     if (!restaurant || !restaurant.isActive) throw new MovaHttpException(MovaErrorCode.RESTAURANT_NOT_FOUND, HttpStatus.NOT_FOUND);
     this.assertRestaurantCanOperate(restaurant);
-    const priced = await this.resolveFoodItemsWithMarkup(restaurant.menuItems, dto.items);
+    const priced = await this.resolveFoodItemsWithMarkup(restaurant, dto.items);
     const { distanceKm, durationMin, deliveryFeeCdf } = await this.computeFoodDeliveryQuote(
       restaurant.lat,
       restaurant.lng,
@@ -658,7 +662,7 @@ export class DeliveriesService {
     this.assertRestaurantCanOperate(restaurant);
     if (!dto.items.length) throw new MovaHttpException(MovaErrorCode.VALIDATION_ERROR);
     this.assertFoodCatalogConstraints(restaurant.menuItems, dto.items);
-    const priced = await this.resolveFoodItemsWithMarkup(restaurant.menuItems, dto.items);
+    const priced = await this.resolveFoodItemsWithMarkup(restaurant, dto.items);
     const estimate = await this.estimateFood({ ...dto, items: priced.normalizedItems });
     const promoApplied = await this.applyFoodPromo(
       priced.itemsSubtotalCdf,
@@ -757,7 +761,7 @@ export class DeliveriesService {
     for (const order of dto.orders) {
       const r = restaurants.find((x) => x.id === order.restaurantId)!;
       const priced = await this.resolveFoodItemsWithMarkup(
-        r.menuItems,
+        r,
         order.items as CreateFoodDeliveryDto['items'],
       );
       itemsPartnerSubtotalCdf += priced.itemsPartnerSubtotalCdf;
@@ -815,7 +819,7 @@ export class DeliveriesService {
         const r = restaurants.find((x) => x.id === o.restaurantId)!;
         this.assertFoodCatalogConstraints(r.menuItems, o.items as CreateFoodDeliveryDto['items']);
         const priced = await this.resolveFoodItemsWithMarkup(
-          r.menuItems,
+          r,
           o.items as CreateFoodDeliveryDto['items'],
         );
         return {
@@ -1142,7 +1146,7 @@ export class DeliveriesService {
     const restaurant = await this.prisma.restaurant.findUnique({ where: { id } });
     if (!restaurant || !restaurant.isActive) throw new MovaHttpException(MovaErrorCode.RESTAURANT_NOT_FOUND, HttpStatus.NOT_FOUND);
     this.assertRestaurantCanOperate(restaurant);
-    const menu = await this.publicMenuItemsMarkedUp(restaurant.menuItems);
+    const menu = await this.publicMenuItemsMarkedUp(restaurant);
     const foodMarkupPercent = await this.foodMarkupPercent();
     return {
       ...restaurant,
@@ -1152,13 +1156,13 @@ export class DeliveriesService {
     };
   }
 
-  private publicMenuItems(raw: unknown) {
-    return publicCatalogItems(raw, this.usdToCdfRate());
+  private publicMenuItems(shop: ShopMenu) {
+    return publicCatalogItems(shop.menuItems, this.usdToCdfRate(shop));
   }
 
-  private async publicMenuItemsMarkedUp(raw: unknown) {
+  private async publicMenuItemsMarkedUp(shop: ShopMenu) {
     const pct = await this.foodMarkupPercent();
-    return applyMarkupToMenuCatalog(this.publicMenuItems(raw) as unknown[], pct);
+    return applyMarkupToMenuCatalog(this.publicMenuItems(shop) as unknown[], pct);
   }
 
   async getDelivery(id: string, userId: string) {
@@ -1409,7 +1413,7 @@ export class DeliveriesService {
         let distanceKm: number | null = null;
         let minMenuPriceCdf = 0;
         const menuItems = applyMarkupToMenuCatalog(
-          this.publicMenuItems(r.menuItems) as unknown[],
+          this.publicMenuItems(r) as unknown[],
           foodMarkupPercent,
         ) as Array<{ unitPriceCdf?: number }>;
         if (menuItems.length > 0) {

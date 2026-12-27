@@ -18,6 +18,7 @@ import {
   UpdateRestaurantLocationDto,
   UpdateRestaurantMenuDto,
   UploadMenuPhotoDto,
+  UpdateShopUsdRateDto,
 } from './restaurant-portal.dto';
 import { RestaurantPortalService } from './restaurant-portal.service';
 import { RestaurantRoleGuard } from './restaurant-role.guard';
@@ -368,6 +369,12 @@ export class RestaurantPortalController {
   @ApiOperation({ summary: 'Mettre à jour menu et disponibilité' })
   menu(@Request() req: { user: { id: string } }, @Body() dto: UpdateRestaurantMenuDto) {
     return this.portal.updateMenu(req.user.id, dto);
+  }
+
+  @Patch('usd-rate')
+  @ApiOperation({ summary: 'Taux du dollar de la boutique (null = taux SENGA)' })
+  usdRate(@Request() req: { user: { id: string } }, @Body() dto: UpdateShopUsdRateDto) {
+    return this.portal.setUsdRate(req.user.id, dto.rateCdfPerUsd);
   }
 
   @Patch('location')

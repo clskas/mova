@@ -4,7 +4,7 @@ import { VehiclePhotosUpload } from "@/components/VehiclePhotosUpload";
 import { ListingDescriptionField } from "@/components/ListingDescriptionField";
 import { MOVA_CITIES } from "@/lib/mova-cities";
 import { useEffect, useState } from "react";
-import { DUAL_CURRENCY_OFF, fetchDualCurrency, usdToCdf, type DualCurrency } from "@/lib/currency";
+import { DUAL_CURRENCY_OFF, fetchMyDualCurrency, usdToCdf, type DualCurrency } from "@/lib/currency";
 
 export type VehicleFormState = {
   name: string;
@@ -72,7 +72,7 @@ export function VehicleForm({ form, onChange, onSubmit, saving, error, submitLab
   const [fx, setFx] = useState<DualCurrency>(DUAL_CURRENCY_OFF);
   useEffect(() => {
     let cancelled = false;
-    void fetchDualCurrency().then((v) => {
+    void fetchMyDualCurrency().then((v) => {
       if (!cancelled) setFx(v);
     });
     return () => {
@@ -193,8 +193,8 @@ export function VehicleForm({ form, onChange, onSubmit, saving, error, submitLab
               }
             />
             <span className="text-xs text-gray-500">
-              Le client paie en FC : {Number(form.dailyRateCdf || 0).toLocaleString("fr-FR")} FC par jour au taux SENGA
-              (1 $ = {fx.usdToCdfRate.toLocaleString("fr-FR")} FC).
+              Le client paie en FC : {Number(form.dailyRateCdf || 0).toLocaleString("fr-FR")} FC par jour au taux
+              de 1 $ = {fx.usdToCdfRate.toLocaleString("fr-FR")} FC, à régler dans Paramètres.
             </span>
           </label>
         ) : (

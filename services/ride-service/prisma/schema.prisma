@@ -351,6 +351,8 @@ model Restaurant {
   rccm              String?
   payoutProvider    String?
   payoutPhone       String?
+  /// FC for 1 $ chosen by the partner (null = SENGA rate). Their dollar prices use it.
+  usdToCdfRate      Float?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
@@ -792,7 +794,7 @@ model RentalVehicle {
   city                 String   @default("Kinshasa")
   seats                Int
   dailyRateCdf         Int
-  /// Daily rate in US dollars (dual currency); dailyRateCdf follows the admin dollar rate.
+  /// Daily rate in US dollars (dual currency); dailyRateCdf follows the partner rate, or the SENGA one.
   dailyRateUsd         Float?
   hourlyRateCdf        Int?
   depositCdf           Int      @default(50000)
@@ -841,6 +843,8 @@ model RentalPartnerProfile {
   rccm        String?
   payoutProvider String?
   payoutPhone    String?
+  /// FC for 1 $ chosen by the partner (null = SENGA rate). Their dollar prices use it.
+  usdToCdfRate      Float?
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
 

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ConnectionCard } from "@/components/ConnectionCard";
+import { UsdRateCard } from "@/components/UsdRateCard";
 import {
   addRestaurantDriver,
   fetchProfile,
@@ -223,6 +224,7 @@ export default function SettingsPage() {
           </p>
         )}
         <ConnectionCard />
+        <UsdRateCard />
         {loading ? (
           <p className="text-gray-400">Chargement…</p>
         ) : (

@@ -21,6 +21,14 @@ Portail web du partenaire location (loueur entreprise ou particulier).
 - **Réservations** : confirmer ou refuser.
 - **Revenus** : gains en CDF.
 
+## Taux du dollar
+
+Dans **Paramètres → Taux du dollar**, fixez **votre propre taux** (FC pour 1 $, entre 500 et 20 000). Vos prix en dollars sont aussitôt convertis en francs à ce taux ; les réservations déjà faites gardent leur prix.
+
+- Sans taux personnel, c'est le **taux SENGA** qui s'applique. **Revenir au taux SENGA** efface le vôtre.
+- Vos prix saisis en francs ne changent pas.
+- Si le client choisit de payer en dollars, le total en francs est reconverti au **taux SENGA** : le montant en $ peut donc différer un peu de votre prix.
+
 ## Caution
 
 Après le retour du véhicule, indiquez le sort de la caution avec le bouton **Caution** de la réservation. Trois choix, avec un récapitulatif avant de valider :

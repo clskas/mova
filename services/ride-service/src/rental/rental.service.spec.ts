@@ -80,6 +80,56 @@ describe('RentalService', () => {
     isActive: true,
   };
 
+  describe('taux du dollar du loueur', () => {
+    const currency = { usdToCdfRate: 2300, dualCurrency: { location: true } };
+    const profile = { userId: 'p1', usdToCdfRate: null as number | null };
+    const update = jest.fn();
+    const db = {
+      rentalPartnerProfile: { update: jest.fn(), findUnique: jest.fn() },
+      rentalVehicle: { findMany: jest.fn(), findFirst: jest.fn(), findUnique: jest.fn(), update },
+      $transaction: (fn: (tx: unknown) => unknown) => fn(db),
+    };
+    const rates = new RentalService(
+      db as never, redis as never, promo as never, tripShare as never,
+    );
+    (rates as unknown as { clientApps: unknown }).clientApps = { get: () => ({ currency }) };
+    const usdVehicle = { ...baseVehicle, ownerUserId: 'p1', dailyRateCdf: 69000, dailyRateUsd: 30, approvalStatus: 'APPROVED', createdAt: new Date(), updatedAt: new Date() };
+
+    beforeEach(() => {
+      db.rentalPartnerProfile.update.mockImplementation(async ({ data }) => ({ ...profile, ...data }));
+      db.rentalPartnerProfile.findUnique.mockResolvedValue({ ...profile, usdToCdfRate: 2500 });
+      db.rentalVehicle.findMany.mockResolvedValue([{ id: 'v1', dailyRateUsd: 30 }]);
+      db.rentalVehicle.findFirst.mockResolvedValue(usdVehicle);
+      db.rentalVehicle.findUnique.mockResolvedValue(usdVehicle);
+      update.mockImplementation(async ({ data }) => ({ ...usdVehicle, ...data }));
+    });
+
+    it('recalcule les véhicules en dollars, puis revient au taux SENGA', async () => {
+      await expect(rates.setOwnerUsdRate('p1', 2500)).resolves.toMatchObject({ own: 2500, effective: 2500 });
+      expect(update).toHaveBeenLastCalledWith({ where: { id: 'v1' }, data: { dailyRateCdf: 75000 } });
+      await expect(rates.setOwnerUsdRate('p1', null)).resolves.toMatchObject({ own: null, effective: 2300 });
+      expect(update).toHaveBeenLastCalledWith({ where: { id: 'v1' }, data: { dailyRateCdf: 69000 } });
+      await expect(rates.setOwnerUsdRate('p1', 25)).rejects.toBeInstanceOf(MovaHttpException);
+    });
+
+    it('garde le nouveau tarif en dollars d’un véhicule publié, au taux du loueur', async () => {
+      await rates.updateVehicleForOwner('p1', 'v1', { dailyRateCdf: 1, dailyRateUsd: 40 });
+      expect(update.mock.calls[0][0].data).toMatchObject({ dailyRateUsd: 40, dailyRateCdf: 100000 });
+    });
+
+    it('repasse un véhicule en francs quand le formulaire n’envoie plus de dollars', async () => {
+      await rates.updateVehicleForOwner('p1', 'v1', { dailyRateCdf: 80000 });
+      expect(update.mock.calls[0][0].data).toMatchObject({ dailyRateUsd: null, dailyRateCdf: 80000 });
+    });
+
+    it('garde le tarif en dollars quand l’admin valide le véhicule', async () => {
+      await rates.upsertVehicleAdmin('v1', { approvalStatus: 'APPROVED', isActive: true });
+      expect(update.mock.calls[0][0].data).toMatchObject({ dailyRateUsd: 30, dailyRateCdf: 75000 });
+      await rates.upsertVehicleAdmin('v1', { dailyRateCdf: 90000 });
+      expect(update.mock.calls[1][0].data).toMatchObject({ dailyRateUsd: null, dailyRateCdf: 90000 });
+    });
+  });
+
   function futureDates(days = 2) {
     const start = new Date();
     start.setDate(start.getDate() + 1);

@@ -84,7 +84,11 @@ export type MenuCatalog = {
   items: MenuItem[];
 };
 
+/** Dollar rate (FC for 1 $): the partner's own one, else the SENGA one. */
+export type PartnerUsdRate = { own: number | null; senga: number; effective: number; enabled: boolean };
+
 export type RestaurantProfile = {
+  usdRate?: PartnerUsdRate;
   id: string;
   name: string;
   cuisine?: string;
@@ -529,6 +533,14 @@ export function saveMenu(menuItems: MenuItem[], categories?: MenuCategory[]) {
       menuItems,
       ...(categories != null ? { categories } : {}),
     }),
+  });
+}
+
+/** null = back to the SENGA rate. */
+export function updateUsdRate(rateCdfPerUsd: number | null) {
+  return apiFetch<PartnerUsdRate>("/api/restaurant/usd-rate", {
+    method: "PATCH",
+    body: JSON.stringify({ rateCdfPerUsd }),
   });
 }
 

@@ -2,7 +2,7 @@ import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
 import { computeOtpDeliveryStats } from './otp-delivery-stats';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
-import { User, UserRole, UserStatus } from '@prisma/client';
+import { Prisma, User, UserRole, UserStatus } from '@prisma/client';
 import * as crypto from 'crypto';
 import {
   MOVA_EVENTS,
@@ -1927,6 +1927,42 @@ export class AuthService {
     return this.staffChallenge(view);
   }
 
+  // ---------------- Compte AfriSoft (afrisoft-account.service.ts) ----------------
+
+  /** Same rules as the usual sign-in, except that a central account never opens a staff account. */
+  async assertAfrisoftAccess(user: User, role: UserRole) {
+    if (isStaffAuthRole(user.role)) {
+      throw new MovaHttpException(
+        MovaErrorCode.AUTH_FORBIDDEN,
+        HttpStatus.FORBIDDEN,
+        'Les comptes de gestion se connectent avec leur PIN ou par code SMS.',
+      );
+    }
+    this.assertRoleAccess(user, role);
+    await this.assertNotBlacklisted({ userId: user.id, phone: user.phone, email: user.email });
+    if (user.status === UserStatus.SUSPENDED) {
+      throw new MovaHttpException(MovaErrorCode.AUTH_FORBIDDEN, HttpStatus.FORBIDDEN, 'Compte suspendu. Contactez le support SENGA.');
+    }
+  }
+
+  async registerFromAfrisoft(data: Prisma.UserCreateInput & { phone: string; role: UserRole }): Promise<User> {
+    await this.assertNotBlacklisted({ phone: data.phone });
+    const status = data.role === UserRole.DRIVER ? UserStatus.PENDING_KYC : UserStatus.ACTIVE;
+    const user = await this.prisma.user.create({ data: { ...data, status } });
+    await this.provisionUser(user.id, user.role);
+    try {
+      const payload: UserCreatedPayload = { userId: user.id, phone: data.phone, role: user.role };
+      await this.redis.publish(MOVA_EVENTS.USER_CREATED, payload);
+    } catch (e) {
+      this.logger.warn(`USER_CREATED publish failed: ${(e as Error).message}`);
+    }
+    return user;
+  }
+
+  openAfrisoftSession(user: User, isNew: boolean, afs: string) {
+    return this.buildAuthResponse(user, { isNew, afs });
+  }
+
   private staffChallenge(view: ChallengeView): StaffChallengeResult {
     return {
       success: true,
@@ -2062,7 +2098,7 @@ export class AuthService {
     }
   }
 
-  private buildAuthResponse(user: User, options: { isNew: boolean; mfa?: boolean }) {
+  private buildAuthResponse(user: User, options: { isNew: boolean; mfa?: boolean; afs?: string }) {
     const needsPinSetup = userNeedsPinSetup(user.phone, user.localPinHash);
     const managedCity =
       user.role === UserRole.CITY_ADMIN && user.managedCity?.trim()
@@ -2084,6 +2120,7 @@ export class AuthService {
         status: user.status,
         needsPinSetup,
         ...(options.mfa ? { mfa: true } : {}),
+        ...(options.afs ? { afs: options.afs } : {}),
         ...(managedCity ? { managedCity } : {}),
         ...(permissions?.length ? { permissions } : {}),
       },

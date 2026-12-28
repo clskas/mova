@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/apple_sign_in.dart';
+import '../../core/auth/compte_afrisoft.dart';
 import '../../core/auth/google_sign_in.dart';
 import '../../core/config/market_config.dart';
 import '../../core/api/api_client.dart';
@@ -64,14 +65,25 @@ class _PhoneLoginPanelState extends ConsumerState<PhoneLoginPanel> {
   bool _pinSubmitLock = false;
   bool _legalAccepted = false;
 
+  /// Compte AfriSoft on: every button leads to it. Null (off or down): usual sign-in.
+  AfrisoftConfig? _afrisoft;
+  late final Future<void> _afrisoftRead;
+
+  /// Session opened by the Compte AfriSoft, kept until the account's PIN is typed.
+  Map<String, dynamic>? _awaitingPin;
+
+  /// Link accepted, waiting for a sign-in made the usual way.
+  String? _pendingTicket;
+
   /// Google Sign-In on phone / forgot. On iOS, shown only with Apple (Guideline 4.8).
   bool get _showGoogleSignIn =>
       (_step == PhoneLoginStep.phone || _step == PhoneLoginStep.forgot);
 
   /// Sign in with Apple — iOS only (App Store Guideline 4.8).
+  /// Everywhere when the Compte AfriSoft offers it: its page works in any browser.
   bool get _showAppleSignIn =>
       !kIsWeb &&
-      defaultTargetPlatform == TargetPlatform.iOS &&
+      (defaultTargetPlatform == TargetPlatform.iOS || (_afrisoft?.methods.contains('apple') ?? false)) &&
       (_step == PhoneLoginStep.phone || _step == PhoneLoginStep.forgot);
 
   @override
@@ -80,6 +92,9 @@ class _PhoneLoginPanelState extends ConsumerState<PhoneLoginPanel> {
     if (widget.phoneHint != '+243') {
       _phoneController.text = widget.phoneHint;
     }
+    _afrisoftRead = CompteAfrisoft.loadConfig(ref.read(apiClientProvider)).then((c) {
+      if (mounted) setState(() => _afrisoft = c);
+    });
     _restoreSavedPhone();
     unawaited(_loadReferral());
     _pinController.addListener(_onPinOrOtpChanged);
@@ -106,8 +121,100 @@ class _PhoneLoginPanelState extends ConsumerState<PhoneLoginPanel> {
     }
   }
 
+  /// False when the Compte AfriSoft is not used: the caller then signs in the usual way.
+  Future<bool> _viaAfrisoft({String? method, String? phone}) async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    await _afrisoftRead;
+    final config = _afrisoft;
+    if (!mounted || config == null || !config.methods.contains(method ?? 'phone')) return false;
+    final opened = await CompteAfrisoft.authorize(config, method: method, phone: phone);
+    if (!mounted) return true;
+    switch (opened) {
+      case Failure(:final error):
+        _afrisoftFailed(error);
+      case Success(data: null):
+        setState(() => _loading = false);
+      case Success(data: final code?):
+        final result = await CompteAfrisoft.signIn(ref.read(apiClientProvider), code);
+        if (mounted) await _handleAfrisoftResult(result);
+    }
+    return true;
+  }
+
+  /// Nobody is ever stuck: the usual sign-in comes back.
+  void _afrisoftFailed(MovaFailure error) => setState(() {
+        _loading = false;
+        _afrisoft = null;
+        _error = error.message;
+      });
+
+  Future<void> _handleAfrisoftResult(Result<Map<String, dynamic>> result) async {
+    switch (result) {
+      case Failure(:final error):
+        _afrisoftFailed(error);
+      case Success(:final data) when data['linkRequired'] == true:
+        final needsProof = data['needsProof'] == true;
+        final ticket = '${data['ticket']}';
+        final agreed = await _askLink(needsProof: needsProof);
+        if (!mounted) return;
+        if (agreed && !needsProof) {
+          final linked = await CompteAfrisoft.link(ref.read(apiClientProvider), ticket);
+          if (mounted) await _handleAfrisoftResult(linked);
+          return;
+        }
+        setState(() {
+          _loading = false;
+          _afrisoft = null; // refused, or proof needed: the usual sign-in is back
+          if (agreed) _pendingTicket = ticket;
+        });
+      case Success(:final data):
+        _awaitingPin = data;
+        await _handleAuthResult(result, _normalizedPhone ?? '');
+    }
+  }
+
+  Future<bool> _askLink({required bool needsProof}) async {
+    final agreed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: Text(tr('Votre compte SENGA')),
+        content: Text(
+          needsProof
+              ? tr('Votre compte SENGA n’a pas servi depuis longtemps. Pour vérifier qu’il est bien à vous, connectez-vous une fois comme avant. Il sera ensuite relié à votre Compte AfriSoft.')
+              : tr('Vous avez déjà un compte SENGA. Voulez-vous le relier à votre Compte AfriSoft ? Vos courses et votre portefeuille restent.'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Annuler'))),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(needsProof ? tr('D’accord') : tr('Relier')),
+          ),
+        ],
+      ),
+    );
+    return agreed == true;
+  }
+
+  /// Signed in the usual way after accepting the link: done now. A failure does not block the person.
+  Future<void> _linkPending() async {
+    final ticket = _pendingTicket;
+    _pendingTicket = null;
+    if (ticket == null) return;
+    final api = ref.read(apiClientProvider);
+    if (await CompteAfrisoft.link(api, ticket) case Success(data: {'accessToken': final String token})) {
+      await api.saveToken(token);
+    }
+  }
+
   /// Sends the referral code once the account exists, then continues.
   Future<void> _finishAuthenticated(Map<String, dynamic> data) async {
+    await _linkPending();
+    await CompteAfrisoft.noteSignIn();
     final typed = ReferralInvite.normalize(_referralController.text);
     if (typed != null) await ReferralInvite.savePending(typed);
     final msg = await ReferralInvite.applyPending(ref.read(apiClientProvider), isNew: data['isNew'] == true);
@@ -212,6 +319,12 @@ class _PhoneLoginPanelState extends ConsumerState<PhoneLoginPanel> {
 
   Future<void> _continueFromPhone() async {
     if (!_ensureLegalAccepted()) return;
+    _awaitingPin = null;
+    final typed = MarketConfig.normalizePhone(_phoneController.text.trim());
+    // A badly typed number or an e-mail is handled by the usual path below.
+    if (!isEmailIdentity(_phoneController.text) && MarketConfig.validatePhone(typed)) {
+      if (await _viaAfrisoft(phone: typed) || !mounted) return;
+    }
     setState(() {
       _loading = true;
       _error = null;
@@ -370,6 +483,7 @@ class _PhoneLoginPanelState extends ConsumerState<PhoneLoginPanel> {
   Future<void> _loginWithGoogle() async {
     // Première connexion seulement — pas lors d'une récupération PIN.
     if (_step == PhoneLoginStep.phone && !_ensureLegalAccepted()) return;
+    if (await _viaAfrisoft(method: 'google') || !mounted) return;
     // Conserver le mode « PIN oublié » si on part de cet écran (nouveau PIN après Google).
     final keepForgot = _forgotPinRecovery || _step == PhoneLoginStep.forgot;
     setState(() {
@@ -407,6 +521,7 @@ class _PhoneLoginPanelState extends ConsumerState<PhoneLoginPanel> {
 
   Future<void> _loginWithApple() async {
     if (_step == PhoneLoginStep.phone && !_ensureLegalAccepted()) return;
+    if (await _viaAfrisoft(method: 'apple') || !mounted) return;
     final keepForgot = _forgotPinRecovery || _step == PhoneLoginStep.forgot;
     setState(() {
       _loading = true;
@@ -552,7 +667,9 @@ class _PhoneLoginPanelState extends ConsumerState<PhoneLoginPanel> {
           });
           return;
         }
-        await api.saveToken(token);
+        // PIN typed after the Compte AfriSoft: its session is the one kept.
+        await api.saveToken(_awaitingPin?['accessToken'] as String? ?? token);
+        _awaitingPin = null;
         await api.markSessionUnlocked();
         // Capturer avant les awaits UI — évite de perdre le mode reset.
         final resetPin = _forgotPinRecovery;
@@ -596,6 +713,7 @@ class _PhoneLoginPanelState extends ConsumerState<PhoneLoginPanel> {
   }
 
   void _openForgotOptions() {
+    _awaitingPin = null;
     setState(() {
       _forgotPinRecovery = true;
       _step = PhoneLoginStep.forgot;
@@ -642,6 +760,7 @@ class _PhoneLoginPanelState extends ConsumerState<PhoneLoginPanel> {
 
   void _backToPhone() {
     stopOtpSmsListen();
+    _awaitingPin = null;
     setState(() {
       _step = PhoneLoginStep.phone;
       _forgotPinRecovery = false;
@@ -883,6 +1002,14 @@ class _PhoneLoginPanelState extends ConsumerState<PhoneLoginPanel> {
               isLoading: _loading,
               onPressed: (_needsLegalAcceptance && !_legalAccepted) ? null : _loginWithGoogle,
               icon: Icons.g_mobiledata,
+            ),
+          ],
+          if (_afrisoft != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              tr('Téléphone, Google ou Apple : le même Compte AfriSoft, dans toutes les applications AfriSoft.'),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: MovaColors.textSecondary.withValues(alpha: 0.9), fontSize: 13),
             ),
           ],
         ],

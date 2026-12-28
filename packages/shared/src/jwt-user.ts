@@ -12,6 +12,8 @@ export type MovaJwtPayload = {
   needsPinSetup?: boolean;
   /** Staff who proved a second code: the admin API refuses tokens without it. */
   mfa?: boolean;
+  /** Opened by a Compte AfriSoft: « app:sub ». Closed when access is withdrawn there. */
+  afs?: string;
   /** Issue time (seconds), set by the JWT library. */
   iat?: number;
   /** CITY_ADMIN only: service-area city name (e.g. "Kinshasa"). */

@@ -19,6 +19,7 @@ const AUTH_SENSITIVE_PREFIXES = [
   '/api/auth/staff',
   '/api/auth/google',
   '/api/auth/apple',
+  '/api/auth/afrisoft',
   '/api/auth/link-google',
   '/api/auth/link-phone',
 ];

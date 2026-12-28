@@ -8,6 +8,7 @@ const PUBLIC_PATHS = [
   '/api/auth/pin/login',
   '/api/auth/google',
   '/api/auth/apple',
+  '/api/auth/afrisoft',
   '/health',
 ];
 

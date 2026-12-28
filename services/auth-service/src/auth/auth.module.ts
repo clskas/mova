@@ -8,6 +8,8 @@ import { UsersModule } from '../users/users.module';
 import { ModerationModule } from '../moderation/moderation.module';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
+import { AfrisoftAccountController } from './afrisoft-account.controller';
+import { AfrisoftAccountService } from './afrisoft-account.service';
 import { SmsInternalController } from './sms-internal.controller';
 import { JwtStrategy } from './jwt.strategy';
 import { GoogleTokenVerifier } from './google-id-token';
@@ -37,12 +39,13 @@ import {
       inject: [ConfigService],
     }),
   ],
-  controllers: [AuthController, SmsInternalController],
+  controllers: [AuthController, AfrisoftAccountController, SmsInternalController],
   providers: [
     AuthService,
     GoogleTokenVerifier,
     AppleTokenVerifier,
     EmailOtpMailer,
+    AfrisoftAccountService,
     JwtStrategy,
     MockSmsProvider,
     AfriSoftSmsHubProvider,

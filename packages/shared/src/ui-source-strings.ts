@@ -2162,5 +2162,14 @@ export const UI_SOURCE_STRINGS: readonly string[] = [
  "Montant ($)",
  "Votre wallet recevra {cdf} (1 $ = {rate}).",
  "Montant en dollars : entre {min} et {max}.",
- "Vous payez en dollars par Mobile Money. Votre wallet reste en FC."
+ "Vous payez en dollars par Mobile Money. Votre wallet reste en FC.",
+ "D’accord",
+ "Relier",
+ "Votre compte SENGA",
+ "Connexion refusée. Recommencez.",
+ "Connexion expirée. Recommencez.",
+ "Le Compte AfriSoft ne répond pas. Connectez-vous par code SMS.",
+ "Votre compte SENGA n’a pas servi depuis longtemps. Pour vérifier qu’il est bien à vous, connectez-vous une fois comme avant. Il sera ensuite relié à votre Compte AfriSoft.",
+ "Vous avez déjà un compte SENGA. Voulez-vous le relier à votre Compte AfriSoft ? Vos courses et votre portefeuille restent.",
+ "Téléphone, Google ou Apple : le même Compte AfriSoft, dans toutes les applications AfriSoft."
 ];

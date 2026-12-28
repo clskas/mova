@@ -46,6 +46,7 @@ import {
   type ClientAppId,
 } from '@mova/shared';
 import { platformCreditsNotVoided, treasuryShares } from '../ledger/platform-income.util';
+import { PaymentMethod, PaymentStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { isPrismaUniqueViolation } from '../prisma/prisma-errors';
 import { initiateViaGateway } from '../payments/payment-providers';
@@ -216,6 +217,39 @@ export class WalletService {
       await this.holdFunds(userId, available, 'DELETED_USER', userId, 'Compte supprimé — solde gelé');
     }
     return { frozen: true, heldCdf: Math.max(0, available), userId };
+  }
+
+  /** Money that must be settled before an account closes. Reads only: no wallet is created. */
+  async moneyLeft(userId: string) {
+    const recent = { gt: new Date(Date.now() - 24 * 3600_000) };
+    const disputed = { userId, status: PaymentStatus.PENDING, cashDisputedAt: { not: null } };
+    const pending = {
+      userId,
+      status: PaymentStatus.PENDING,
+      cashDisputedAt: null,
+      method: { in: [PaymentMethod.ORANGE_MONEY, PaymentMethod.MPESA, PaymentMethod.AIRTEL_MONEY] },
+      createdAt: recent,
+    };
+    const [wallet, debts, topUps, payouts, ridePayments, servicePayments, rideDisputes, serviceDisputes] = await Promise.all([
+      this.prisma.wallet.findUnique({ where: { userId } }),
+      this.prisma.driverCashDebt.aggregate({ where: { driverUserId: userId, status: 'OPEN' }, _sum: { amountCdf: true } }),
+      this.prisma.walletTransaction.count({ where: { wallet: { userId }, type: 'TOPUP_PENDING', createdAt: recent } }),
+      // A failed withdrawal comes back on the balance.
+      this.prisma.walletTransaction.count({
+        where: { wallet: { userId }, type: 'DEBIT', description: { contains: 'Retrait' }, createdAt: recent },
+      }),
+      this.prisma.payment.count({ where: pending }),
+      this.prisma.servicePayment.count({ where: pending }),
+      this.prisma.payment.count({ where: disputed }),
+      this.prisma.servicePayment.count({ where: { OR: [disputed, { userId, fundsFrozen: true, payoutReleased: false }] } }),
+    ]);
+    const balance = wallet?.balanceCdf ?? 0;
+    return {
+      balanceCdf: Math.max(0, balance),
+      debtCdf: (debts._sum.amountCdf ?? 0) + Math.max(0, -balance),
+      inProgress: topUps + payouts + ridePayments + servicePayments + (wallet?.heldBalanceCdf > 0 ? 1 : 0),
+      disputes: rideDisputes + serviceDisputes,
+    };
   }
 
   async getWallet(userId: string) {

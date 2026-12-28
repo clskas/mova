@@ -5,6 +5,7 @@ import { ConfigService } from '@nestjs/config';
 import { assertActiveUserStatus, isJwtDenied, MovaJwtPayload, RedisService, resolveJwtSecret, UserStatus } from '@mova/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { ModerationService } from '../moderation/moderation.service';
+import { AfrisoftAccountService } from './afrisoft-account.service';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -13,6 +14,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     private prisma: PrismaService,
     @Optional() private readonly redis?: RedisService,
     @Optional() private readonly moderation?: ModerationService,
+    @Optional() private readonly afrisoft?: AfrisoftAccountService,
   ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
@@ -23,6 +25,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
   async validate(payload: MovaJwtPayload) {
     if (await isJwtDenied(this.redis, payload)) {
+      throw new UnauthorizedException('Session révoquée');
+    }
+    if (payload.afs && this.afrisoft && !(await this.afrisoft.sessionAllowed(payload.afs))) {
       throw new UnauthorizedException('Session révoquée');
     }
     const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });

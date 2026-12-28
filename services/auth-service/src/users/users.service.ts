@@ -1,6 +1,6 @@
 import { SEED_DEMO_PHONE_RE } from '@mova/shared';
 import { HttpStatus, Injectable, Optional } from '@nestjs/common';
-import { UserRole, UserStatus } from '@prisma/client';
+import { User, UserRole, UserStatus } from '@prisma/client';
 import {
   INTERNAL_API_KEY,
   serviceUrl,
@@ -870,7 +870,7 @@ export class UsersService {
    * Trip and payment records stay, anonymous, for the accounting the law requires. Refused
    * while a ride or delivery is under way. The same phone can sign up again as a new account.
    */
-  async deleteOwnAccount(userId: string) {
+  async deleteOwnAccount(userId: string, opts: { allOrNothing?: boolean } = {}) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new MovaHttpException(MovaErrorCode.USER_NOT_FOUND, HttpStatus.NOT_FOUND);
     this.assertNotOwnerDelete(user.phone);
@@ -889,7 +889,7 @@ export class UsersService {
         'Une course ou une livraison est en cours. Terminez-la ou annulez-la, puis supprimez votre compte.',
       );
     }
-    await Promise.allSettled(
+    const erased = await Promise.allSettled(
       ['driver', 'notification'].map((svc) =>
         fetch(serviceUrl(svc as 'driver' | 'notification', `/internal/users/${userId}/data`), {
           method: 'DELETE',
@@ -898,6 +898,7 @@ export class UsersService {
         }),
       ),
     );
+    if (opts.allOrNothing && erased.some((r) => r.status === 'rejected' || !r.value.ok)) throw this.tryLater();
     if (user.phone) await this.prisma.otpCode.deleteMany({ where: { phone: user.phone } });
     await this.prisma.user.update({
       where: { id: userId },
@@ -914,25 +915,73 @@ export class UsersService {
         gender: null,
         referralCode: null,
         status: UserStatus.SUSPENDED,
+        afrisoftAccounts: { deleteMany: {} },
       },
     });
     await this.denySuspendedUser(userId);
     return { deleted: true };
   }
 
-  private async fetchActiveJobs(userId: string): Promise<{ active: boolean }> {
-    const res = await fetch(serviceUrl('ride', `/internal/users/${userId}/active-jobs`), {
+  /**
+   * « Mon compte » (Compte AfriSoft) asks whether this person may leave, then erases.
+   * Stricter than the app, which warns that a wallet balance is lost: nobody confirms here.
+   * Refusal: 409 with the reason shown to the person (200 characters at most).
+   */
+  async leaveAfrisoft(sub: string, erase: boolean) {
+    const accounts = await this.prisma.afrisoftAccount.findMany({ where: { sub }, include: { user: true } });
+    const users = accounts.flatMap(({ user }) => (user ? [user] : []));
+    for (const user of users) await this.assertMayLeave(user);
+    if (!erase) return;
+    for (const user of users) await this.deleteOwnAccount(user.id, { allOrNothing: true });
+    await this.prisma.afrisoftAccount.deleteMany({ where: { sub, userId: null } });
+  }
+
+  private async assertMayLeave(user: User) {
+    const refuse = (reason: string) => new MovaHttpException(MovaErrorCode.VALIDATION_ERROR, HttpStatus.CONFLICT, reason);
+    if (user.role !== UserRole.PASSENGER && user.role !== UserRole.DRIVER) {
+      throw refuse("Ce compte gère SENGA ou un commerce. Contactez l'assistance.");
+    }
+    if (user.status === UserStatus.SUSPENDED) throw refuse("Ce compte est suspendu. Contactez l'assistance.");
+    const [jobs, money] = await Promise.all([this.fetchActiveJobs(user.id), this.fetchMoneyLeft(user.id)]);
+    if (jobs.active || jobs.pending > 0) {
+      throw refuse('Vous avez une course, une commande ou une réservation en cours. Terminez-la ou annulez-la.');
+    }
+    if (money.disputes > 0) throw refuse('Un litige de paiement est ouvert. Attendez la décision.');
+    if (money.inProgress > 0) throw refuse('Un paiement ou un retrait est en cours. Réessayez demain.');
+    if (money.debtCdf > 0) throw refuse(`Vous devez encore ${money.debtCdf} FC à SENGA. Réglez cette somme d'abord.`);
+    if (money.balanceCdf > 0) {
+      throw refuse(
+        `Il vous reste ${money.balanceCdf} FC. Dépensez-les ou retirez-les, ou supprimez votre compte dans l'application SENGA pour y renoncer.`,
+      );
+    }
+  }
+
+  private fetchActiveJobs(userId: string) {
+    return this.askService<{ active: boolean; pending: number }>('ride', `/internal/users/${userId}/active-jobs`);
+  }
+
+  private fetchMoneyLeft(userId: string) {
+    return this.askService<{ balanceCdf: number; debtCdf: number; inProgress: number; disputes: number }>(
+      'payment',
+      `/internal/users/${userId}/money-left`,
+    );
+  }
+
+  private async askService<T>(service: 'ride' | 'payment', path: string): Promise<T> {
+    const res = await fetch(serviceUrl(service, path), {
       headers: { 'x-internal-api-key': INTERNAL_API_KEY },
       signal: AbortSignal.timeout(8000),
     }).catch(() => null);
-    if (!res?.ok) {
-      throw new MovaHttpException(
-        MovaErrorCode.INTERNAL_ERROR,
-        HttpStatus.SERVICE_UNAVAILABLE,
-        'Suppression momentanément impossible. Réessayez dans quelques minutes.',
-      );
-    }
-    return (await res.json()) as { active: boolean };
+    if (!res?.ok) throw this.tryLater();
+    return (await res.json()) as T;
+  }
+
+  private tryLater() {
+    return new MovaHttpException(
+      MovaErrorCode.INTERNAL_ERROR,
+      HttpStatus.SERVICE_UNAVAILABLE,
+      'Suppression momentanément impossible. Réessayez dans quelques minutes.',
+    );
   }
 
   async deactivateUser(id: string) {

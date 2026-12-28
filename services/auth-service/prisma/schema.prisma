@@ -57,10 +57,29 @@ model User {
   referralRewardedAt DateTime?
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
+  afrisoftAccounts AfrisoftAccount[]
 
   @@index([homeCity])
   @@index([referredById])
   @@map("users")
+}
+
+/// Compte AfriSoft (central sign-in) linked to a SENGA account, one row per app ('client' | 'pro').
+model AfrisoftAccount {
+  sub            String
+  app            String
+  /// Null: signed in centrally, SENGA account not linked yet (consent awaited).
+  userId         String?
+  user           User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Encrypted. Null: access withdrawn on the Compte AfriSoft.
+  refreshToken   String?
+  checkedAt      DateTime
+  checkStartedAt DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@id([sub, app])
+  @@index([userId])
+  @@map("afrisoft_accounts")
 }
 
 model OtpCode {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/api_client.dart';
+import 'compte_afrisoft.dart';
 import 'google_sign_in.dart';
 import '../../features/auth/otp_screen.dart';
 import '../../features/driver/driver_otp_screen.dart';
@@ -20,6 +21,7 @@ Future<void> logoutPassenger(BuildContext context, WidgetRef ref) async {
   final api = ref.read(apiClientProvider);
   await PassengerPushService.onLogout();
   await api.clearToken(keepPhone: true);
+  await CompteAfrisoft.noteSignOut();
   await signOutGoogle();
   if (!context.mounted) return;
   Navigator.of(context).pushAndRemoveUntil(
@@ -31,6 +33,7 @@ Future<void> logoutPassenger(BuildContext context, WidgetRef ref) async {
 Future<void> logoutDriver(BuildContext context, WidgetRef ref) async {
   final api = ref.read(apiClientProvider);
   await api.clearToken(keepPhone: true);
+  await CompteAfrisoft.noteSignOut();
   await signOutGoogle();
   if (!context.mounted) return;
   Navigator.of(context).pushAndRemoveUntil(

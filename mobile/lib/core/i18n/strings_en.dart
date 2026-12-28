@@ -2163,4 +2163,13 @@ const Map<String, String> kStringsEn = {
   "Votre wallet recevra {cdf} (1 \$ = {rate}).": "Your wallet will receive {cdf} (1 \$ = {rate}).",
   "Montant en dollars : entre {min} et {max}.": "Amount in dollars: between {min} and {max}.",
   "Vous payez en dollars par Mobile Money. Votre wallet reste en FC.": "You pay in dollars by Mobile Money. Your wallet stays in FC.",
+  "D’accord": "OK",
+  "Relier": "Link",
+  "Votre compte SENGA": "Your SENGA account",
+  "Connexion refusée. Recommencez.": "Sign-in refused. Please start again.",
+  "Connexion expirée. Recommencez.": "Sign-in expired. Please start again.",
+  "Le Compte AfriSoft ne répond pas. Connectez-vous par code SMS.": "The AfriSoft Account is not responding. Sign in with an SMS code.",
+  "Votre compte SENGA n’a pas servi depuis longtemps. Pour vérifier qu’il est bien à vous, connectez-vous une fois comme avant. Il sera ensuite relié à votre Compte AfriSoft.": "Your SENGA account has not been used for a long time. To check that it is yours, sign in once the usual way. It will then be linked to your AfriSoft Account.",
+  "Vous avez déjà un compte SENGA. Voulez-vous le relier à votre Compte AfriSoft ? Vos courses et votre portefeuille restent.": "You already have a SENGA account. Link it to your AfriSoft Account? Your rides and wallet stay.",
+  "Téléphone, Google ou Apple : le même Compte AfriSoft, dans toutes les applications AfriSoft.": "Phone, Google or Apple: the same AfriSoft Account in every AfriSoft app.",
 };

@@ -252,7 +252,8 @@ export class RidesService {
    * Drivers currently on an active ride, delivery, or errand (for admin dutyStatus).
    */
   /** Rides and deliveries not finished yet, as passenger/customer or as driver. */
-  async userActiveJobs(userId: string): Promise<{ active: boolean; rides: number; deliveries: number }> {
+  /** `pending`: bookings and orders of the other services, only read by a deletion from the Compte AfriSoft. */
+  async userActiveJobs(userId: string): Promise<{ active: boolean; rides: number; deliveries: number; pending: number }> {
     const openRide = [RideStatus.REQUESTED, RideStatus.SEARCHING, RideStatus.ACCEPTED, RideStatus.DRIVER_ARRIVED, RideStatus.IN_PROGRESS];
     const openDelivery = [
       DeliveryStatus.PENDING,
@@ -269,7 +270,34 @@ export class RidesService {
         where: { status: { in: openDelivery }, OR: [{ userId }, { driverId: userId }] },
       }),
     ]);
-    return { active: rides + deliveries > 0, rides, deliveries };
+    const mine = { OR: [{ userId }, { driverId: userId }] };
+    const pending = await Promise.all([
+      this.prisma.scheduledRide.count({
+        where: {
+          OR: [{ passengerId: userId }, { driverId: userId }],
+          status: { in: [ScheduledRideStatus.SCHEDULED, ScheduledRideStatus.CONFIRMED, ScheduledRideStatus.IN_PROGRESS] },
+          scheduledAt: { gt: new Date(Date.now() - 24 * 3600_000) },
+        },
+      }),
+      this.prisma.errandOrder.count({
+        where: { ...mine, status: { notIn: [ErrandOrderStatus.COMPLETED, ErrandOrderStatus.CANCELLED] } },
+      }),
+      this.prisma.movingRequest.count({
+        where: { ...mine, status: { notIn: [MovingRequestStatus.COMPLETED, MovingRequestStatus.CANCELLED] } },
+      }),
+      this.prisma.rentalInquiry.count({
+        where: { ...mine, status: { notIn: [RentalInquiryStatus.RETURNED, RentalInquiryStatus.PAID, RentalInquiryStatus.CLOSED] } },
+      }),
+      this.prisma.electricityOrder.count({ where: { userId, status: { in: ['PAID', 'IN_PROGRESS', 'REFUND_PENDING'] } } }),
+      this.prisma.carpoolTrip.count({
+        where: {
+          OR: [{ driverId: userId }, { passengers: { some: { userId } } }],
+          status: { in: [CarpoolStatus.OPEN, CarpoolStatus.MATCHED, CarpoolStatus.IN_PROGRESS] },
+          departureAt: { gt: new Date(Date.now() - 24 * 3600_000) },
+        },
+      }),
+    ]);
+    return { active: rides + deliveries > 0, rides, deliveries, pending: pending.reduce((a, b) => a + b, 0) };
   }
 
   async listOnDutyDriverIds(): Promise<{ driverIds: string[] }> {

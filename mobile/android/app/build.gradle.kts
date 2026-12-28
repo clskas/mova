@@ -41,11 +41,14 @@ android {
         create("passenger") {
             dimension = "app"
             applicationIdSuffix = ".passenger"
+            // Return from the Compte AfriSoft: lib/core/auth/compte_afrisoft.dart
+            manifestPlaceholders["afrisoftScheme"] = "cd.senga.passenger"
             resValue("string", "app_name", "Senga")
         }
         create("driver") {
             dimension = "app"
             applicationIdSuffix = ".driver"
+            manifestPlaceholders["afrisoftScheme"] = "cd.senga.driver"
             // Play listing / launcher — never "Internal" / "Interne" (that's the Play track).
             resValue("string", "app_name", "SENGA Driver")
         }

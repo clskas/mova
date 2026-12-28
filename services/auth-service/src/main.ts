@@ -13,7 +13,7 @@ import {
 async function bootstrap() {
   assertProductionSecurity('auth-service');
   installErrorReporting('auth-service');
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { rawBody: true }); // signed requests
   // Caller's app language (x-app-language) for texts built during the request.
   app.use(appLanguageMiddleware);
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, transformOptions: { enableImplicitConversion: true } }));

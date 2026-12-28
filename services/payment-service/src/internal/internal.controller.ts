@@ -159,6 +159,12 @@ export class InternalController {
     return this.wallet.createWallet(dto.userId);
   }
 
+  /** Account deletion from the Compte AfriSoft (auth-service): what still ties this user to SENGA? */
+  @Get('users/:userId/money-left')
+  moneyLeft(@Param('userId') userId: string) {
+    return this.wallet.moneyLeft(userId);
+  }
+
   @Delete('users/:userId/data')
   purgeUserData(@Param('userId') userId: string) {
     return this.wallet.purgeUserData(userId);

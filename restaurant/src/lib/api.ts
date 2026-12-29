@@ -159,6 +159,10 @@ export type RestaurantOrder = {
   escrowReady?: boolean;
   /** false seulement si commande prépayée encore sans séquestre */
   canPrepare?: boolean;
+  /** Le livreur doit donner son code de retrait : à taper ici. */
+  pickupCodeRequired?: boolean;
+  pickupConfirmedBy?: string | null;
+  pickedUpAt?: string | null;
 };
 
 const ENTITY_KEY = "senga_partner_entity_id";
@@ -512,6 +516,14 @@ export function markOrderReady(id: string, opts?: { notifyAllDrivers?: boolean }
   return apiFetch(`/api/restaurant/orders/${id}/ready`, {
     method: "POST",
     body: JSON.stringify({ notifyAllDrivers: opts?.notifyAllDrivers === true }),
+  });
+}
+
+/** Remise au livreur : code affiché dans son application. */
+export function confirmOrderPickup(id: string, code: string) {
+  return apiFetch(`/api/restaurant/orders/${id}/confirm-pickup`, {
+    method: "POST",
+    body: JSON.stringify({ code }),
   });
 }
 

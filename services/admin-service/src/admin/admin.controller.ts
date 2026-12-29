@@ -732,7 +732,7 @@ export class AdminController {
     @Param('id') id: string,
     @Body('status') status: string,
   ) {
-    return this.adminService.updateDeliveryStatus(id, status, resolveManagedCityScope(req.user));
+    return this.adminService.updateDeliveryStatus(id, status, resolveManagedCityScope(req.user), req.user.id);
   }
 
   @Post('deliveries/:id/cancel')

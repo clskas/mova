@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { MovaErrorCode, MovaHttpException } from '@mova/shared';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { ErrandsService } from '../errands/errands.service';
-import { CreateFoodDeliveryDto, CreateFoodMultiDeliveryDto, CreateParcelDeliveryDto, RateDeliveryDto, UpdateDeliveryStatusDto, ValidatePromoDto } from './deliveries.dto';
+import { AcceptDeliveryDto, CreateFoodDeliveryDto, CreateFoodMultiDeliveryDto, CreateParcelDeliveryDto, RateDeliveryDto, UpdateDeliveryStatusDto, ValidatePromoDto } from './deliveries.dto';
 import { MobileErrandCreateDto, MobileErrandEstimateDto } from './deliveries-mobile.dto';
 import { DeliveriesService } from './deliveries.service';
 import { DeliveryChatService } from '../chat/delivery-chat.service';
@@ -175,9 +175,9 @@ export class DeliveriesController {
 
   @Post(':id/accept')
   @ApiOperation({ summary: 'Accepter une livraison ou course/commission (chauffeur)' })
-  async accept(@Request() req: { user: { id: string } }, @Param('id') id: string) {
+  async accept(@Request() req: { user: { id: string } }, @Param('id') id: string, @Body() dto?: AcceptDeliveryDto) {
     try {
-      return await this.deliveriesService.acceptDelivery(id, req.user.id);
+      return await this.deliveriesService.acceptDelivery(id, req.user.id, { pickupCode: dto?.pickupCode === true });
     } catch (error) {
       if (error instanceof MovaHttpException && error.code === MovaErrorCode.DELIVERY_NOT_FOUND) {
         return this.errandsService.acceptErrand(id, req.user.id);

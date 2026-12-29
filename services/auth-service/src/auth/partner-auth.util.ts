@@ -103,7 +103,7 @@ export function missingInviteOnlyAccountMessage(phone: string, role?: string | n
     return `Aucun compte partenaire location pour ${ident}. Créez le partenaire dans l'admin SENGA (rôle Partenaire location) avant la première connexion.`;
   }
   if (role === 'RESTAURANT' || phone === PARTNER_SEED_PHONES.restaurant) {
-    return `Aucun compte partenaire restaurant pour ${ident}. Créez le partenaire dans l'admin SENGA (rôle Restaurant) avant la première connexion.`;
+    return `Aucun compte partenaire commerce pour ${ident}. Créez le partenaire dans l'admin SENGA (rôle Restaurant) avant la première connexion.`;
   }
   if (isStaffAuthRole(role) || phone === OWNER_SUPER_ADMIN_PHONE) {
     return `Aucun compte staff pour ${ident}. Créez-le d'abord dans l'admin SENGA.`;
@@ -115,14 +115,14 @@ export function missingInviteOnlyAccountMessage(phone: string, role?: string | n
 
 /** Staff / owner Google on a partner portal — never a 5xx. No URL (UI sanitizers strip hosts). */
 export const STAFF_ON_PARTNER_PORTAL_MESSAGE =
-  'Ce compte est déjà administrateur. Utilisez un autre e-mail pour le resto.';
+  'Ce compte est déjà administrateur. Utilisez un autre e-mail pour l’espace partenaire.';
 
 export function mismatchedPartnerRoleMessage(requested: string, actual: string): string {
   if (isStaffAuthRole(actual)) {
     return STAFF_ON_PARTNER_PORTAL_MESSAGE;
   }
   if (requested === 'RESTAURANT') {
-    return `Ce compte n'est pas un partenaire restaurant (rôle: ${actual}). Corrigez le rôle dans l'admin SENGA.`;
+    return `Ce compte n'est pas un partenaire commerce (rôle: ${actual}). Corrigez le rôle dans l'admin SENGA.`;
   }
   if (requested === 'RENTAL_PARTNER') {
     return `Ce compte n'est pas un partenaire location (rôle: ${actual}). Corrigez le rôle dans l'admin SENGA.`;

@@ -17,6 +17,7 @@ import {
   printPartnerReport,
   type PartnerEarningsReport,
 } from "@/lib/partner-reports";
+import { partnerSaleLabel } from "@/lib/commerce-type";
 import { toUserErrorMessage } from "@/lib/user-messages";
 import { PartnerWithdrawPanel } from "@/components/PartnerWithdrawPanel";
 import { WalletMovementHistory } from "@/components/WalletMovementHistory";
@@ -181,7 +182,7 @@ export default function EarningsPage() {
           <button
             type="button"
             disabled={!report || exporting}
-            onClick={() => report && exportPartnerReportCsv(report, "mova-restaurant-rapport")}
+            onClick={() => report && exportPartnerReportCsv(report, "senga-partenaire-rapport")}
             className="px-4 py-2 rounded-xl border text-sm disabled:opacity-50"
           >
             Export CSV
@@ -192,7 +193,7 @@ export default function EarningsPage() {
           <button
             type="button"
             disabled={!report}
-            onClick={() => report && printPartnerReport(report, "Rapport financier — Restaurant SENGA")}
+            onClick={() => report && printPartnerReport(report, "Rapport financier — SENGA Partenaire")}
             className="px-4 py-2 rounded-xl border text-sm disabled:opacity-50"
           >
             Imprimer
@@ -219,7 +220,7 @@ export default function EarningsPage() {
               {(report.data.length > 0 ? report.data : earnings?.recentFoodSales ?? []).map((sale) => (
                 <li key={sale.id} className="px-4 py-3 flex items-center justify-between gap-4">
                   <div>
-                    <p className="text-sm font-medium text-[#1A1A2E]">{sale.description ?? "Vente repas"}</p>
+                    <p className="text-sm font-medium text-[#1A1A2E]">{partnerSaleLabel(sale.description)}</p>
                     <p className="text-xs text-gray-500">
                       {sale.createdAt ? new Date(sale.createdAt).toLocaleString("fr-CD") : "—"}
                     </p>

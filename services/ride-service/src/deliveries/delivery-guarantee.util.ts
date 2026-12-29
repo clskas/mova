@@ -41,6 +41,36 @@ export function cancelPhase(status: string): Exclude<GuaranteePhase, 'PIN_TIMEOU
   return 'AFTER_PICKUP';
 }
 
+/** A courier accepted the order and the partner still has it: the handover code was not typed yet. */
+export function awaitingPickupCode(d: {
+  status: string;
+  driverId?: string | null;
+  pickupCode?: string | null;
+}): boolean {
+  return d.status === 'READY_FOR_PICKUP' && Boolean(d.driverId) && Boolean(d.pickupCode);
+}
+
+/** The partner may type the code: before the handover, or after the courier alone declared it. */
+export function partnerCanConfirmPickup(d: {
+  status: string;
+  driverId?: string | null;
+  pickupCode?: string | null;
+  pickupConfirmedBy?: string | null;
+}): boolean {
+  return awaitingPickupCode(d) || (Boolean(d.pickupCode) && d.status === 'IN_TRANSIT' && d.pickupConfirmedBy === 'COURIER');
+}
+
+/**
+ * Money rule of a cancel. With a courier already on his way to the partner it stays the one
+ * applied since the start (the meal is cooked, the courier is moving), code typed or not.
+ */
+export function deliveryCancelPhase(d: { status: string; driverId?: string | null; pickupCode?: string | null }) {
+  return awaitingPickupCode(d) ? ('AFTER_PICKUP' as const) : cancelPhase(d.status);
+}
+
+export const PICKUP_CODE_LOCKED_MESSAGE =
+  'Trop de codes de retrait incorrects. Contactez SENGA pour confirmer la remise au livreur.';
+
 export function isDeliveryPrepaidRequired(): boolean {
   return process.env.DELIVERY_PREPAID_REQUIRED !== 'false';
 }

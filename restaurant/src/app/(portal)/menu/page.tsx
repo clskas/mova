@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   fetchMenu,
   fetchProfile,
@@ -37,6 +38,7 @@ function emptyGroup(): MenuOptionGroup {
 }
 
 export default function MenuPage() {
+  const router = useRouter();
   const [items, setItems] = useState<MenuItem[]>([]);
   const [draft, setDraft] = useState<MenuItem>(emptyDraft);
   const [fx, setFx] = useState<DualCurrency>(DUAL_CURRENCY_OFF);
@@ -63,6 +65,11 @@ export default function MenuPage() {
     try {
       const [menu, profile] = await Promise.all([fetchMenu(), fetchProfile().catch(() => null)]);
       setItems(menu.menuItems ?? []);
+      // « Plats » is for restaurants: the other shops have their own page.
+      if (profile?.commerceType && profile.commerceType !== "RESTAURANT") {
+        router.replace("/catalogue");
+        return;
+      }
       if (profile) {
         setCanOperate(profile.canOperate !== false && profile.kycStatus !== "PENDING" && profile.kycStatus !== "REJECTED");
       }
@@ -71,7 +78,7 @@ export default function MenuPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     load();

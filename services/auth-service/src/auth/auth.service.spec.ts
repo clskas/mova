@@ -1170,7 +1170,7 @@ describe('AuthService', () => {
     ).rejects.toMatchObject({
       response: {
         code: MovaErrorCode.AUTH_FORBIDDEN,
-        message: 'Ce compte est déjà administrateur. Utilisez un autre e-mail pour le resto.',
+        message: 'Ce compte est déjà administrateur. Utilisez un autre e-mail pour l’espace partenaire.',
       },
     });
     expect(sms.sendOtp).not.toHaveBeenCalled();

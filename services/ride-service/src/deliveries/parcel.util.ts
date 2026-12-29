@@ -304,9 +304,10 @@ export function resolveCourierLocation(
 
 export function foodClientStatusLabel(
   status: DeliveryStatus,
-  opts?: { guaranteed?: boolean; escrowReady?: boolean },
+  opts?: { guaranteed?: boolean; escrowReady?: boolean; pickupConfirmed?: boolean },
 ): string {
   if (status === DeliveryStatus.PENDING) return 'En attente du restaurant';
+  if (status === DeliveryStatus.PICKED_UP && opts?.pickupConfirmed) return 'Récupérée par le livreur';
   if (status === DeliveryStatus.RESTAURANT_CONFIRMED) {
     if (opts?.guaranteed && !opts.escrowReady) return 'Acceptée — en attente de votre paiement';
     return 'En préparation';
@@ -365,7 +366,7 @@ export function formatParcelDelivery(
     status: delivery.status,
     statusLabel:
       delivery.type === DeliveryType.FOOD
-        ? foodClientStatusLabel(delivery.status, { guaranteed, escrowReady })
+        ? foodClientStatusLabel(delivery.status, { guaranteed, escrowReady, pickupConfirmed: Boolean(delivery.pickupConfirmedBy) })
         : delivery.status,
     pickupLat: delivery.pickupLat,
     pickupLng: delivery.pickupLng,

@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { withoutReceiptPin } from '../deliveries/delivery-guarantee.util';
+import { awaitingPickupCode, partnerCanConfirmPickup, withoutReceiptPin } from '../deliveries/delivery-guarantee.util';
 import { DeliveryStatus, DeliveryType, PartnerKycStatus, Prisma } from '@prisma/client';
 import { parseDayBoundary,
   INTERNAL_API_KEY,
@@ -361,6 +361,9 @@ export class RestaurantPortalService {
     restaurantId?: string | null;
     guaranteed?: boolean;
     escrowReady?: boolean;
+    pickupCode?: string | null;
+    pickupConfirmedBy?: string | null;
+    pickedUpAt?: Date | null;
     events?: { event: string; metadata: unknown }[];
   },
     restaurantId?: string,
@@ -386,7 +389,15 @@ export class RestaurantPortalService {
     return {
       id: d.id,
       status: d.status,
-      statusLabel: this.statusLabel(d.status, { guaranteed, escrowReady }),
+      statusLabel: awaitingPickupCode(d)
+        ? 'Prête — livreur en route vers vous'
+        : d.status === DeliveryStatus.PICKED_UP && d.pickupConfirmedBy
+          ? 'Remise au livreur'
+          : this.statusLabel(d.status, { guaranteed, escrowReady }),
+      // The code itself never leaves for the partner: he must get it from the courier.
+      pickupCodeRequired: partnerCanConfirmPickup(d),
+      pickupConfirmedBy: d.pickupConfirmedBy ?? null,
+      pickedUpAt: d.pickupConfirmedBy ? d.pickedUpAt?.toISOString() ?? null : null,
       items,
       deliveryAddress: d.deliveryAddress,
       estimatedPriceCdf: d.estimatedPriceCdf,
@@ -490,6 +501,12 @@ export class RestaurantPortalService {
       'READY_FOR_PICKUP',
       { notifyAllDrivers },
     );
+  }
+
+  /** Handover: the partner types the code shown on the courier's phone. */
+  async confirmPickup(deliveryId: string, ownerUserId: string, code: string) {
+    await this.assertOrderAccess(deliveryId, ownerUserId);
+    return this.deliveries.confirmPickupByPartner(deliveryId, code, ownerUserId);
   }
 
   async rejectOrder(deliveryId: string, ownerUserId: string, reason?: string) {
@@ -1143,6 +1160,8 @@ export class RestaurantPortalService {
       dropoffAddress?: string | null;
       deliveryAddress?: string | null;
       pickedUpAt?: Date | null;
+      pickupCode?: string | null;
+      guaranteed?: boolean;
     },
     ownerUserId: string,
     driverUserId: string,
@@ -1178,9 +1197,14 @@ export class RestaurantPortalService {
         status: DeliveryStatus.PICKED_UP,
         pickedUpAt: delivery.pickedUpAt ?? new Date(),
         courierSource: 'RESTAURANT',
+        // The first courier's code dies with his mission.
+        ...(awaitingPickupCode(delivery) ? { pickupCode: null } : {}),
       },
       include: { restaurant: true, events: { orderBy: { createdAt: 'asc' } } },
     });
+    if (awaitingPickupCode(delivery)) {
+      await this.deliveries.creditRestaurantAtPickup(delivery.id, delivery.type, delivery.guaranteed);
+    }
     await this.prisma.deliveryEvent.create({
       data: {
         deliveryId: delivery.id,

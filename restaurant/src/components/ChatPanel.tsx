@@ -25,7 +25,7 @@ type ChatPanelProps = {
 function deliveryChatRoleLabel(role: string) {
   if (role === "passenger") return "Client";
   if (role === "driver") return "Livreur";
-  if (role === "partner") return "Restaurant";
+  if (role === "partner") return "Vous";
   return role;
 }
 

@@ -1875,7 +1875,10 @@ class ApiClient {
   }
 
   Future<Result<Map<String, dynamic>>> acceptDelivery(String deliveryId) async {
-    final result = await post('/deliveries/$deliveryId/accept', {});
+    final result = await post('/deliveries/$deliveryId/accept', {
+      // This version shows the handover code: the server may ask for it.
+      'pickupCode': true,
+    });
     return switch (result) {
       Success(:final data) => Success(data['delivery'] as Map<String, dynamic>? ?? data),
       Failure(:final error) => Failure(error),

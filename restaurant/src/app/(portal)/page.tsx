@@ -14,6 +14,7 @@ import {
   formatCdf,
   isInternalFleetMode,
   markOrderReady,
+  confirmOrderPickup,
   rejectOrder,
   type RestaurantFleetDriver,
   type RestaurantOrder,
@@ -245,6 +246,20 @@ export default function OrdersPage() {
     }
   }
 
+  /** null = accepted, otherwise the reason, shown next to the code. */
+  async function confirmPickup(orderId: string, code: string): Promise<string | null> {
+    setBusyId(orderId);
+    try {
+      await confirmOrderPickup(orderId, code);
+      await load();
+      return null;
+    } catch (e) {
+      return toUserErrorMessage(e, "Code non vérifié. Réessayez.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function assignDriver(orderId: string, driverUserId: string) {
     setBusyId(orderId);
     setError(null);
@@ -376,6 +391,7 @@ export default function OrdersPage() {
                         : undefined
                     }
                     reassignMode={o.canReassignDriver === true}
+                    onConfirmPickup={o.pickupCodeRequired ? (code) => confirmPickup(o.id, code) : undefined}
                     onChatClient={() => openChat(o.id, "Client")}
                     onChatDriver={o.driverAssigned ? () => openChat(o.id, "Livreur") : undefined}
                     onCallVoice={
@@ -448,6 +464,7 @@ export default function OrdersPage() {
                           : undefined
                       }
                       reassignMode={o.canReassignDriver === true}
+                      onConfirmPickup={o.pickupCodeRequired ? (code) => confirmPickup(o.id, code) : undefined}
                       onChatClient={() => openChat(o.id, "Client")}
                       onChatDriver={o.driverAssigned ? () => openChat(o.id, "Livreur") : undefined}
                       onCallVoice={
@@ -476,6 +493,7 @@ function OrderCard({
   onReject,
   onReady,
   onAssignDriver,
+  onConfirmPickup,
   onChatClient,
   onChatDriver,
   onCallVoice,
@@ -489,6 +507,7 @@ function OrderCard({
   onReject?: () => void;
   onReady?: (opts?: { notifyAllDrivers?: boolean }) => void;
   onAssignDriver?: (driverUserId: string) => void;
+  onConfirmPickup?: (code: string) => Promise<string | null>;
   onChatClient?: () => void;
   onChatDriver?: () => void;
   onCallVoice?: () => void;
@@ -657,6 +676,12 @@ function OrderCard({
           </button>
         )}
       </div>
+      {onConfirmPickup && <PickupCodeForm busy={busy} late={order.status === "IN_TRANSIT"} onSubmit={onConfirmPickup} />}
+      {order.pickupConfirmedBy === "PARTNER" && order.pickedUpAt && (
+        <p className="mt-3 text-xs text-green-700">
+          Remise au livreur confirmée le {new Date(order.pickedUpAt).toLocaleString("fr-CD")}.
+        </p>
+      )}
       {onReady && showNotifyAllDrivers && (
         <label className="mt-3 flex items-start gap-2 text-xs text-gray-700 cursor-pointer select-none">
           <input
@@ -730,5 +755,61 @@ function OrderCard({
         </p>
       )}
     </div>
+  );
+}
+
+/** Handover: the courier reads the code on his phone, the partner types it here. */
+function PickupCodeForm({
+  busy,
+  late,
+  onSubmit,
+}: {
+  busy: boolean;
+  late: boolean;
+  onSubmit: (code: string) => Promise<string | null>;
+}) {
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (code.length !== 4 || busy) return;
+    setError(null);
+    const refused = await onSubmit(code);
+    if (refused) {
+      setError(refused);
+      setCode("");
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="mt-3 rounded-xl border border-green-200 bg-green-50 p-3 space-y-2">
+      <p className="text-sm font-medium text-green-900">
+        {late ? "Le livreur dit avoir pris la commande. Confirmez-le avec son code." : "Remise au livreur"}
+      </p>
+      <p className="text-xs text-green-900">
+        Donnez la commande au livreur, puis tapez le code de retrait affiché dans son application.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <input
+          aria-label="Code de retrait du livreur"
+          inputMode="numeric"
+          autoComplete="off"
+          maxLength={4}
+          placeholder="4 chiffres"
+          value={code}
+          onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 4))}
+          className="w-36 min-h-11 rounded-xl border px-3 text-lg tracking-widest bg-white"
+        />
+        <button
+          type="submit"
+          disabled={busy || code.length !== 4}
+          className="px-4 py-2.5 min-h-11 rounded-xl bg-green-600 text-white text-sm font-medium disabled:opacity-60"
+        >
+          Confirmer la remise
+        </button>
+      </div>
+      {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
+    </form>
   );
 }

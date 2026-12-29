@@ -26,6 +26,7 @@ import '../../core/safety/sos_helper.dart';
 import '../delivery/delivery_payment_state.dart';
 import 'widgets/driver_cash_pin_dialog.dart';
 import 'widgets/driver_cash_received_dialog.dart';
+import 'widgets/pickup_code_card.dart';
 import '../../core/location/location_permission.dart';
 import '../../core/i18n/i18n.dart';
 import '../../core/voice/voice_command_button.dart';
@@ -95,6 +96,31 @@ class _ActiveDeliveryScreenState extends ConsumerState<ActiveDeliveryScreen> {
   bool get _isErrand => _delivery['type']?.toString() == 'ERRAND';
 
   bool get _isFood => _delivery['type']?.toString() == 'FOOD';
+
+  /// Sent only while the partner may still type it.
+  String? get _pickupCode {
+    final code = _delivery['pickupCode']?.toString() ?? '';
+    if (_isErrand || code.isEmpty) return null;
+    return _status == 'READY_FOR_PICKUP' || _status == 'IN_TRANSIT' ? code : null;
+  }
+
+  /// No network at the partner's: the courier says he has the order. He then answers for it.
+  Future<void> _declarePickup() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: Text(tr('Avez-vous la commande en main ?')),
+        content: Text(tr('Vous déclarez l’avoir reçue du partenaire. Elle est alors sous votre responsabilité.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Annuler'))),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Oui, je l’ai'))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await _advanceStatus('IN_TRANSIT', tr('Statut mis à jour'));
+  }
 
   String get _restaurantName {
     final restaurant = _delivery['restaurant'];
@@ -236,7 +262,10 @@ class _ActiveDeliveryScreenState extends ConsumerState<ActiveDeliveryScreen> {
     final awaitingPayment = _isErrand
         ? _status == 'COMPLETED' && !_isPaid
         : _status == 'DELIVERED' && !_isPaid;
-    if (awaitingPayment) {
+    if (_status == 'READY_FOR_PICKUP' && _pickupCode != null) {
+      // The partner types the code on his side: the screen must follow by itself.
+      _paymentPollTimer = Timer.periodic(const Duration(seconds: 6), (_) => _polls.run('refresh', _refresh));
+    } else if (awaitingPayment) {
       _paymentPollTimer = Timer.periodic(const Duration(seconds: 5), (_) => _polls.run('refresh', _refresh));
     }
   }
@@ -818,6 +847,14 @@ class _ActiveDeliveryScreenState extends ConsumerState<ActiveDeliveryScreen> {
             MovaErrorBanner(message: _error!),
           ],
           const SizedBox(height: 16),
+          if (_pickupCode != null) ...[
+            PickupCodeCard(
+              code: _pickupCode!,
+              declared: _status == 'IN_TRANSIT',
+              onDeclare: _loading ? null : _declarePickup,
+            ),
+            const SizedBox(height: 16),
+          ],
           PendingStepsCard(path: _stepPath, onSent: _refresh),
           if (_isErrand && _status == 'IN_PROGRESS') ...[
             MovaButton(

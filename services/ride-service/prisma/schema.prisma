@@ -419,6 +419,11 @@ model Delivery {
   discountCdf       Int?
   distanceKm        Float?
   durationMin       Float?
+  /// Shown to the courier only, typed by the partner at the handover. Null = no code asked.
+  pickupCode        String?
+  pickupAttemptCount Int             @default(0)
+  /// PARTNER (code typed) | COURIER (declared by the courier only) | ADMIN
+  pickupConfirmedBy String?
   pickedUpAt        DateTime?
   deliveredAt       DateTime?
   cancelledAt       DateTime?

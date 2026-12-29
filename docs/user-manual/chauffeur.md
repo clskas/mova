@@ -35,6 +35,7 @@ La **ville SENGA** sur l'accueil est détectée via GPS à l'ouverture (modifiab
 - Les commissions sur courses **espèces** créent une **dette** plateforme (pas un débit forcé du wallet).
 - Si la dette dépasse le seuil, ou si un solde positif est exigé, les **offres sont bloquées** jusqu’à recharge ou règlement au guichet.
 - Après une **livraison COD**, le client paie en espèces à la remise ; vous confirmez **Cash reçu** dans l’app (sans code PIN).
+- **Code de retrait (commande chez un partenaire)** : l’écran de la livraison affiche un code à 4 chiffres. Donnez-le au partenaire seulement quand vous avez la commande en main : il le tape pour confirmer la remise. S’il ne peut pas valider (pas de réseau), touchez **Le partenaire ne peut pas valider** : la commande est alors sous votre responsabilité.
 - **Code de réception (colis, repas, courses garanties)** : seul le client l’a (SMS et son application). Demandez-le à la remise et saisissez-le pour terminer. Après **5 codes faux**, la saisie est bloquée : le client confirme alors la réception dans son application, ou contactez SENGA.
 - **Destinataire injoignable** : seulement une fois **en route** et **à l'adresse** (position GPS à moins de 500 m). Le client reçoit un SMS à chaque tentative ; après 3 tentatives sur 30 min, retour à l'expéditeur.
 - **Annulation** : le livreur ne peut pas annuler la commande d'un client. En cas de problème, contactez SENGA, qui réassigne la livraison. Vous ne pouvez pas non plus accepter votre propre commande.

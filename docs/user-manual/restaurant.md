@@ -82,6 +82,7 @@ Disponible pour supermarché, pharmacie et boutique.
 ## Exploitation quotidienne
 
 - **Commandes** : préparer, suivre, accepter.
+- **Remise au livreur** : donnez la commande au livreur, puis tapez dans **Commandes** le code à 4 chiffres affiché dans son application. Après **5 codes faux**, contactez SENGA. Si aucun code n’est demandé, il n’y a rien à taper.
 - **Paramètres** : localisation du magasin, disponibilité. Les livraisons sont toujours assurées par les livreurs SENGA (pas de flotte partenaire).
 - **Revenus** : encaissements en CDF. Si SENGA a déposé une **avance** chez vous, le bloc **Avance SENGA chez vous** y apparaît (voir ci-dessous).
 

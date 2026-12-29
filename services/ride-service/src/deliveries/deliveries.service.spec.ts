@@ -938,6 +938,19 @@ describe('DeliveriesService', () => {
   });
 
   describe('listForAdmin (filtres admin Livraisons)', () => {
+    it('donne de quoi joindre le client et le livreur, même sans nom ni téléphone', async () => {
+      const lookup = jest.requireMock('../common/internal-lookup.util').fetchAuthUserBrief as jest.Mock;
+      lookup
+        .mockResolvedValueOnce({ id: 'u1', phone: '+243810000000' })
+        .mockResolvedValueOnce({ id: 'drv', name: 'Livreur', email: 'livreur@example.com' });
+      prisma.delivery.findMany.mockResolvedValue([
+        { id: 'd1', type: 'FOOD', status: 'PICKED_UP', userId: 'u1', driverId: 'drv', createdAt: new Date() },
+      ]);
+      const [row] = await service.listForAdmin();
+      expect(row).toMatchObject({ passengerPhone: '+243810000000', driverName: 'Livreur', driverEmail: 'livreur@example.com' });
+      expect(row.passengerName).toBeUndefined();
+    });
+
     it('un statut de courses/commissions ne fait pas planter la liste : aucune livraison', async () => {
       await expect(service.listForAdmin({ status: 'ASSIGNED' })).resolves.toEqual([]);
       expect(prisma.delivery.findMany).not.toHaveBeenCalled();

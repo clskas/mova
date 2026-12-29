@@ -433,6 +433,8 @@ export type DeliveryOverview = {
   pickupLng?: number;
   dropoffLat?: number;
   dropoffLng?: number;
+  passengerEmail?: string;
+  driverEmail?: string;
   gpsTrace?: GpsPoint[];
   events?: { event: string; createdAt: string }[];
   timeline?: { label: string; done: boolean; at?: string }[];

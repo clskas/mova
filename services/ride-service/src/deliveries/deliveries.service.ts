@@ -2163,8 +2163,10 @@ export class DeliveriesService {
           pickedUpAt: d.pickedUpAt?.toISOString() ?? null,
           passengerName: passenger?.name,
           passengerPhone: passenger?.phone,
+          passengerEmail: passenger?.email,
           driverName: driver?.name,
           driverPhone: driver?.phone,
+          driverEmail: driver?.email,
           createdAt: d.createdAt.toISOString(),
         };
       }),

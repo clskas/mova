@@ -52,14 +52,24 @@ export function ContactBlock({
   title,
   phone,
   name,
+  email,
 }: {
   title: string;
   phone?: string | null;
   name?: string | null;
+  /** Shown when the account has no phone (Google or Apple sign-in). */
+  email?: string | null;
 }) {
+  const noPhone = !phone?.trim();
   return (
     <div className="rounded-xl border border-gray-100 bg-gray-50/80 p-3 space-y-2">
       <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{title}</p>
+      {noPhone && name && <p className="text-sm text-gray-700">{name}</p>}
+      {noPhone && email && (
+        <a href={`mailto:${email}`} className="block text-sm text-blue-600 underline break-all">
+          {email}
+        </a>
+      )}
       <ContactActions phone={phone} name={name} />
     </div>
   );

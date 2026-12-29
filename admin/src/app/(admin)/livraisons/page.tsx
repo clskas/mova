@@ -43,13 +43,13 @@ import {
 const TYPE_OPTIONS = [
   { value: "", label: "Tous les types" },
   { value: "PARCEL", label: "Colis" },
-  { value: "FOOD", label: "Repas" },
+  { value: "FOOD", label: "Commandes partenaires" },
   { value: "EXPRESS", label: "Express" },
   { value: "ERRAND", label: "Courses & commissions" },
 ];
 
 const DELIVERY_STATUSES = [
-  { value: "PENDING", label: "En attente acceptation resto" },
+  { value: "PENDING", label: "En attente du partenaire" },
   { value: "RESTAURANT_CONFIRMED", label: "Acceptée (paiement / prep)" },
   { value: "READY_FOR_PICKUP", label: "Prête livreur" },
   { value: "PICKED_UP", label: "Pris en charge" },
@@ -79,7 +79,8 @@ const FILTER_STATUSES = [
 ];
 
 function deliveryTypeLabel(type?: string) {
-  return type === "ERRAND" ? "Courses & commissions" : (type ?? "—");
+  if (type === "FOOD") return "Commande partenaire";
+  return TYPE_OPTIONS.find((o) => o.value && o.value === type)?.label ?? type ?? "—";
 }
 
 export default function LivraisonsPage() {
@@ -413,6 +414,15 @@ export default function LivraisonsPage() {
           <div className="space-y-3 text-sm">
             <p><span className="text-gray-500">ID:</span> {selected.id}</p>
             <p><span className="text-gray-500">Type:</span> {deliveryTypeLabel(selected.type)}</p>
+            {selected.createdAt && (
+              <p><span className="text-gray-500">Commandée le:</span> {formatDate(selected.createdAt)}</p>
+            )}
+            {selected.type === "FOOD" && selected.restaurantName && (
+              <p><span className="text-gray-500">Partenaire:</span> {selected.restaurantName}</p>
+            )}
+            {selected.dropoffAddress && (
+              <p><span className="text-gray-500">Adresse de livraison:</span> {selected.dropoffAddress}</p>
+            )}
             {selected.type === "ERRAND" && selected.description && (
               <p><span className="text-gray-500">Articles:</span> {selected.description}</p>
             )}
@@ -423,11 +433,20 @@ export default function LivraisonsPage() {
             </p>
             {selected.type === "ERRAND" && <ErrandReceiptBlock detail={deliveryDetail ?? selected} />}
             <PickupProof d={deliveryDetail ?? selected} />
-            {selected.passengerName && (
-              <ContactBlock title="Passager" name={selected.passengerName} phone={selected.passengerPhone} />
-            )}
-            {selected.driverName && (
-              <ContactBlock title="Coursier assigné" name={selected.driverName} phone={selected.driverPhone} />
+            <StepHistory events={deliveryDetail?.id === selected.id ? deliveryDetail.events : undefined} />
+            <ContactBlock
+              title="Client"
+              name={selected.passengerName || "Nom non renseigné"}
+              phone={selected.passengerPhone}
+              email={selected.passengerEmail}
+            />
+            {(selected.driverId || selected.driverName) && (
+              <ContactBlock
+                title="Coursier assigné"
+                name={selected.driverName || "Nom non renseigné"}
+                phone={selected.driverPhone}
+                email={selected.driverEmail}
+              />
             )}
             <GpsTraceMap
               title="Trace GPS du coursier"
@@ -597,6 +616,44 @@ function PaymentCell({ isPaid, status, method }: { isPaid?: boolean; status?: st
   return <span className="text-xs text-gray-400">Non payé</span>;
 }
 
+const STEP_LABELS: Record<string, string> = {
+  CREATED: "Commande créée",
+  EXPRESS_CREATED: "Commande créée",
+  ORDER_PLACED: "Commande passée",
+  RESTAURANT_CONFIRMED: "Acceptée par le partenaire",
+  READY_FOR_PICKUP: "Prête",
+  ASSIGNED: "Livreur assigné",
+  DRIVER_REJECTED: "Refusée par un livreur",
+  PICKED_UP: "Remise au livreur",
+  PICKUP_CONFIRMED_LATE: "Remise confirmée après coup par le partenaire",
+  RESTAURANT_CREDITED: "Partenaire crédité",
+  IN_TRANSIT: "En route vers le client",
+  UNREACHABLE: "Client injoignable",
+  RETURN_TO_SENDER: "Retour à l’expéditeur",
+  PIN_TIMEOUT_FROZEN: "Bloquée : code du client non saisi à temps",
+  DELIVERED: "Livrée",
+  CANCELLED: "Annulée",
+};
+
+/** What happened and when, oldest first. Technical events without a label stay hidden. */
+function StepHistory({ events }: { events?: { event: string; createdAt: string }[] }) {
+  const steps = (events ?? []).filter((e) => STEP_LABELS[e.event]);
+  if (steps.length === 0) return null;
+  return (
+    <div className="rounded-xl border border-gray-100 bg-gray-50/80 p-3">
+      <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">Étapes</p>
+      <ul className="space-y-1">
+        {steps.map((e, i) => (
+          <li key={`${e.event}-${i}`} className="flex flex-wrap justify-between gap-x-4">
+            <span>{STEP_LABELS[e.event]}</span>
+            <span className="text-gray-500">{formatDate(e.createdAt)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** Who proved that the partner gave the order to the courier. */
 function PickupProof({ d }: { d: DeliveryOverview }) {
   if (d.pickupPending) {
@@ -607,7 +664,16 @@ function PickupProof({ d }: { d: DeliveryOverview }) {
       </p>
     );
   }
-  if (!d.pickupConfirmedBy) return null;
+  if (!d.pickupConfirmedBy) {
+    // Normal case, not an alert: only the recent driver app shows a pickup code.
+    if (d.type !== "FOOD" || !["PICKED_UP", "IN_TRANSIT", "DELIVERED"].includes(d.status ?? "")) return null;
+    return (
+      <p>
+        <span className="text-gray-500">Remise au livreur :</span> sans code de retrait (ancienne application, livreur du
+        partenaire ou assignation par l’admin). L’heure de remise n’est pas connue.
+      </p>
+    );
+  }
   const who =
     d.pickupConfirmedBy === "PARTNER"
       ? "confirmée par le partenaire avec le code du livreur"

@@ -14,6 +14,32 @@ export function parseCommerceType(value: unknown): CommerceType {
   return "RESTAURANT";
 }
 
+const COMMERCE_TYPE_KEY = "senga_partner_commerce_type";
+
+/** Last known type: a pharmacy must not read « Restaurant » while its profile loads (or fails to). */
+export function rememberCommerceType(type: CommerceType) {
+  try {
+    localStorage.setItem(COMMERCE_TYPE_KEY, type);
+  } catch {
+    /* private mode */
+  }
+}
+
+export function rememberedCommerceType(): CommerceType | null {
+  try {
+    const v = localStorage.getItem(COMMERCE_TYPE_KEY);
+    return v ? parseCommerceType(v) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Stored wallet label « Vente repas commande … » (also used to compute revenues): shown neutral. */
+export function partnerSaleLabel(description?: string | null): string {
+  if (!description) return "Vente";
+  return description.replace(/^Vente repas\b/, "Vente");
+}
+
 export type CommerceCopy = {
   storeNoun: string;
   storeNounPlural: string;
@@ -173,6 +199,7 @@ export function commerceHelpChapters(type: CommerceType) {
       steps: [
         "Par défaut, SENGA gère les livreurs (flotte partenaire uniquement si SuperAdmin l'active).",
         "Quand la commande est prête, un livreur vient la chercher.",
+        "Remettez la commande, puis demandez au livreur son code de retrait (4 chiffres) et tapez-le dans Commandes : c'est la preuve de la remise.",
         "Vous êtes payé à l'enlèvement ; le livreur est payé après le PIN client.",
       ],
     },
@@ -235,6 +262,7 @@ export function commerceManuelChapters(type: CommerceType) {
       steps: [
         "Par défaut, SENGA gère les livreurs (flotte partenaire uniquement si SuperAdmin l'active).",
         "Quand la commande est prête, un livreur vient la chercher.",
+        "Remettez la commande, puis demandez au livreur son code de retrait (4 chiffres) et tapez-le dans Commandes : c'est la preuve de la remise.",
         "Vous êtes payé à l'enlèvement ; le livreur est payé après le PIN client.",
       ],
     },

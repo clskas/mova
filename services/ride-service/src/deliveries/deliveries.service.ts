@@ -20,7 +20,11 @@ import {
   receiptPinLocked,
   RECEIPT_PIN_LOCKED_MESSAGE,
   withoutReceiptPin,
+  awaitingPickupCode,
   cancelPhase,
+  deliveryCancelPhase,
+  partnerCanConfirmPickup,
+  PICKUP_CODE_LOCKED_MESSAGE,
   driverEligibleForFoodOffer,
   isDeliveryPrepaidRequired,
   isFoodAcceptTimeoutDue,
@@ -205,8 +209,86 @@ export class DeliveriesService {
     return { guaranteed, escrowReady: false };
   }
 
-  private async creditRestaurantAtPickup(deliveryId: string, type: DeliveryType, guaranteed?: boolean | null) {
-    if (type !== DeliveryType.FOOD || !guaranteed) return;
+  /** A 4-digit handover code, never the customer's receipt code. */
+  private newPickupCode(deliveryPin?: string | null): string {
+    let code = generateDeliveryPin();
+    while (code === deliveryPin) code = generateDeliveryPin();
+    return code;
+  }
+
+  /**
+   * The partner types the code shown on the courier's phone: proof of the handover.
+   * This is when he is credited (guaranteed orders).
+   */
+  async confirmPickupByPartner(deliveryId: string, code: string, partnerUserId: string) {
+    const delivery = await this.prisma.delivery.findUnique({ where: { id: deliveryId }, include: { restaurant: true } });
+    if (!delivery) throw new MovaHttpException(MovaErrorCode.DELIVERY_NOT_FOUND, HttpStatus.NOT_FOUND);
+    if (!partnerCanConfirmPickup(delivery)) {
+      throw new MovaHttpException(
+        MovaErrorCode.DELIVERY_INVALID_STATUS,
+        undefined,
+        'Aucune remise à confirmer pour cette commande. Actualisez la page.',
+      );
+    }
+    if (receiptPinLocked(delivery.pickupAttemptCount)) {
+      throw new MovaHttpException(MovaErrorCode.VALIDATION_ERROR, HttpStatus.FORBIDDEN, PICKUP_CODE_LOCKED_MESSAGE);
+    }
+    if (!assertPinMatches(delivery.pickupCode, code)) {
+      await this.prisma.delivery.update({
+        where: { id: deliveryId },
+        data: { pickupAttemptCount: { increment: 1 } },
+      });
+      throw new MovaHttpException(
+        MovaErrorCode.VALIDATION_ERROR,
+        undefined,
+        'Code de retrait incorrect. Demandez au livreur le code affiché dans son application.',
+      );
+    }
+    const late = delivery.status === DeliveryStatus.IN_TRANSIT;
+    // Only if nothing moved since the read above (double click, courier changed, cancel).
+    const changed = await this.prisma.delivery.updateMany({
+      where: {
+        id: deliveryId,
+        status: delivery.status,
+        driverId: delivery.driverId,
+        pickupCode: delivery.pickupCode,
+        pickupConfirmedBy: delivery.pickupConfirmedBy,
+      },
+      data: {
+        pickupConfirmedBy: 'PARTNER',
+        ...(late ? {} : { status: DeliveryStatus.PICKED_UP, pickedUpAt: new Date() }),
+      },
+    });
+    if (changed.count === 0) {
+      throw new MovaHttpException(
+        MovaErrorCode.DELIVERY_INVALID_STATUS,
+        HttpStatus.CONFLICT,
+        'La livraison vient de changer d’étape. Actualisez l’écran.',
+      );
+    }
+    await this.prisma.deliveryEvent.create({
+      data: {
+        deliveryId,
+        event: late ? 'PICKUP_CONFIRMED_LATE' : DeliveryStatus.PICKED_UP,
+        metadata: { confirmedBy: 'PARTNER', partnerUserId, driverUserId: delivery.driverId },
+      },
+    });
+    await this.creditRestaurantAtPickup(deliveryId, delivery.type, delivery.guaranteed);
+    if (!late) {
+      await this.redis.publish(MOVA_EVENTS.DELIVERY_STATUS_UPDATED, {
+        deliveryId,
+        userId: delivery.userId,
+        type: delivery.type,
+        status: DeliveryStatus.PICKED_UP,
+        restaurantName: delivery.restaurant?.name,
+        restaurantOwnerUserId: delivery.restaurant?.ownerUserId ?? undefined,
+      });
+    }
+    return { success: true, deliveryId, status: late ? delivery.status : DeliveryStatus.PICKED_UP };
+  }
+
+  async creditRestaurantAtPickup(deliveryId: string, type: DeliveryType, guaranteed?: boolean | null) {
+    if (type !== DeliveryType.FOOD || !guaranteed) return false;
     try {
       await creditRestaurantEscrow('DELIVERY', deliveryId);
       await this.prisma.delivery.update({
@@ -214,8 +296,10 @@ export class DeliveriesService {
         data: { restaurantCreditedAt: new Date() },
       });
       await this.prisma.deliveryEvent.create({ data: { deliveryId, event: 'RESTAURANT_CREDITED' } });
+      return true;
     } catch (e) {
       // idempotent / payment-service down — retry via PIN release
+      return false;
     }
   }
 
@@ -257,6 +341,7 @@ export class DeliveriesService {
       finalPriceCdf?: number | null;
       escrowAmountCdf?: number | null;
       restaurantCreditedAt?: Date | null;
+      pickupCode?: string | null;
       courierSource?: string | null;
       items?: unknown;
       events?: { event: string; metadata: unknown }[];
@@ -264,6 +349,16 @@ export class DeliveriesService {
     phase: ReturnType<typeof cancelPhase> | 'RETURN_TO_SENDER' | 'PIN_TIMEOUT',
   ) {
     if (!delivery.guaranteed) return;
+    // Order cooked (and maybe already with the courier) but the code was never typed: the partner
+    // keeps his share, exactly as when he was credited at the courier's acceptance.
+    if (
+      delivery.pickupCode &&
+      !delivery.restaurantCreditedAt &&
+      (phase === 'AFTER_PICKUP' || phase === 'RETURN_TO_SENDER') &&
+      (await this.creditRestaurantAtPickup(delivery.id, delivery.type, delivery.guaranteed))
+    ) {
+      delivery = { ...delivery, restaurantCreditedAt: new Date() };
+    }
     const escrow = delivery.escrowAmountCdf ?? delivery.finalPriceCdf ?? delivery.estimatedPriceCdf;
     const deliveryFee = this.deliveryFeeCdf(delivery);
     const ownCourier = delivery.courierSource === 'RESTAURANT';
@@ -1055,6 +1150,9 @@ export class DeliveriesService {
       finalPriceCdf: number | null;
       estimatedPriceCdf: number | null;
       discountCdf: number | null;
+      status?: DeliveryStatus;
+      pickupCode?: string | null;
+      pickupConfirmedBy?: string | null;
       events?: { event: string; metadata: unknown }[];
     },
     formatted: Record<string, unknown>,
@@ -1069,6 +1167,10 @@ export class DeliveriesService {
         driverGrossCdf: driverGross,
         driverNetCdf: Math.round(this.commission.splitGross(driverGross, rule.platformPercent).driverNetCdf),
         deliveryPin: null,
+        // Only the courier sees it; he gives it to the partner once he holds the order.
+        ...(delivery.status && partnerCanConfirmPickup({ ...delivery, status: delivery.status })
+          ? { pickupCode: delivery.pickupCode, pickupConfirmedBy: delivery.pickupConfirmedBy ?? null }
+          : {}),
       };
     }
     return result;
@@ -1641,7 +1743,7 @@ export class DeliveriesService {
     });
   }
 
-  async acceptDelivery(deliveryId: string, driverUserId: string) {
+  async acceptDelivery(deliveryId: string, driverUserId: string, opts?: { pickupCode?: boolean }) {
     const delivery = await this.prisma.delivery.findUnique({ where: { id: deliveryId } });
     if (!delivery) throw new MovaHttpException(MovaErrorCode.DELIVERY_NOT_FOUND, HttpStatus.NOT_FOUND);
     assertNotOwnRequest(delivery.userId, driverUserId);
@@ -1693,14 +1795,24 @@ export class DeliveriesService {
       }
     }
     const courierSource = await this.resolveAssignSource(delivery.restaurantId, driverUserId);
+    // Handover code: one partner, a SENGA courier, and an app able to show it. Otherwise
+    // (older driver app, partner's own courier, several partners, parcel) nothing changes.
+    const pickupCode =
+      opts?.pickupCode === true &&
+      delivery.type === DeliveryType.FOOD &&
+      Boolean(delivery.restaurantId) &&
+      courierSource === 'PLATFORM'
+        ? this.newPickupCode(delivery.deliveryPin)
+        : null;
     // Conditional claim: concurrent accepts must not both assign (and both credit the restaurant).
     const updated = await this.prisma.delivery
       .update({
         where: { id: deliveryId, driverId: null, status: delivery.status },
         data: {
           driverId: driverUserId,
-          status: DeliveryStatus.PICKED_UP,
-          pickedUpAt: new Date(),
+          ...(pickupCode
+            ? { pickupCode, pickupAttemptCount: 0, pickupConfirmedBy: null }
+            : { status: DeliveryStatus.PICKED_UP, pickedUpAt: new Date() }),
           courierSource,
         },
         include: { restaurant: true, events: { orderBy: { createdAt: 'asc' } } },
@@ -1718,7 +1830,7 @@ export class DeliveriesService {
     await this.prisma.deliveryEvent.create({
       data: { deliveryId, event: 'ASSIGNED', metadata: { driverUserId, courierSource } },
     });
-    await this.creditRestaurantAtPickup(deliveryId, delivery.type, delivery.guaranteed);
+    if (!pickupCode) await this.creditRestaurantAtPickup(deliveryId, delivery.type, delivery.guaranteed);
     const kind = delivery.type === DeliveryType.FOOD ? 'repas' : delivery.type === DeliveryType.EXPRESS ? 'express' : 'colis';
     await this.sendDeliveryPinToRequester(delivery.userId, delivery.deliveryPin, kind);
     this.trackingGateway.broadcastOfferTaken('delivery:taken', {
@@ -1748,10 +1860,12 @@ export class DeliveriesService {
       status: updated.status,
       restaurantName: updated.restaurant?.name,
       restaurantOwnerUserId: updated.restaurant?.ownerUserId ?? undefined,
+      ...(pickupCode ? { courierAssigned: true } : {}),
     });
     const courier = await this.fetchCourierProfile(driverUserId);
     const formatted = await this.enrichDeliveryPayment(
-      await this.enrichDeliveryForViewer(delivery, formatParcelDelivery(updated, courier), driverUserId),
+      // `updated`, not `delivery`: with the courier set, the customer's receipt code is hidden from him.
+      await this.enrichDeliveryForViewer(updated, formatParcelDelivery(updated, courier), driverUserId),
       deliveryId,
     );
     return { delivery: formatted, success: true };
@@ -1863,7 +1977,12 @@ export class DeliveriesService {
     const allowed: Record<DeliveryStatus, DeliveryStatus[]> = {
       [DeliveryStatus.PENDING]: [DeliveryStatus.PICKED_UP, DeliveryStatus.CANCELLED],
       [DeliveryStatus.RESTAURANT_CONFIRMED]: [DeliveryStatus.CANCELLED],
-      [DeliveryStatus.READY_FOR_PICKUP]: [DeliveryStatus.CANCELLED],
+      // The partner cannot type the code (no network…): the courier declares he has the order.
+      // The partner is then credited by his late confirmation or by the customer's code.
+      [DeliveryStatus.READY_FOR_PICKUP]:
+        isDriver && awaitingPickupCode(delivery)
+          ? [DeliveryStatus.IN_TRANSIT, DeliveryStatus.CANCELLED]
+          : [DeliveryStatus.CANCELLED],
       [DeliveryStatus.PICKED_UP]: [DeliveryStatus.IN_TRANSIT, DeliveryStatus.CANCELLED],
       [DeliveryStatus.IN_TRANSIT]: [DeliveryStatus.DELIVERED],
       [DeliveryStatus.DELIVERED]: [],
@@ -1888,6 +2007,11 @@ export class DeliveriesService {
     }
     const updates: Record<string, unknown> = { status };
     if (status === DeliveryStatus.PICKED_UP) updates.pickedUpAt = new Date();
+    const declaredByCourier = status === DeliveryStatus.IN_TRANSIT && awaitingPickupCode(delivery);
+    if (declaredByCourier) {
+      updates.pickedUpAt = new Date();
+      updates.pickupConfirmedBy = 'COURIER';
+    }
     if (status === DeliveryStatus.DELIVERED) {
       updates.deliveredAt = new Date();
       if (delivery.guaranteed) {
@@ -1914,14 +2038,14 @@ export class DeliveriesService {
         }
         throw e;
       });
-    await this.prisma.deliveryEvent.create({ data: { deliveryId: id, event: status, metadata: { updatedBy: userId } } });
+    await this.prisma.deliveryEvent.create({ data: { deliveryId: id, event: status, metadata: { updatedBy: userId, ...(declaredByCourier ? { pickupDeclaredBy: 'COURIER' } : {}) } } });
     if (status === DeliveryStatus.PICKED_UP) {
       await this.creditRestaurantAtPickup(id, delivery.type, delivery.guaranteed);
     }
     if (status === DeliveryStatus.CANCELLED && delivery.guaranteed) {
       await this.settleGuaranteedDelivery(
         { ...delivery, events: updated.events },
-        cancelPhase(delivery.status),
+        deliveryCancelPhase(delivery),
       );
     }
     if (status === DeliveryStatus.DELIVERED && delivery.guaranteed && !delivery.payoutReleasedAt) {
@@ -2034,6 +2158,9 @@ export class DeliveriesService {
           priceCdf: d.estimatedPriceCdf,
           userId: d.userId,
           driverId: d.driverId,
+          pickupPending: awaitingPickupCode(d),
+          pickupConfirmedBy: d.pickupConfirmedBy,
+          pickedUpAt: d.pickedUpAt?.toISOString() ?? null,
           passengerName: passenger?.name,
           passengerPhone: passenger?.phone,
           driverName: driver?.name,
@@ -2150,6 +2277,9 @@ export class DeliveriesService {
       dropoffLat: delivery.dropoffLat ?? delivery.deliveryLat,
       dropoffLng: delivery.dropoffLng ?? delivery.deliveryLng,
       restaurantName: delivery.restaurant?.name,
+      pickupPending: awaitingPickupCode(delivery),
+      pickupConfirmedBy: delivery.pickupConfirmedBy,
+      pickedUpAt: delivery.pickedUpAt?.toISOString() ?? null,
       priceCdf: delivery.estimatedPriceCdf,
       createdAt: delivery.createdAt.toISOString(),
       events: delivery.events,
@@ -2185,12 +2315,17 @@ export class DeliveriesService {
         driverId: driverId.trim(),
         status: nextStatus,
         ...(nextStatus === DeliveryStatus.PICKED_UP ? { pickedUpAt: new Date() } : {}),
+        // The first courier's code dies with his mission.
+        ...(awaitingPickupCode(delivery) ? { pickupCode: null } : {}),
       },
       include: { restaurant: true, events: { orderBy: { createdAt: 'asc' } } },
     });
     await this.prisma.deliveryEvent.create({
       data: { deliveryId: id, event: 'ASSIGNED', metadata: { driverUserId: driverId.trim(), by: 'admin' } },
     });
+    if (awaitingPickupCode(delivery)) {
+      await this.creditRestaurantAtPickup(id, delivery.type, delivery.guaranteed);
+    }
     const courier = await this.fetchCourierProfile(driverId.trim());
     const formatted = formatParcelDelivery(updated, courier);
     await this.redis.publish(MOVA_EVENTS.DELIVERY_STATUS_UPDATED, {
@@ -2213,7 +2348,7 @@ export class DeliveriesService {
     return { delivery: formatted, driverId: updated.driverId, status: updated.status };
   }
 
-  async updateStatusAdmin(id: string, status: DeliveryStatus) {
+  async updateStatusAdmin(id: string, status: DeliveryStatus, adminUserId?: string) {
     const delivery = await this.prisma.delivery.findUnique({
       where: { id },
       include: { events: { orderBy: { createdAt: 'asc' } }, restaurant: true },
@@ -2222,6 +2357,12 @@ export class DeliveriesService {
 
     const updates: Record<string, unknown> = { status };
     if (status === DeliveryStatus.PICKED_UP) updates.pickedUpAt = new Date();
+    const handoverByAdmin =
+      (status === DeliveryStatus.PICKED_UP || status === DeliveryStatus.IN_TRANSIT) && awaitingPickupCode(delivery);
+    if (handoverByAdmin) {
+      updates.pickedUpAt = new Date();
+      updates.pickupConfirmedBy = 'ADMIN';
+    }
     if (status === DeliveryStatus.DELIVERED) updates.deliveredAt = new Date();
     if (status === DeliveryStatus.CANCELLED) updates.cancelledAt = new Date();
 
@@ -2231,8 +2372,9 @@ export class DeliveriesService {
       include: { events: { orderBy: { createdAt: 'asc' } }, restaurant: true },
     });
     await this.prisma.deliveryEvent.create({
-      data: { deliveryId: id, event: status, metadata: { updatedBy: 'admin' } },
+      data: { deliveryId: id, event: status, metadata: { updatedBy: 'admin', ...(adminUserId ? { adminUserId } : {}) } },
     });
+    if (handoverByAdmin) await this.creditRestaurantAtPickup(id, delivery.type, delivery.guaranteed);
     const courier = updated.driverId ? await this.fetchCourierProfile(updated.driverId) : null;
     const formatted = await this.enrichDeliveryPayment(formatParcelDelivery(updated, courier), id);
     const statusLabel = this.deliveryStatusLabel(updated.type, status, {
@@ -2251,7 +2393,7 @@ export class DeliveriesService {
       await this.alertDeliveryOffer(updated);
     }
     if (status === DeliveryStatus.CANCELLED && delivery.guaranteed) {
-      await this.settleGuaranteedDelivery(delivery, cancelPhase(delivery.status));
+      await this.settleGuaranteedDelivery(delivery, deliveryCancelPhase(delivery));
     }
     if (status === DeliveryStatus.DELIVERED && delivery.guaranteed && !delivery.payoutReleasedAt) {
       await freezeEscrow('DELIVERY', id, 'Statut DELIVERED forcé par ops — pas de versement automatique sans PIN.').catch(
@@ -2418,7 +2560,11 @@ export class DeliveriesService {
         guaranteed: true,
         payoutReleasedAt: null,
         fundsFrozenAt: null,
-        status: { in: [DeliveryStatus.IN_TRANSIT, DeliveryStatus.PICKED_UP] },
+        OR: [
+          { status: { in: [DeliveryStatus.IN_TRANSIT, DeliveryStatus.PICKED_UP] } },
+          // Accepted, but the partner never confirmed the handover.
+          { status: DeliveryStatus.READY_FOR_PICKUP, driverId: { not: null }, pickupCode: { not: null } },
+        ],
       },
       take: 50,
     });
@@ -2428,7 +2574,7 @@ export class DeliveriesService {
       if (
         !isPinTimeoutDue({
           type: d.type,
-          status: d.status === DeliveryStatus.PICKED_UP ? 'IN_TRANSIT' : d.status,
+          status: 'IN_TRANSIT',
           inTransitSince: since,
         })
       ) {

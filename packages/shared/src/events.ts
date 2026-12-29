@@ -140,6 +140,8 @@ export interface DeliveryStatusUpdatedPayload {
   restaurantOwnerUserId?: string;
   /** Why the order was cancelled (partner's refusal reason), shown to the customer. */
   reason?: string;
+  /** READY_FOR_PICKUP sent again because a courier just accepted: he is on his way to the partner. */
+  courierAssigned?: boolean;
 }
 
 export interface ServiceAssignedPayload {

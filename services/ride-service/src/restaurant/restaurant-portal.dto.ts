@@ -8,6 +8,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  MaxLength,
   Min,
   ValidateIf,
   ValidateNested,
@@ -143,6 +144,13 @@ export class AddRestaurantDriverDto {
   @IsOptional()
   @IsString()
   email?: string;
+}
+
+export class ConfirmPickupDto {
+  @ApiProperty({ description: 'Code de retrait affiché dans l’application du livreur' })
+  @IsString()
+  @MaxLength(10)
+  code: string;
 }
 
 export class AssignOwnDriverDto {

@@ -9,7 +9,7 @@ import { PwaInstallBanner } from "@/components/PwaInstallBanner";
 import { PartnerAlertHost } from "@/components/PartnerAlertHost";
 import { RestaurantLiveProvider } from "@/components/RestaurantLiveProvider";
 import { fetchProfile } from "@/lib/api";
-import { parseCommerceType, type CommerceType } from "@/lib/commerce-type";
+import { parseCommerceType, rememberCommerceType, rememberedCommerceType, type CommerceType } from "@/lib/commerce-type";
 
 function RestaurantPortalFrame({ children }: { children: React.ReactNode }) {
   const [restaurantName, setRestaurantName] = useState<string>();
@@ -22,13 +22,18 @@ function RestaurantPortalFrame({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
+    const known = rememberedCommerceType();
+    if (known) setCommerceType(known);
     fetchProfile()
       .then((p) => {
         if (cancelled) return;
-        setRestaurantName(p.name);
+        // Name given by default to a new account, whatever the shop is.
+        setRestaurantName(p.name === "Mon restaurant" ? undefined : p.name);
         setOwnerPhone(p.ownerPhone ?? null);
         setOwnerEmail(p.ownerEmail ?? null);
-        setCommerceType(parseCommerceType(p.commerceType));
+        const type = parseCommerceType(p.commerceType);
+        setCommerceType(type);
+        rememberCommerceType(type);
         const rem = p.documentsReminder;
         if (rem?.active && rem.message) {
           setDocsReminder({ message: rem.message, blocked: rem.blocked === true });

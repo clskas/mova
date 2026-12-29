@@ -51,6 +51,7 @@ describe('DeliveriesService', () => {
       count: jest.fn(),
     },
     deliveryEvent: { create: jest.fn() },
+    deliveryRating: { findUnique: jest.fn().mockResolvedValue(null) },
     restaurant: {
       findUnique: jest.fn(),
       findMany: jest.fn(),
@@ -698,6 +699,120 @@ describe('DeliveriesService', () => {
       expect.objectContaining({ where: { id: 'd1', driverId: null, status: 'READY_FOR_PICKUP' } }),
     );
     expect(credit).not.toHaveBeenCalled();
+  });
+
+  describe('code de retrait (remise du partenaire au livreur)', () => {
+    const order = (over: Record<string, unknown> = {}) => ({
+      id: 'd1', userId: 'u1', driverId: null, type: 'FOOD', status: 'READY_FOR_PICKUP', restaurantId: 'r1',
+      restaurant: { id: 'r1', name: 'Pharma', ownerUserId: 'own-1' }, events: [], items: [],
+      guaranteed: true, escrowReady: true, escrowAmountCdf: 15000, estimatedPriceCdf: 15000,
+      deliveryPin: '1234', pickupCode: null, pickupAttemptCount: 0, pickupConfirmedBy: null,
+      pickupLat: -4.32, pickupLng: 15.31, createdAt: new Date(), updatedAt: new Date(), ...over,
+    });
+    const waiting = (over: Record<string, unknown> = {}) => order({ driverId: 'drv', pickupCode: '4821', ...over });
+    const useOrder = (row: Record<string, unknown>) => {
+      prisma.delivery.findUnique.mockResolvedValue(row);
+      prisma.delivery.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ ...row, ...data }));
+      prisma.delivery.updateMany.mockResolvedValue({ count: 1 });
+      prisma.deliveryEvent.create.mockResolvedValue({});
+      prisma.restaurant.findUnique.mockResolvedValue({ courierMode: 'PLATFORM' });
+      prisma.restaurantDriver.findUnique.mockResolvedValue(null);
+    };
+    const firstUpdate = () => prisma.delivery.update.mock.calls[0][0].data;
+
+    it('nouvelle application : la commande attend chez le partenaire, qui n’est pas encore crédité', async () => {
+      useOrder(order());
+      const res = await service.acceptDelivery('d1', 'drv', { pickupCode: true });
+      expect(firstUpdate().status).toBeUndefined();
+      expect(firstUpdate().pickupCode).toMatch(/^\d{4}$/);
+      expect(firstUpdate().pickupCode).not.toBe('1234');
+      expect(creditRestaurantEscrow).not.toHaveBeenCalled();
+      // The courier sees his code, never the customer's.
+      expect(res.delivery).toMatchObject({ status: 'READY_FOR_PICKUP', pickupCode: firstUpdate().pickupCode, deliveryPin: null });
+    });
+
+    it('ancienne application : rien ne change', async () => {
+      useOrder(order());
+      await service.acceptDelivery('d1', 'drv');
+      expect(firstUpdate()).toMatchObject({ status: 'PICKED_UP' });
+      expect(firstUpdate().pickupCode).toBeUndefined();
+      expect(creditRestaurantEscrow).toHaveBeenCalledTimes(1);
+    });
+
+    it('livreur du partenaire, ou plusieurs partenaires : pas de code', async () => {
+      useOrder(order());
+      prisma.restaurantDriver.findUnique.mockResolvedValue({ isActive: true });
+      await service.acceptDelivery('d1', 'drv', { pickupCode: true });
+      expect(firstUpdate()).toMatchObject({ status: 'PICKED_UP' });
+      jest.clearAllMocks();
+      useOrder(order({ restaurantId: null }));
+      await service.acceptDelivery('d1', 'drv', { pickupCode: true });
+      expect(firstUpdate()).toMatchObject({ status: 'PICKED_UP' });
+    });
+
+    it('bon code : remise enregistrée, partenaire crédité une fois', async () => {
+      useOrder(waiting());
+      await service.confirmPickupByPartner('d1', '4821', 'own-1');
+      expect(prisma.delivery.updateMany.mock.calls[0][0].data).toMatchObject({ status: 'PICKED_UP', pickupConfirmedBy: 'PARTNER' });
+      expect(creditRestaurantEscrow).toHaveBeenCalledTimes(1);
+    });
+
+    it('mauvais code : refusé et compté ; bloqué après 5', async () => {
+      useOrder(waiting());
+      await expect(service.confirmPickupByPartner('d1', '0000', 'own-1')).rejects.toThrow('incorrect');
+      expect(firstUpdate()).toEqual({ pickupAttemptCount: { increment: 1 } });
+      useOrder(waiting({ pickupAttemptCount: 5 }));
+      await expect(service.confirmPickupByPartner('d1', '4821', 'own-1')).rejects.toThrow('Trop de codes');
+      expect(creditRestaurantEscrow).not.toHaveBeenCalled();
+    });
+
+    it('double clic : le second ne crédite pas', async () => {
+      useOrder(waiting());
+      prisma.delivery.updateMany.mockResolvedValue({ count: 0 });
+      await expect(service.confirmPickupByPartner('d1', '4821', 'own-1')).rejects.toMatchObject({ status: 409 });
+      expect(creditRestaurantEscrow).not.toHaveBeenCalled();
+    });
+
+    it('sans réseau chez le partenaire : le livreur déclare, le partenaire confirme plus tard', async () => {
+      useOrder(waiting());
+      await service.updateStatus('d1', 'IN_TRANSIT' as never, 'drv');
+      expect(firstUpdate()).toMatchObject({ status: 'IN_TRANSIT', pickupConfirmedBy: 'COURIER' });
+      expect(creditRestaurantEscrow).not.toHaveBeenCalled();
+      useOrder(waiting({ status: 'IN_TRANSIT', pickupConfirmedBy: 'COURIER' }));
+      await service.confirmPickupByPartner('d1', '4821', 'own-1');
+      expect(prisma.delivery.updateMany.mock.calls[0][0].data).toEqual({ pickupConfirmedBy: 'PARTNER' });
+      expect(creditRestaurantEscrow).toHaveBeenCalledTimes(1);
+    });
+
+    it('le livreur ne peut ni livrer ni se déclarer « récupéré » avant la remise ; le client non plus', async () => {
+      useOrder(waiting());
+      await expect(service.updateStatus('d1', 'PICKED_UP' as never, 'drv')).rejects.toBeDefined();
+      await expect(service.updateStatus('d1', 'DELIVERED' as never, 'drv', '1234')).rejects.toBeDefined();
+      await expect(service.updateStatus('d1', 'IN_TRANSIT' as never, 'u1')).rejects.toBeDefined();
+      expect(prisma.delivery.update).not.toHaveBeenCalled();
+    });
+
+    it('annulation avec livreur en route : même règle d’argent qu’avant (partenaire payé)', async () => {
+      useOrder(waiting());
+      const settle = jest.spyOn(service as never, 'settleGuaranteedDelivery' as never);
+      await service.updateStatus('d1', 'CANCELLED' as never, 'u1');
+      expect(settle).toHaveBeenCalledWith(expect.anything(), 'AFTER_PICKUP');
+      expect(creditRestaurantEscrow).toHaveBeenCalledTimes(1);
+    });
+
+    it('admin : confirme la remise à la place du partenaire, avec son nom', async () => {
+      useOrder(waiting());
+      await service.updateStatusAdmin('d1', 'PICKED_UP' as never, 'adm-1');
+      expect(firstUpdate()).toMatchObject({ pickupConfirmedBy: 'ADMIN' });
+      expect(prisma.deliveryEvent.create.mock.calls[0][0].data.metadata).toMatchObject({ adminUserId: 'adm-1' });
+      expect(creditRestaurantEscrow).toHaveBeenCalledTimes(1);
+    });
+
+    it('le client ne voit jamais le code de retrait', async () => {
+      useOrder(waiting());
+      const res = await service.getDelivery('d1', 'u1');
+      expect(JSON.stringify(res)).not.toContain('4821');
+    });
   });
 
   it('PIN déjà livré : idempotent, pas de second split', async () => {

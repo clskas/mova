@@ -46,10 +46,10 @@ export function assertRestaurantProfileComplete(data: {
   const lng = data.lng;
 
   if (!name) {
-    throw new Error('Le nom du restaurant est obligatoire.');
+    throw new Error('Le nom de l’établissement est obligatoire.');
   }
   if (!cuisine) {
-    throw new Error('Le type de cuisine est obligatoire.');
+    throw new Error('La spécialité est obligatoire.');
   }
   if (!address) {
     throw new Error("L'adresse est obligatoire.");

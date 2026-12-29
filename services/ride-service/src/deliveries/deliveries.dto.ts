@@ -109,6 +109,13 @@ export class RateDeliveryDto {
   @ApiProperty({ required: false }) @IsOptional() @IsString() comment?: string;
 }
 
+export class AcceptDeliveryDto {
+  @ApiPropertyOptional({ description: 'L’application affiche le code de retrait au livreur (versions récentes).' })
+  @IsOptional()
+  @IsBoolean()
+  pickupCode?: boolean;
+}
+
 export class UpdateDeliveryStatusDto {
   @ApiProperty({ enum: DeliveryStatus }) @IsEnum(DeliveryStatus) status: DeliveryStatus;
   @ApiPropertyOptional({ description: 'Code PIN destinataire — requis pour marquer DELIVERED (chauffeur)' })

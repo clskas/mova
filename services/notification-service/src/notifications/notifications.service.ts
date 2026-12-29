@@ -631,8 +631,8 @@ export class NotificationsService implements OnModuleInit {
       payload,
     );
     if (payload.restaurantOwnerUserId) {
-      const title = 'Nouvelle commande repas';
-      const body = `Commande reçue${label}. Ouvrez le portail restaurant pour confirmer.`;
+      const title = 'Nouvelle commande';
+      const body = `Commande reçue${label}. Ouvrez SENGA Partenaire pour confirmer.`;
       await this.create(
         payload.restaurantOwnerUserId,
         title,
@@ -987,7 +987,9 @@ export class NotificationsService implements OnModuleInit {
       {
         PENDING: 'Commande envoyée au restaurant.',
         RESTAURANT_CONFIRMED: 'Le restaurant a accepté votre commande. Payez maintenant pour lancer la préparation.',
-        READY_FOR_PICKUP: 'Votre commande est prête — le livreur arrive.',
+        READY_FOR_PICKUP: payload.courierAssigned
+          ? 'Un livreur va chercher votre commande.'
+          : 'Votre commande est prête — le livreur arrive.',
         PICKED_UP: 'Le livreur a récupéré votre commande.',
         IN_TRANSIT: 'Le livreur est en route vers vous.',
         DELIVERED: 'Commande livrée. Bon appétit !',

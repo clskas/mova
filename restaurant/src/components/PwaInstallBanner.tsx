@@ -24,7 +24,7 @@ const DISMISS_KEY = "mova-pwa-install-dismissed";
 
 export function PwaInstallBanner({
   accentClass = "bg-orange-600",
-  appName = "SENGA Resto",
+  appName = "SENGA Partenaire",
 }: {
   accentClass?: string;
   appName?: string;

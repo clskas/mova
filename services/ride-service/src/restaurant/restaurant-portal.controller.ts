@@ -12,6 +12,7 @@ import { SendRideChatDto } from '../chat/ride-chat.dto';
 import {
   AddRestaurantDriverDto,
   AssignOwnDriverDto,
+  ConfirmPickupDto,
   MarkReadyDto,
   RejectOrderDto,
   UpdateCourierModeDto,
@@ -284,6 +285,12 @@ export class RestaurantPortalController {
     @Body() dto: MarkReadyDto,
   ) {
     return this.portal.markReady(id, req.user.id, { notifyAllDrivers: dto?.notifyAllDrivers });
+  }
+
+  @Post('orders/:id/confirm-pickup')
+  @ApiOperation({ summary: 'Confirmer la remise au livreur avec son code de retrait' })
+  confirmPickup(@Request() req: { user: { id: string } }, @Param('id') id: string, @Body() dto: ConfirmPickupDto) {
+    return this.portal.confirmPickup(id, req.user.id, dto.code);
   }
 
   @Post('orders/:id/reject')

@@ -2171,5 +2171,13 @@ export const UI_SOURCE_STRINGS: readonly string[] = [
  "Le Compte AfriSoft ne répond pas. Connectez-vous par code SMS.",
  "Votre compte SENGA n’a pas servi depuis longtemps. Pour vérifier qu’il est bien à vous, connectez-vous une fois comme avant. Il sera ensuite relié à votre Compte AfriSoft.",
  "Vous avez déjà un compte SENGA. Voulez-vous le relier à votre Compte AfriSoft ? Vos courses et votre portefeuille restent.",
- "Téléphone, Google ou Apple : le même Compte AfriSoft, dans toutes les applications AfriSoft."
+ "Téléphone, Google ou Apple : le même Compte AfriSoft, dans toutes les applications AfriSoft.",
+ "Code de retrait",
+ "Le partenaire n’a pas encore confirmé. Il peut toujours taper ce code.",
+ "Vérifiez la commande. Donnez ce code au partenaire seulement quand vous l’avez en main.",
+ "Le partenaire ne peut pas valider",
+ "Avez-vous la commande en main ?",
+ "Vous déclarez l’avoir reçue du partenaire. Elle est alors sous votre responsabilité.",
+ "Oui, je l’ai",
+ "Récupérée par le livreur"
 ];

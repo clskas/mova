@@ -308,9 +308,13 @@ export class InternalController {
   }
 
   @Patch('deliveries/:id/status')
-  async updateDeliveryStatus(@Param('id') id: string, @Body('status') status: DeliveryStatus | ErrandOrderStatus) {
+  async updateDeliveryStatus(
+    @Param('id') id: string,
+    @Body('status') status: DeliveryStatus | ErrandOrderStatus,
+    @Body('adminUserId') adminUserId?: string,
+  ) {
     try {
-      return await this.deliveries.updateStatusAdmin(id, status as DeliveryStatus);
+      return await this.deliveries.updateStatusAdmin(id, status as DeliveryStatus, adminUserId);
     } catch (error) {
       if (error instanceof MovaHttpException && error.code === MovaErrorCode.DELIVERY_NOT_FOUND) {
         return this.errands.adminUpdateStatus(id, status as ErrandOrderStatus);

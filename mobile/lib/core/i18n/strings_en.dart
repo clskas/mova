@@ -2172,4 +2172,12 @@ const Map<String, String> kStringsEn = {
   "Votre compte SENGA n’a pas servi depuis longtemps. Pour vérifier qu’il est bien à vous, connectez-vous une fois comme avant. Il sera ensuite relié à votre Compte AfriSoft.": "Your SENGA account has not been used for a long time. To check that it is yours, sign in once the usual way. It will then be linked to your AfriSoft Account.",
   "Vous avez déjà un compte SENGA. Voulez-vous le relier à votre Compte AfriSoft ? Vos courses et votre portefeuille restent.": "You already have a SENGA account. Link it to your AfriSoft Account? Your rides and wallet stay.",
   "Téléphone, Google ou Apple : le même Compte AfriSoft, dans toutes les applications AfriSoft.": "Phone, Google or Apple: the same AfriSoft Account in every AfriSoft app.",
+  "Code de retrait": "Pickup code",
+  "Le partenaire n’a pas encore confirmé. Il peut toujours taper ce code.": "The partner has not confirmed yet. They can still type this code.",
+  "Vérifiez la commande. Donnez ce code au partenaire seulement quand vous l’avez en main.": "Check the order. Give this code to the partner only once you are holding it.",
+  "Le partenaire ne peut pas valider": "The partner cannot confirm",
+  "Avez-vous la commande en main ?": "Are you holding the order?",
+  "Vous déclarez l’avoir reçue du partenaire. Elle est alors sous votre responsabilité.": "You declare that the partner gave it to you. It is then your responsibility.",
+  "Oui, je l’ai": "Yes, I have it",
+  "Récupérée par le livreur": "Collected by the courier",
 };

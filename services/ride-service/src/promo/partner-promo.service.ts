@@ -38,7 +38,7 @@ export class PartnerPromoService {
       }
     }
     if (food && data.scope !== undefined && data.scope !== PromoScope.FOOD_MENU_ONLY && data.scope !== PromoScope.FOOD_ORDER) {
-      throw bad('Périmètre repas invalide.');
+      throw bad('Périmètre du code promo invalide.');
     }
   }
 
@@ -130,7 +130,7 @@ export class PartnerPromoService {
     await this.assertCodeFree(code);
     const scope = data.scope ?? PromoScope.FOOD_MENU_ONLY;
     if (scope !== PromoScope.FOOD_MENU_ONLY && scope !== PromoScope.FOOD_ORDER) {
-      throw new MovaHttpException(MovaErrorCode.VALIDATION_ERROR, undefined, 'Périmètre repas invalide.');
+      throw new MovaHttpException(MovaErrorCode.VALIDATION_ERROR, undefined, 'Périmètre du code promo invalide.');
     }
     const row = await this.prisma.promoCode.create({
       data: {

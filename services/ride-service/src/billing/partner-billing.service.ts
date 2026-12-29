@@ -44,7 +44,7 @@ export class PartnerBillingService {
   private async assertRestaurantOrder(ownerUserId: string, deliveryId: string) {
     const restaurant = await this.prisma.restaurant.findFirst({ where: { ownerUserId } });
     if (!restaurant) {
-      throw new MovaHttpException(MovaErrorCode.AUTH_FORBIDDEN, HttpStatus.FORBIDDEN, 'Restaurant introuvable.');
+      throw new MovaHttpException(MovaErrorCode.AUTH_FORBIDDEN, HttpStatus.FORBIDDEN, 'Établissement introuvable.');
     }
     const delivery = await this.prisma.delivery.findUnique({
       where: { id: deliveryId },
@@ -91,7 +91,7 @@ export class PartnerBillingService {
       deliveryPromoCode: delivery.promoCode,
     });
     const lines: ReceiptLine[] = [
-      { label: `Panier repas #${delivery.id.slice(0, 8)}`, amountCdf: amounts.itemsSubtotalCdf, kind: 'item' },
+      { label: `Commande #${delivery.id.slice(0, 8)}`, amountCdf: amounts.itemsSubtotalCdf, kind: 'item' },
       {
         label: `Markup SENGA (${amounts.foodMarkupPercent} %) — payé par le client`,
         amountCdf: amounts.platformFeeCdf,
@@ -113,7 +113,7 @@ export class PartnerBillingService {
       referenceType: 'DELIVERY',
       referenceId: deliveryId,
       serviceLabel: `Commande ${restaurant.name}`,
-      serviceTypeLabel: 'Reçu partenaire restaurant',
+      serviceTypeLabel: 'Reçu partenaire',
       customer: { name: restaurant.name, phone: passenger?.phone },
       lines,
       subtotalCdf: amounts.itemsSubtotalCdf,
@@ -224,7 +224,8 @@ export class PartnerBillingService {
       data: filtered.map((tx) => ({
         id: tx.id,
         amountCdf: tx.amountCdf,
-        description: tx.description,
+        // Stored « Vente repas commande … » (kept: revenues are computed on it), shown neutral.
+        description: tx.description?.replace(/^Vente repas\b/, 'Vente'),
         reference: tx.reference,
         createdAt: tx.createdAt,
       })),
@@ -237,7 +238,7 @@ export class PartnerBillingService {
     partnerName: string,
     report: Awaited<ReturnType<PartnerBillingService['getPartnerEarningsReport']>>,
   ) {
-    const label = partnerType === 'restaurant' ? 'Restaurant' : 'Partenaire location';
+    const label = partnerType === 'restaurant' ? 'Partenaire' : 'Partenaire location';
     const lines = [
       `SENGA — Rapport financier ${label}`,
       `Partenaire;${partnerName.replace(/;/g, ',')}`,
@@ -273,7 +274,7 @@ export class PartnerBillingService {
       skip: 0,
       take: 500,
     });
-    const serviceLabel = partnerType === 'restaurant' ? 'Rapport revenus restaurant' : 'Rapport revenus location';
+    const serviceLabel = partnerType === 'restaurant' ? 'Rapport revenus partenaire' : 'Rapport revenus location';
     const lines: ReceiptLine[] = [
       { label: 'Solde actuel', amountCdf: report.balanceCdf, kind: 'item' },
       { label: 'Total période filtrée', amountCdf: report.periodTotalCdf, kind: 'item' },

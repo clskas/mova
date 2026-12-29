@@ -18,7 +18,7 @@ export default function manifest(): MetadataRoute.Manifest {
     shortcuts: [
       { name: "Commandes", short_name: "Commandes", url: "/", icons: [{ src: "/icon-192.png?v=partner-v18", sizes: "192x192" }] },
       { name: "Revenus", short_name: "Revenus", url: "/earnings", icons: [{ src: "/icon-192.png?v=partner-v18", sizes: "192x192" }] },
-      { name: "Menu", short_name: "Menu", url: "/menu", icons: [{ src: "/icon-192.png?v=partner-v18", sizes: "192x192" }] },
+      { name: "Articles et prix", short_name: "Articles", url: "/menu", icons: [{ src: "/icon-192.png?v=partner-v18", sizes: "192x192" }] },
     ],
     icons: [
       { src: "/icon-192.png?v=partner-v18", sizes: "192x192", type: "image/png", purpose: "any" },

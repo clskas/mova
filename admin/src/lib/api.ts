@@ -418,6 +418,11 @@ export type DeliveryOverview = {
   weightCategory?: string;
   priceCdf?: number;
   createdAt?: string;
+  /** Livreur en route vers le partenaire, remise pas encore confirmée. */
+  pickupPending?: boolean;
+  /** PARTNER (code tapé) | COURIER (déclaré par le livreur seul) | ADMIN */
+  pickupConfirmedBy?: string | null;
+  pickedUpAt?: string | null;
   userId?: string;
   driverId?: string | null;
   passengerName?: string;

@@ -1773,9 +1773,12 @@ export class AdminService {
     return delivery;
   }
 
-  async updateDeliveryStatus(id: string, status: string, managedCity?: string | null) {
+  async updateDeliveryStatus(id: string, status: string, managedCity?: string | null, adminUserId?: string) {
     await this.getDelivery(id, managedCity);
-    return this.proxy('ride', `/internal/deliveries/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) });
+    return this.proxy('ride', `/internal/deliveries/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status, adminUserId }),
+    });
   }
 
   async cancelDelivery(id: string, reason?: string, managedCity?: string | null) {

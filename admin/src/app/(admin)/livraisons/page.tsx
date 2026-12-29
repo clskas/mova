@@ -351,7 +351,7 @@ export default function LivraisonsPage() {
             <thead>
               <tr className="border-b text-left text-gray-500">
                 <th className="p-3">Type</th>
-                <th className="p-3">Trajet / Restaurant</th>
+                <th className="p-3">Trajet / Partenaire</th>
                 <th className="p-3">Statut</th>
                 <th className="p-3">Paiement</th>
                 <th className="p-3">Coursier</th>
@@ -422,6 +422,7 @@ export default function LivraisonsPage() {
               <PaymentCell isPaid={selected.isPaid} status={selected.paymentStatus} method={selected.paymentMethod} />
             </p>
             {selected.type === "ERRAND" && <ErrandReceiptBlock detail={deliveryDetail ?? selected} />}
+            <PickupProof d={deliveryDetail ?? selected} />
             {selected.passengerName && (
               <ContactBlock title="Passager" name={selected.passengerName} phone={selected.passengerPhone} />
             )}
@@ -594,4 +595,29 @@ function PaymentCell({ isPaid, status, method }: { isPaid?: boolean; status?: st
   }
   if (status === "REFUNDED") return <span className="text-xs text-gray-500">Remboursé</span>;
   return <span className="text-xs text-gray-400">Non payé</span>;
+}
+
+/** Who proved that the partner gave the order to the courier. */
+function PickupProof({ d }: { d: DeliveryOverview }) {
+  if (d.pickupPending) {
+    return (
+      <p className="rounded-xl bg-amber-50 border border-amber-200 text-amber-900 px-3 py-2">
+        Remise au livreur : pas encore confirmée. En cas de blocage, vérifiez avec les deux, puis mettez le statut
+        « Pris en charge » : le partenaire sera crédité.
+      </p>
+    );
+  }
+  if (!d.pickupConfirmedBy) return null;
+  const who =
+    d.pickupConfirmedBy === "PARTNER"
+      ? "confirmée par le partenaire avec le code du livreur"
+      : d.pickupConfirmedBy === "ADMIN"
+        ? "confirmée par un administrateur"
+        : "déclarée par le livreur seul (sans code du partenaire)";
+  return (
+    <p>
+      <span className="text-gray-500">Remise au livreur :</span> {who}
+      {d.pickedUpAt ? ` — ${formatDate(d.pickedUpAt)}` : ""}
+    </p>
+  );
 }

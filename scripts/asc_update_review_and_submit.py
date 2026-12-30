@@ -517,7 +517,12 @@ def submit_version(token: str, app_id: str, version_id: str) -> None:
 
     # UNRESOLVED_ISSUES already contains the rejected version — do not add items.
     if sub_state != "UNRESOLVED_ISSUES":
-        items = api("GET", f"/v1/reviewSubmissions/{submission_id}/items", token)
+        # Without include, Apple omits the relationship data and the version looks missing.
+        items = api(
+            "GET",
+            f"/v1/reviewSubmissions/{submission_id}/items?include=appStoreVersion",
+            token,
+        )
         already = False
         for item in items.get("data") or []:
             rel = ((item.get("relationships") or {}).get("appStoreVersion") or {}).get("data") or {}
@@ -525,25 +530,31 @@ def submit_version(token: str, app_id: str, version_id: str) -> None:
                 already = True
                 break
         if not already:
-            api(
-                "POST",
-                "/v1/reviewSubmissionItems",
-                token,
-                {
-                    "data": {
-                        "type": "reviewSubmissionItems",
-                        "relationships": {
-                            "reviewSubmission": {
-                                "data": {"type": "reviewSubmissions", "id": submission_id}
+            try:
+                api(
+                    "POST",
+                    "/v1/reviewSubmissionItems",
+                    token,
+                    {
+                        "data": {
+                            "type": "reviewSubmissionItems",
+                            "relationships": {
+                                "reviewSubmission": {
+                                    "data": {"type": "reviewSubmissions", "id": submission_id}
+                                },
+                                "appStoreVersion": {
+                                    "data": {"type": "appStoreVersions", "id": version_id}
+                                },
                             },
-                            "appStoreVersion": {
-                                "data": {"type": "appStoreVersions", "id": version_id}
-                            },
-                        },
-                    }
-                },
-            )
-            print("attached appStoreVersion to reviewSubmission")
+                        }
+                    },
+                )
+                print("attached appStoreVersion to reviewSubmission")
+            except RuntimeError as e:
+                # A previous attempt attached it, then Apple failed on the submit call.
+                if "was already added to this reviewSubmission" not in str(e):
+                    raise
+                print("appStoreVersion already on reviewSubmission")
         else:
             print("appStoreVersion already on reviewSubmission")
     else:
